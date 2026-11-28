@@ -58,7 +58,7 @@ Le type est deviné en croisant plusieurs indices, affichés sous chaque apparei
 - fabricant d'après l'adresse MAC (base IEEE, à télécharger une fois avec `vigix discover --update-oui`) ;
 - MAC aléatoire (téléphones et tablettes).
 
-Types reconnus : borne Wi-Fi, routeur / box, switch, NAS, imprimante, caméra, onduleur, Proxmox, Home Assistant, Plex, Jellyfin, téléphone / tablette.
+Types reconnus : contrôleur de domaine AD, serveur RDS, Windows (RDP / WinRM), borne Wi-Fi, routeur / box, switch, NAS, imprimante, caméra, onduleur, Proxmox, Home Assistant, Plex, Jellyfin, téléphone / tablette.
 
 Ne scanne que des réseaux qui t'appartiennent ou que tu es autorisé à analyser.
 

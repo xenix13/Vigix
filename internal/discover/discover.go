@@ -33,7 +33,7 @@ type Host struct {
 }
 
 // CommonPorts sont les ports testés sur chaque adresse.
-var CommonPorts = []int{22, 53, 80, 443, 445, 631, 1883, 3000, 5000, 5001, 8006, 8080, 8096, 8123, 9000, 9443, 32400}
+var CommonPorts = []int{22, 53, 80, 88, 389, 443, 445, 631, 1883, 3000, 3389, 5000, 5001, 5985, 8006, 8080, 8096, 8123, 9000, 9443, 32400}
 
 // Options règle le scan.
 type Options struct {
@@ -297,6 +297,8 @@ func GuessRole(h Host, w *webInfo) (string, []string) {
 		return port("Plex", 32400)
 	case has[8096]:
 		return port("Jellyfin", 8096)
+	case has[88] && has[389]:
+		return "Contrôleur de domaine (AD)", append(hints, "Kerberos 88 + LDAP 389")
 	}
 	if r := roleFromWeb(w); r != "" {
 		return r, hints
@@ -312,6 +314,10 @@ func GuessRole(h Host, w *webInfo) (string, []string) {
 		return port("Broker MQTT", 1883)
 	case has[53]:
 		return port("Serveur DNS", 53)
+	case has[3389]:
+		return port("Windows (bureau à distance)", 3389)
+	case has[5985]:
+		return port("Windows (WinRM)", 5985)
 	case has[445]:
 		return port("Partage SMB", 445)
 	case RandomMAC(h.MAC) && len(h.Ports) == 0:

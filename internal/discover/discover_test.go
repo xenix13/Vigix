@@ -40,6 +40,9 @@ func TestGuessRole(t *testing.T) {
 		{"ilo hpe", Host{Ports: []int{80, 443}}, web("iLO 5", "HPE Integrated Lights-Out"), "Carte de gestion (iLO / iDRAC / IPMI)"},
 		{"idrac", Host{Ports: []int{443}}, web("iDRAC9", ""), "Carte de gestion (iLO / iDRAC / IPMI)"},
 		{"silo n'est pas ilo", Host{Ports: []int{80}}, web("Silo dashboard", ""), "Interface web"},
+		{"contrôleur AD", Host{Ports: []int{53, 88, 389, 445, 3389}}, nil, "Contrôleur de domaine (AD)"},
+		{"serveur RDS", Host{Ports: []int{443, 3389}}, web("RD Web Access", ""), "Serveur RDS (RD Web)"},
+		{"poste windows", Host{Ports: []int{445, 3389}}, nil, "Windows (bureau à distance)"},
 		{"heap n'est pas eap", Host{Ports: []int{80}}, web("Heap profiler", ""), "Interface web"},
 	}
 	for _, c := range cases {

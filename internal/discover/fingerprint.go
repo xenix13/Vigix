@@ -74,6 +74,7 @@ var webSignatures = []struct {
 	{regexp.MustCompile(`diskstation|synology|qnap|truenas|unraid|openmediavault|readynas`), "NAS"},
 	{regexp.MustCompile(`printer|imprimante|laserjet|officejet|deskjet|epson|brother|lexmark|kyocera|xerox`), "Imprimante"},
 	{regexp.MustCompile(`camera|caméra|\bnvr\b|hikvision|dahua|reolink|\bipcam`), "Caméra"},
+	{regexp.MustCompile(`rd web access|remote desktop web|rdweb`), "Serveur RDS (RD Web)"},
 	{regexp.MustCompile(`proxmox virtual environment`), "Proxmox"},
 	{regexp.MustCompile(`home assistant`), "Home Assistant"},
 	{regexp.MustCompile(`\bups\b|onduleur|powerchute|network management card`), "Onduleur"},
