@@ -21,12 +21,15 @@ import (
 
 // Host est un appareil trouvé sur le réseau.
 type Host struct {
-	IP      string `json:"ip"`
-	MAC     string `json:"mac,omitempty"`
-	Name    string `json:"name,omitempty"`
-	Role    string `json:"role,omitempty"`
-	Ports   []int  `json:"ports,omitempty"`
-	Gateway bool   `json:"gateway,omitempty"`
+	IP      string   `json:"ip"`
+	MAC     string   `json:"mac,omitempty"`
+	Name    string   `json:"name,omitempty"`
+	Role    string   `json:"role,omitempty"`
+	Vendor  string   `json:"vendor,omitempty"` // fabricant d'après la MAC
+	Title   string   `json:"title,omitempty"`  // titre de la page web
+	Hints   []string `json:"hints,omitempty"`  // indices ayant servi à deviner le rôle
+	Ports   []int    `json:"ports,omitempty"`
+	Gateway bool     `json:"gateway,omitempty"`
 }
 
 // CommonPorts sont les ports testés sur chaque adresse.
@@ -35,8 +38,9 @@ var CommonPorts = []int{22, 53, 80, 443, 445, 631, 1883, 3000, 5000, 5001, 8006,
 // Options règle le scan.
 type Options struct {
 	Subnets []*net.IPNet
-	Timeout time.Duration // délai par connexion TCP
-	Workers int           // connexions simultanées
+	Timeout time.Duration     // délai par connexion TCP
+	Workers int               // connexions simultanées
+	OUI     map[string]string // base des fabricants (peut être nil)
 }
 
 // interfaces virtuelles ignorées (vmbr est gardé : c'est le pont Proxmox).
@@ -175,8 +179,14 @@ feed:
 		hosts = append(hosts, *h)
 	}
 	resolveNames(ctx, hosts)
+	web := fingerprintAll(ctx, hosts)
 	for i := range hosts {
-		hosts[i].Role = GuessRole(hosts[i])
+		h := &hosts[i]
+		h.Vendor = LookupVendor(o.OUI, h.MAC)
+		if w := web[h.IP]; w != nil {
+			h.Title = w.Title
+		}
+		h.Role, h.Hints = GuessRole(*h, web[h.IP])
 	}
 	sort.Slice(hosts, func(i, j int) bool { return ipKey(hosts[i].IP) < ipKey(hosts[j].IP) })
 	return hosts, ctx.Err()
@@ -258,40 +268,59 @@ func ipKey(ip string) uint32 {
 	return binary.BigEndian.Uint32(p)
 }
 
-// GuessRole devine le rôle d'un appareil à partir de ses ports ouverts.
-func GuessRole(h Host) string {
+// GuessRole devine le type d'appareil en croisant passerelle, ports, page web,
+// fabricant et MAC aléatoire. Il renvoie aussi les indices utilisés.
+func GuessRole(h Host, w *webInfo) (string, []string) {
 	has := map[int]bool{}
 	for _, p := range h.Ports {
 		has[p] = true
 	}
+	var hints []string
+	if h.Vendor != "" {
+		hints = append(hints, "fabricant "+h.Vendor)
+	}
+	if w != nil && w.Title != "" {
+		hints = append(hints, "page web « "+w.Title+" »")
+	}
+	port := func(role string, p int) (string, []string) {
+		return role, append(hints, "port "+strconv.Itoa(p))
+	}
+
 	switch {
 	case h.Gateway:
-		return "Passerelle / box"
+		return "Passerelle / box", append(hints, "passerelle par défaut")
 	case has[8006]:
-		return "Proxmox"
+		return port("Proxmox", 8006)
 	case has[8123]:
-		return "Home Assistant"
+		return port("Home Assistant", 8123)
 	case has[32400]:
-		return "Plex"
+		return port("Plex", 32400)
 	case has[8096]:
-		return "Jellyfin"
+		return port("Jellyfin", 8096)
+	}
+	if r := roleFromWeb(w); r != "" {
+		return r, hints
+	}
+	switch {
 	case has[5000] || has[5001]:
-		return "NAS"
+		return port("NAS", 5000)
 	case has[631]:
-		return "Imprimante"
+		return port("Imprimante", 631)
 	case has[9000] || has[9443]:
-		return "Portainer"
+		return port("Portainer", 9443)
 	case has[1883]:
-		return "Broker MQTT"
+		return port("Broker MQTT", 1883)
 	case has[53]:
-		return "Serveur DNS"
+		return port("Serveur DNS", 53)
 	case has[445]:
-		return "Partage SMB"
+		return port("Partage SMB", 445)
+	case RandomMAC(h.MAC) && len(h.Ports) == 0:
+		return "Téléphone / tablette", append(hints, "MAC aléatoire")
 	case has[80] || has[443] || has[8080] || has[3000]:
-		return "Interface web"
+		return "Interface web", hints
 	case has[22]:
-		return "Serveur SSH"
+		return port("Serveur SSH", 22)
 	default:
-		return "Appareil"
+		return "Appareil", hints
 	}
 }

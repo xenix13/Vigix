@@ -2,6 +2,7 @@ package discover
 
 import (
 	"net"
+	"strings"
 	"testing"
 )
 
@@ -13,21 +14,44 @@ func TestHostsIn(t *testing.T) {
 	}
 }
 
+func web(title, body string) *webInfo {
+	return &webInfo{Title: title, Text: strings.ToLower(title + " " + body)}
+}
+
 func TestGuessRole(t *testing.T) {
 	cases := []struct {
+		name string
 		h    Host
+		w    *webInfo
 		want string
 	}{
-		{Host{Gateway: true, Ports: []int{80}}, "Passerelle / box"},
-		{Host{Ports: []int{22, 8006}}, "Proxmox"},
-		{Host{Ports: []int{8123}}, "Home Assistant"},
-		{Host{Ports: []int{22, 32400}}, "Plex"},
-		{Host{Ports: []int{22}}, "Serveur SSH"},
-		{Host{}, "Appareil"},
+		{"passerelle", Host{Gateway: true, Ports: []int{80}}, nil, "Passerelle / box"},
+		{"proxmox", Host{Ports: []int{22, 8006}}, nil, "Proxmox"},
+		{"home assistant", Host{Ports: []int{8123}}, nil, "Home Assistant"},
+		{"netgear WAX214v2", Host{Vendor: "NETGEAR", Ports: []int{22, 80, 443}},
+			web("NETGEAR", "Essentials WiFi 6 AX1800 Access Point WAX214v2"), "Borne Wi-Fi"},
+		{"modèle WAX seul", Host{Ports: []int{443}}, web("WAX214v2", ""), "Borne Wi-Fi"},
+		{"switch netgear", Host{Ports: []int{80}}, web("NETGEAR GS308E", ""), "Switch"},
+		{"synology", Host{Ports: []int{80, 5000}}, web("Synology DiskStation", ""), "NAS"},
+		{"freebox", Host{Ports: []int{80}}, web("Freebox OS", ""), "Routeur / box"},
+		{"téléphone", Host{MAC: "da:a1:19:00:00:01"}, nil, "Téléphone / tablette"},
+		{"mac constructeur", Host{MAC: "a0:63:91:00:00:01"}, nil, "Appareil"},
+		{"ssh seul", Host{Ports: []int{22}}, nil, "Serveur SSH"},
+		{"heap n'est pas eap", Host{Ports: []int{80}}, web("Heap profiler", ""), "Interface web"},
 	}
 	for _, c := range cases {
-		if got := GuessRole(c.h); got != c.want {
-			t.Errorf("ports %v : attendu %q, obtenu %q", c.h.Ports, c.want, got)
+		if got, _ := GuessRole(c.h, c.w); got != c.want {
+			t.Errorf("%s : attendu %q, obtenu %q", c.name, c.want, got)
 		}
+	}
+}
+
+func TestVendor(t *testing.T) {
+	db := map[string]string{"A06391": "NETGEAR"}
+	if v := LookupVendor(db, "a0:63:91:12:34:56"); v != "NETGEAR" {
+		t.Errorf("attendu NETGEAR, obtenu %q", v)
+	}
+	if cleanVendor("NETGEAR, Inc.") != "NETGEAR" {
+		t.Error("cleanVendor n'a pas retiré « , Inc. »")
 	}
 }

@@ -49,7 +49,16 @@ vigix discover --subnet 192.168.1.0/24  # ou un réseau précis
 vigix discover --output vigix.yaml      # + génère la config des cibles
 ```
 
-Pour chaque adresse, Vigix teste des ports courants (SSH, HTTP, SMB, Proxmox 8006, Home Assistant 8123, Plex 32400…), lit la table ARP pour les adresses MAC, cherche le nom DNS et devine le rôle de l'appareil. Aucun privilège root n'est nécessaire. Un réseau plus grand qu'un /22 est ramené au /24 de l'hôte.
+Pour chaque adresse, Vigix teste des ports courants (SSH, HTTP, SMB, Proxmox 8006, Home Assistant 8123, Plex 32400…), lit la table ARP pour les adresses MAC, cherche le nom DNS et devine le type d'appareil. Aucun privilège root n'est nécessaire. Un réseau plus grand qu'un /22 est ramené au /24 de l'hôte.
+
+Le type est deviné en croisant plusieurs indices, affichés sous chaque appareil :
+
+- passerelle par défaut et ports caractéristiques ;
+- page d'accueil web (titre, en-tête `Server`, texte) : « Access Point », WAX214, DiskStation, Freebox… ;
+- fabricant d'après l'adresse MAC (base IEEE, à télécharger une fois avec `vigix discover --update-oui`) ;
+- MAC aléatoire (téléphones et tablettes).
+
+Types reconnus : borne Wi-Fi, routeur / box, switch, NAS, imprimante, caméra, onduleur, Proxmox, Home Assistant, Plex, Jellyfin, téléphone / tablette.
 
 Ne scanne que des réseaux qui t'appartiennent ou que tu es autorisé à analyser.
 

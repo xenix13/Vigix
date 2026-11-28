@@ -26,6 +26,12 @@ func WriteConfig(w io.Writer, hosts []Host) error {
 			fmt.Fprintf(&b, "    mac: %s\n", strconv.Quote(h.MAC))
 		}
 		fmt.Fprintf(&b, "    role: %s\n", strconv.Quote(h.Role))
+		if h.Vendor != "" {
+			fmt.Fprintf(&b, "    vendor: %s\n", strconv.Quote(h.Vendor))
+		}
+		if len(h.Hints) > 0 {
+			fmt.Fprintf(&b, "    # indices : %s\n", strings.Join(h.Hints, " · "))
+		}
 		if len(h.Ports) > 0 {
 			ps := make([]string, len(h.Ports))
 			for i, p := range h.Ports {
