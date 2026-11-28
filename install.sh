@@ -102,7 +102,8 @@ cd "$SRC_DIR"
 VERSION="$(git describe --tags --always 2>/dev/null || echo 0.1.0-dev)"
 make build VERSION="$VERSION" >/dev/null
 install -m 0755 bin/vigix "$BIN_PATH"
-ok "Vigix $VERSION installé dans $BIN_PATH"
+install -d -m 0755 /etc/vigix
+ok "Vigix $VERSION installé dans $BIN_PATH (configuration : /etc/vigix/vigix.yaml)"
 
 # --- Test rapide -------------------------------------------------------------
 info "Test : une collecte"
@@ -160,3 +161,7 @@ fi
 
 echo
 ok "Installation terminée."
+if [[ ! -f /etc/vigix/vigix.yaml ]]; then
+  echo "  Étape suivante : sudo vigix discover --output /etc/vigix/vigix.yaml"
+  echo "  puis active ntfy dans ce fichier et teste : sudo vigix test-alert"
+fi

@@ -1,0 +1,144 @@
+// Package targets surveille les appareils listés dans vigix.yaml :
+// ports TCP, pages HTTP(S) et, à défaut de port, ping.
+package targets
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/http"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/config"
+)
+
+// Targets est le module de surveillance des cibles réseau.
+type Targets struct {
+	List []config.Target
+}
+
+func New(list []config.Target) *Targets { return &Targets{List: list} }
+
+func (t *Targets) Name() string { return "cible" }
+func (t *Targets) Detect() bool { return len(t.List) > 0 }
+
+func (t *Targets) Run(ctx context.Context) ([]check.Result, error) {
+	out := make([]check.Result, len(t.List))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 32)
+	for i, tg := range t.List {
+		wg.Add(1)
+		go func(i int, tg config.Target) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i] = probe(ctx, tg)
+		}(i, tg)
+	}
+	wg.Wait()
+	return out, nil
+}
+
+// probe vérifie une cible et résume son état en un seul résultat.
+func probe(ctx context.Context, tg config.Target) check.Result {
+	r := check.Result{Check: "cible", Target: tg.Name, Time: time.Now(),
+		Labels: map[string]string{"address": tg.Address}}
+	if tg.Role != "" {
+		r.Labels["role"] = tg.Role
+	}
+
+	var up, down []string
+	var best time.Duration
+	note := func(ok bool, what string, d time.Duration) {
+		if ok {
+			up = append(up, what)
+			if best == 0 || d < best {
+				best = d
+			}
+		} else {
+			down = append(down, what)
+		}
+	}
+
+	for _, p := range tg.Ports {
+		d, err := tcpProbe(ctx, tg.Address, p, tg.Timeout.Duration)
+		note(err == nil, "port "+strconv.Itoa(p), d)
+	}
+	for _, u := range tg.URLs {
+		d, err := httpProbe(ctx, u, tg.Timeout.Duration)
+		label := u
+		if err != nil {
+			label = u + " (" + err.Error() + ")"
+		}
+		note(err == nil, label, d)
+	}
+	if len(tg.Ports) == 0 && len(tg.URLs) == 0 {
+		d, err := ping(ctx, tg.Address, tg.Timeout.Duration)
+		note(err == nil, "ping", d)
+	}
+
+	switch {
+	case len(down) == 0:
+		r.Status = check.OK
+		r.Value, r.Unit = float64(best.Microseconds())/1000, "ms"
+		r.Message = fmt.Sprintf("Joignable (%s ms)", strconv.FormatFloat(r.Value, 'f', 1, 64))
+	case len(up) == 0:
+		r.Status = check.Critical
+		r.Message = "Injoignable (" + strings.Join(down, ", ") + ")"
+	default:
+		r.Status = check.Warning
+		r.Message = "Partiellement disponible, en échec : " + strings.Join(down, ", ")
+	}
+	return r
+}
+
+func tcpProbe(ctx context.Context, host string, port int, timeout time.Duration) (time.Duration, error) {
+	d := net.Dialer{Timeout: timeout}
+	start := time.Now()
+	c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return 0, err
+	}
+	c.Close()
+	return time.Since(start), nil
+}
+
+// httpProbe considère la page en échec si elle ne répond pas ou renvoie une erreur 5xx.
+// Une page protégée (401, 403) prouve que le service tourne : elle compte comme disponible.
+func httpProbe(ctx context.Context, url string, timeout time.Duration) (time.Duration, error) {
+	client := &http.Client{
+		Timeout:   timeout,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	start := time.Now()
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("pas de réponse")
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return time.Since(start), nil
+}
+
+// ping utilise la commande système, qui a déjà les droits ICMP nécessaires.
+func ping(ctx context.Context, host string, timeout time.Duration) (time.Duration, error) {
+	secs := int(timeout.Seconds())
+	if secs < 1 {
+		secs = 1
+	}
+	start := time.Now()
+	err := exec.CommandContext(ctx, "ping", "-c", "1", "-W", strconv.Itoa(secs), host).Run()
+	return time.Since(start), err
+}

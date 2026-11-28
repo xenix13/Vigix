@@ -13,7 +13,13 @@ import (
 func WriteConfig(w io.Writer, hosts []Host) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Généré par « vigix discover » le %s\n", time.Now().Format("02/01/2006 15:04"))
-	b.WriteString("# Supprime les cibles à ne pas surveiller et renomme-les à ta convenance.\n\n")
+	b.WriteString("# Supprime les cibles à ne pas surveiller et renomme-les à ta convenance.\n")
+	b.WriteString("# Chaque cible est vérifiée sur ses ports TCP (ou par ping si aucun port),\n")
+	b.WriteString("# et tu peux ajouter des pages à tester : urls: [\"https://192.168.1.10:8006\"]\n\n")
+	b.WriteString("# Alertes sur téléphone : installe l'appli ntfy, abonne-toi au sujet ci-dessous\n")
+	b.WriteString("# (choisis un nom long et difficile à deviner), puis décommente :\n")
+	b.WriteString("# ntfy:\n#   url: https://ntfy.sh/vigix-change-moi-par-un-nom-secret\n")
+	b.WriteString("# alert_after: 3   # échecs consécutifs avant d'alerter\n\n")
 	b.WriteString("targets:\n")
 	for _, h := range hosts {
 		name := h.Name

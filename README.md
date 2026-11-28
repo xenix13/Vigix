@@ -62,6 +62,35 @@ Types reconnus : borne Wi-Fi, routeur / box, switch, NAS, imprimante, caméra, o
 
 Ne scanne que des réseaux qui t'appartiennent ou que tu es autorisé à analyser.
 
+## Surveillance et alertes sur téléphone
+
+1. Générer la liste des cibles :
+   ```bash
+   sudo vigix discover --output /etc/vigix/vigix.yaml
+   ```
+2. Relire le fichier : supprimer ce qu'on ne veut pas surveiller, renommer, ajouter des pages à tester (`urls:`).
+3. Installer l'appli **ntfy** (Android / iOS), s'abonner à un sujet au nom secret, puis décommenter dans `vigix.yaml` :
+   ```yaml
+   ntfy:
+     url: https://ntfy.sh/vigix-mon-sujet-secret
+     # token: tk_...   # si serveur ntfy privé
+   alert_after: 3
+   ```
+4. Tester la notification : `sudo vigix test-alert`
+5. Lancer l'agent (ou `sudo systemctl restart vigix` s'il tourne en service).
+
+Chaque cible est vérifiée sur ses ports TCP et ses pages (une page protégée 401/403 compte comme en service, une erreur 5xx comme en panne) ; sans port ni page, par ping.
+
+| État | Signification |
+| --- | --- |
+| 🟢 ok | Tout répond |
+| 🟠 warning | Une partie des ports ou pages ne répond pas |
+| 🔴 critical | Plus rien ne répond |
+
+Règles d'alerte : la première collecte sert de référence (rien n'est envoyé) ; une panne est annoncée après `alert_after` collectes consécutives (3 par défaut, soit 1 min 30 à 30 s d'intervalle) ; le retour à la normale est annoncé immédiatement. Les modules ressources et Docker passent par les mêmes règles (disque plein, conteneur arrêté…).
+
+Le sujet ntfy.sh public est lisible par quiconque en connaît le nom : choisir un nom long et imprévisible, ou héberger son propre serveur ntfy.
+
 ## Options de l'agent
 
 | Option | Défaut | Rôle |
@@ -70,6 +99,7 @@ Ne scanne que des réseaux qui t'appartiennent ou que tu es autorisé à analyse
 | `--once` | `false` | Une seule collecte |
 | `--json` | `false` | Sortie JSON |
 | `--docker-socket` | `/var/run/docker.sock` | Chemin du socket Docker |
+| `--config` | `/etc/vigix/vigix.yaml` | Cibles et alertes (facultatif) |
 | `--version` | | Affiche la version |
 
 ## Structure
@@ -89,7 +119,8 @@ Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`,
 ## Prochaines étapes (V0.1 → V0.2)
 
 - [x] Découverte du réseau (`vigix discover`)
-- [ ] Surveillance des cibles de `vigix.yaml` (ping / HTTP / TCP)
+- [x] Surveillance des cibles de `vigix.yaml` (ping / HTTP / TCP)
+- [x] Alertes ntfy sur changement d'état
 - [ ] Alertes via ntfy sur changement de statut
 - [ ] API locale HTTP exposant les derniers résultats
 - [ ] API Proxmox (VM, LXC), SMART, mises à jour de l'hôte
