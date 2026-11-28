@@ -1,0 +1,59 @@
+# Vigix
+
+Supervision simple d'installation, gérable depuis smartphone et PC.
+
+> Dépôt privé — tous droits réservés.
+
+## État : V0.1 (socle de l'agent)
+
+| Module | Ce qu'il surveille | Activation |
+| --- | --- | --- |
+| `resources` | CPU, RAM, disque `/`, charge | Automatique sous Linux |
+| `docker` | État et santé de chaque conteneur | Si `/var/run/docker.sock` existe |
+
+Aucune dépendance externe : uniquement la bibliothèque standard Go.
+
+## Compiler et lancer
+
+Prérequis : Go 1.24+.
+
+```bash
+make build                 # binaire statique dans bin/vigix
+./bin/vigix --once         # une collecte puis quitte
+./bin/vigix                # collecte toutes les 30 s
+./bin/vigix --json --once  # sortie JSON
+make release               # binaires linux amd64 + arm64
+```
+
+Le module Docker a besoin de lire le socket : lancer l'agent en root, ou avec un utilisateur du groupe `docker`.
+
+## Options
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `--interval` | `30s` | Intervalle entre deux collectes |
+| `--once` | `false` | Une seule collecte |
+| `--json` | `false` | Sortie JSON |
+| `--docker-socket` | `/var/run/docker.sock` | Chemin du socket Docker |
+| `--version` | | Affiche la version |
+
+## Structure
+
+```
+cmd/vigix/              point d'entrée de l'agent
+internal/check/         interface Check + type Result (contrat commun)
+internal/checks/        un dossier par module
+  resources/
+  docker/
+```
+
+## Ajouter un module
+
+Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`, `Detect`, `Run`), puis l'ajouter à la liste `all` dans `cmd/vigix/main.go`.
+
+## Prochaines étapes (V0.1 → V0.2)
+
+- [ ] Tests ping / HTTP / TCP
+- [ ] Alertes via ntfy sur changement de statut
+- [ ] API locale HTTP exposant les derniers résultats
+- [ ] API Proxmox (VM, LXC), SMART, mises à jour de l'hôte
