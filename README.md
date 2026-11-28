@@ -13,7 +13,21 @@ Supervision simple d'installation, gérable depuis smartphone et PC.
 
 Aucune dépendance externe : uniquement la bibliothèque standard Go.
 
-## Compiler et lancer
+## Installation tout-en-un
+
+Installe git, make et Go si besoin, compile, installe `vigix` dans `/usr/local/bin` et lance un test :
+
+```bash
+git clone git@github.com:xenix13/vigix.git && cd vigix
+sudo ./install.sh                 # installation + test rapide
+sudo ./install.sh --test-docker   # + test avec 4 conteneurs de démonstration
+sudo ./install.sh --service       # + service systemd (logs : journalctl -u vigix -f)
+sudo ./install.sh --uninstall     # désinstalle
+```
+
+Les options se combinent : `sudo ./install.sh --test-docker --service`.
+
+## Compiler et lancer à la main
 
 Prérequis : Go 1.24+.
 

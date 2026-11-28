@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Vigix — installation tout-en-un
+# Installe les dépendances (git, make, curl), Go si besoin, compile Vigix,
+# l'installe dans /usr/local/bin et lance un test.
+#
+# Usage (depuis le dossier du dépôt cloné) :
+#   sudo ./install.sh                  # installe + test rapide
+#   sudo ./install.sh --test-docker    # + test avec des conteneurs de démonstration
+#   sudo ./install.sh --service        # + service systemd lancé au démarrage
+#   sudo ./install.sh --uninstall      # supprime binaire et service (Go reste)
+
+set -euo pipefail
+
+GO_VERSION="${GO_VERSION:-1.24.7}"
+GO_MIN="1.24"
+BIN_PATH="/usr/local/bin/vigix"
+SERVICE_FILE="/etc/systemd/system/vigix.service"
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+WITH_SERVICE=0
+WITH_DOCKER_TEST=0
+UNINSTALL=0
+for arg in "$@"; do
+  case "$arg" in
+    --service) WITH_SERVICE=1 ;;
+    --test-docker) WITH_DOCKER_TEST=1 ;;
+    --uninstall) UNINSTALL=1 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    *) echo "Option inconnue : $arg (voir --help)"; exit 1 ;;
+  esac
+done
+
+info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+ok()   { printf '\033[1;32m ✔\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m !\033[0m %s\n' "$*"; }
+fail() { printf '\033[1;31m ✘\033[0m %s\n' "$*"; exit 1; }
+
+[[ $EUID -eq 0 ]] || fail "Lance ce script avec sudo."
+[[ "$(uname -s)" == "Linux" ]] || fail "Vigix ne fonctionne que sous Linux pour l'instant."
+
+# --- Désinstallation -------------------------------------------------------
+if [[ $UNINSTALL -eq 1 ]]; then
+  if [[ -f $SERVICE_FILE ]]; then
+    systemctl disable --now vigix 2>/dev/null || true
+    rm -f "$SERVICE_FILE"
+    systemctl daemon-reload
+    ok "Service supprimé"
+  fi
+  rm -f "$BIN_PATH" && ok "Binaire supprimé"
+  exit 0
+fi
+
+# --- Architecture ------------------------------------------------------------
+case "$(uname -m)" in
+  x86_64)  ARCH=amd64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+  *) fail "Architecture non prise en charge : $(uname -m)" ;;
+esac
+
+# --- Dépendances système -----------------------------------------------------
+info "Vérification des dépendances (git, make, curl, tar)"
+missing=()
+for cmd in git make curl tar; do command -v "$cmd" >/dev/null || missing+=("$cmd"); done
+if (( ${#missing[@]} )); then
+  info "Installation de : ${missing[*]}"
+  if   command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq "${missing[@]}"
+  elif command -v dnf     >/dev/null; then dnf install -y -q "${missing[@]}"
+  elif command -v yum     >/dev/null; then yum install -y -q "${missing[@]}"
+  elif command -v apk     >/dev/null; then apk add --no-cache "${missing[@]}"
+  else fail "Gestionnaire de paquets inconnu : installe ${missing[*]} à la main."
+  fi
+fi
+ok "Dépendances présentes"
+
+# --- Go -----------------------------------------------------------------------
+export PATH="/usr/local/go/bin:$PATH"
+need_go=1
+if command -v go >/dev/null; then
+  current="$(go env GOVERSION | sed 's/^go//')"
+  if [[ "$(printf '%s\n%s\n' "$GO_MIN" "$current" | sort -V | head -1)" == "$GO_MIN" ]]; then
+    need_go=0
+    ok "Go $current déjà installé"
+  else
+    warn "Go $current trop ancien (minimum $GO_MIN)"
+  fi
+fi
+if [[ $need_go -eq 1 ]]; then
+  info "Installation de Go $GO_VERSION ($ARCH)"
+  tmp="$(mktemp -d)"
+  curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${ARCH}.tar.gz" -o "$tmp/go.tgz"
+  rm -rf /usr/local/go
+  tar -C /usr/local -xzf "$tmp/go.tgz"
+  rm -rf "$tmp"
+  [[ -f /etc/profile.d/go.sh ]] || echo 'export PATH="/usr/local/go/bin:$PATH"' > /etc/profile.d/go.sh
+  ok "Go $(go env GOVERSION) installé dans /usr/local/go"
+fi
+
+# --- Compilation --------------------------------------------------------------
+info "Compilation de Vigix"
+cd "$SRC_DIR"
+[[ -f go.mod ]] || fail "Lance ce script depuis le dossier du dépôt Vigix."
+VERSION="$(git describe --tags --always 2>/dev/null || echo 0.1.0-dev)"
+make build VERSION="$VERSION" >/dev/null
+install -m 0755 bin/vigix "$BIN_PATH"
+ok "Vigix $VERSION installé dans $BIN_PATH"
+
+# --- Test rapide -------------------------------------------------------------
+info "Test : une collecte"
+"$BIN_PATH" --once
+
+# --- Test Docker (optionnel) -------------------------------------------------
+if [[ $WITH_DOCKER_TEST -eq 1 ]]; then
+  if ! command -v docker >/dev/null; then
+    warn "Docker absent : test Docker ignoré."
+  else
+    cleanup() { docker rm -f vigix-test-ok vigix-test-stop vigix-test-boucle vigix-test-sante >/dev/null 2>&1 || true; }
+    trap cleanup EXIT
+    cleanup
+    info "Création de 4 conteneurs de test (attendre ~30 s)"
+    docker run -d --name vigix-test-ok nginx:alpine >/dev/null
+    docker run --name vigix-test-stop alpine true >/dev/null
+    docker run -d --name vigix-test-boucle --restart always alpine sh -c "exit 1" >/dev/null
+    docker run -d --name vigix-test-sante --health-cmd "exit 1" --health-interval 5s --health-retries 2 nginx:alpine >/dev/null
+    sleep 30
+    "$BIN_PATH" --once 2>/dev/null | grep -E "vigix-test|Vigix" || true
+    echo
+    echo "Résultat attendu :"
+    echo "  🟢 vigix-test-ok      En marche"
+    echo "  🟠 vigix-test-stop    Arrêté"
+    echo "  🔴 vigix-test-boucle  Redémarre en boucle"
+    echo "  🔴 vigix-test-sante   En mauvaise santé"
+    info "Suppression des conteneurs de test"
+  fi
+fi
+
+# --- Service systemd (optionnel) ---------------------------------------------
+if [[ $WITH_SERVICE -eq 1 ]]; then
+  command -v systemctl >/dev/null || fail "systemd absent : impossible de créer le service."
+  info "Création du service systemd"
+  cat > "$SERVICE_FILE" <<EOF
+[Unit]
+Description=Vigix - agent de supervision
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+ExecStart=$BIN_PATH --interval 30s
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now vigix >/dev/null
+  sleep 2
+  systemctl is-active --quiet vigix && ok "Service vigix actif" || fail "Le service n'a pas démarré : journalctl -u vigix"
+  echo "  Logs en direct : journalctl -u vigix -f"
+fi
+
+echo
+ok "Installation terminée."
