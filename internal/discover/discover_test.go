@@ -37,6 +37,9 @@ func TestGuessRole(t *testing.T) {
 		{"téléphone", Host{MAC: "da:a1:19:00:00:01"}, nil, "Téléphone / tablette"},
 		{"mac constructeur", Host{MAC: "a0:63:91:00:00:01"}, nil, "Appareil"},
 		{"ssh seul", Host{Ports: []int{22}}, nil, "Serveur SSH"},
+		{"ilo hpe", Host{Ports: []int{80, 443}}, web("iLO 5", "HPE Integrated Lights-Out"), "Carte de gestion (iLO / iDRAC / IPMI)"},
+		{"idrac", Host{Ports: []int{443}}, web("iDRAC9", ""), "Carte de gestion (iLO / iDRAC / IPMI)"},
+		{"silo n'est pas ilo", Host{Ports: []int{80}}, web("Silo dashboard", ""), "Interface web"},
 		{"heap n'est pas eap", Host{Ports: []int{80}}, web("Heap profiler", ""), "Interface web"},
 	}
 	for _, c := range cases {

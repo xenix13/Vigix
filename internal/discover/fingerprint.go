@@ -67,6 +67,7 @@ var webSignatures = []struct {
 	re   *regexp.Regexp
 	role string
 }{
+	{regexp.MustCompile(`\bilo\s?\d?\b|integrated lights-out|idrac|integrated dell remote access|\bipmi\b|supermicro bmc|\bbmc\b|xclarity|megarac`), "Carte de gestion (iLO / iDRAC / IPMI)"},
 	{regexp.MustCompile(`access point|point d'acc[eè]s|\bwax\d{3}|\bwac\d{3}|\beap\d{3}|\buap-|unifi ap|aruba instant|ruckus`), "Borne Wi-Fi"},
 	{regexp.MustCompile(`freebox|livebox|\bbbox\b|sfr box|fritz!box|internet gateway|\brouter\b|\brouteur\b|edgerouter|mikrotik|routeros|opnsense|pfsense`), "Routeur / box"},
 	{regexp.MustCompile(`\bswitch\b|smart managed|\bgs\d{3}[a-z]*\b|\bjgs\d{3}|procurve|catalyst`), "Switch"},
