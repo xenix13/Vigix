@@ -20,6 +20,10 @@ import (
 var version = "0.1.0-dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "discover" {
+		os.Exit(runDiscover(os.Args[2:]))
+	}
+
 	interval := flag.Duration("interval", 30*time.Second, "intervalle entre deux collectes")
 	once := flag.Bool("once", false, "faire une seule collecte puis quitter")
 	asJSON := flag.Bool("json", false, "sortie JSON au lieu du texte")

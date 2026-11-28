@@ -41,7 +41,19 @@ make release               # binaires linux amd64 + arm64
 
 Le module Docker a besoin de lire le socket : lancer l'agent en root, ou avec un utilisateur du groupe `docker`.
 
-## Options
+## Découverte du réseau
+
+```bash
+vigix discover                          # scanne les réseaux de l'hôte
+vigix discover --subnet 192.168.1.0/24  # ou un réseau précis
+vigix discover --output vigix.yaml      # + génère la config des cibles
+```
+
+Pour chaque adresse, Vigix teste des ports courants (SSH, HTTP, SMB, Proxmox 8006, Home Assistant 8123, Plex 32400…), lit la table ARP pour les adresses MAC, cherche le nom DNS et devine le rôle de l'appareil. Aucun privilège root n'est nécessaire. Un réseau plus grand qu'un /22 est ramené au /24 de l'hôte.
+
+Ne scanne que des réseaux qui t'appartiennent ou que tu es autorisé à analyser.
+
+## Options de l'agent
 
 | Option | Défaut | Rôle |
 | --- | --- | --- |
@@ -67,7 +79,8 @@ Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`,
 
 ## Prochaines étapes (V0.1 → V0.2)
 
-- [ ] Tests ping / HTTP / TCP
+- [x] Découverte du réseau (`vigix discover`)
+- [ ] Surveillance des cibles de `vigix.yaml` (ping / HTTP / TCP)
 - [ ] Alertes via ntfy sur changement de statut
 - [ ] API locale HTTP exposant les derniers résultats
 - [ ] API Proxmox (VM, LXC), SMART, mises à jour de l'hôte
