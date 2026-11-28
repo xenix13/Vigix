@@ -121,6 +121,5 @@ Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`,
 - [x] Découverte du réseau (`vigix discover`)
 - [x] Surveillance des cibles de `vigix.yaml` (ping / HTTP / TCP)
 - [x] Alertes ntfy sur changement d'état
-- [ ] Alertes via ntfy sur changement de statut
 - [ ] API locale HTTP exposant les derniers résultats
 - [ ] API Proxmox (VM, LXC), SMART, mises à jour de l'hôte
