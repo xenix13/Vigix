@@ -61,10 +61,18 @@ case "$(uname -m)" in
   *) fail "Architecture non prise en charge : $(uname -m)" ;;
 esac
 
+# Paquet précompilé (release GitHub) : binaire « vigix » fourni, pas de Go à installer.
+PREBUILT=0
+if [[ -x "$SRC_DIR/vigix" && ! -f "$SRC_DIR/go.mod" ]]; then
+  PREBUILT=1
+fi
+
 # --- Dépendances système -----------------------------------------------------
 info "Vérification des dépendances (git, make, curl, tar)"
 missing=()
-for cmd in git make curl tar; do command -v "$cmd" >/dev/null || missing+=("$cmd"); done
+deps=(git make curl tar)
+[[ $PREBUILT -eq 1 ]] && deps=(curl)
+for cmd in "${deps[@]}"; do command -v "$cmd" >/dev/null || missing+=("$cmd"); done
 if (( ${#missing[@]} )); then
   info "Installation de : ${missing[*]}"
   if   command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq "${missing[@]}"
@@ -87,6 +95,7 @@ fi
 # --- Go -----------------------------------------------------------------------
 export PATH="/usr/local/go/bin:$PATH"
 need_go=1
+[[ $PREBUILT -eq 1 ]] && need_go=0
 if command -v go >/dev/null; then
   current="$(go env GOVERSION | sed 's/^go//')"
   if [[ "$(printf '%s\n%s\n' "$GO_MIN" "$current" | sort -V | head -1)" == "$GO_MIN" ]]; then
@@ -107,13 +116,19 @@ if [[ $need_go -eq 1 ]]; then
   ok "Go $(go env GOVERSION) installé dans /usr/local/go"
 fi
 
-# --- Compilation --------------------------------------------------------------
-info "Compilation de Vigix"
+# --- Compilation (ou binaire précompilé) -------------------------------------
 cd "$SRC_DIR"
-[[ -f go.mod ]] || fail "Lance ce script depuis le dossier du dépôt Vigix."
-VERSION="$(git describe --tags --always 2>/dev/null || echo 0.1.0-dev)"
-make build VERSION="$VERSION" >/dev/null
-install -m 0755 bin/vigix "$BIN_PATH"
+if [[ $PREBUILT -eq 1 ]]; then
+  info "Installation du binaire précompilé"
+  install -m 0755 vigix "$BIN_PATH"
+  VERSION="$("$BIN_PATH" --version | awk '{print $2}')"
+else
+  info "Compilation de Vigix"
+  [[ -f go.mod ]] || fail "Lance ce script depuis le dossier du dépôt Vigix ou d'un paquet de release."
+  VERSION="$(git describe --tags --always 2>/dev/null || echo 0.1.0-dev)"
+  make build VERSION="$VERSION" >/dev/null
+  install -m 0755 bin/vigix "$BIN_PATH"
+fi
 install -d -m 0755 /etc/vigix
 ok "Vigix $VERSION installé dans $BIN_PATH (configuration : /etc/vigix/vigix.yaml)"
 

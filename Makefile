@@ -1,7 +1,7 @@
 VERSION ?= 0.1.0-dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build run test clean release windows
+.PHONY: build run test clean release windows dist
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/vigix ./cmd/vigix
@@ -27,3 +27,12 @@ windows:
 	cp install.ps1 README.md vigix.example.yaml dist/vigix-windows-amd64/
 	cp docs/configuration.md dist/vigix-windows-amd64/docs/
 	cd dist && rm -f vigix-windows-amd64.zip && python3 -m zipfile -c vigix-windows-amd64.zip vigix-windows-amd64
+
+# Paquets de release : Linux amd64/arm64 (binaire + install.sh) et Windows.
+dist: windows
+	for arch in amd64 arm64; do \
+		d=dist/vigix-linux-$$arch; mkdir -p $$d/docs; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -ldflags "$(LDFLAGS)" -o $$d/vigix ./cmd/vigix; \
+		cp install.sh README.md vigix.example.yaml $$d/; cp docs/configuration.md $$d/docs/; \
+		tar -C dist -czf dist/vigix-linux-$$arch.tar.gz vigix-linux-$$arch; \
+	done
