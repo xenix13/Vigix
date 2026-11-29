@@ -5,6 +5,9 @@ import '../store.dart';
 import 'add_site.dart';
 import 'agents.dart';
 import 'dashboard.dart';
+import 'devices.dart';
+import 'machines.dart';
+import '../site_controller.dart';
 import 'welcome.dart';
 
 /// Écran principal : sélecteur de site en haut, vue d'ensemble et agents en bas.
@@ -18,6 +21,22 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+  SiteController? _ctrl;
+
+  /// Un contrôleur par site : recréé quand on change de site.
+  SiteController _controllerFor(Site site) {
+    if (_ctrl?.site.id != site.id) {
+      _ctrl?.dispose();
+      _ctrl = SiteController(site);
+    }
+    return _ctrl!;
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
 
   Future<void> _addSite() async {
     final site = await Navigator.of(context).push<Site>(MaterialPageRoute(builder: (_) => const AddSiteScreen()));
@@ -83,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!store.loaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
         final site = store.current;
         if (site == null) return WelcomeScreen(onAdd: _addSite, onDemo: () => store.add(demoSite()));
+        final ctrl = _controllerFor(site);
 
         return Scaffold(
           appBar: AppBar(
@@ -91,7 +111,9 @@ class _HomeScreenState extends State<HomeScreen> {
           body: IndexedStack(
             index: _tab,
             children: [
-              DashboardView(key: ValueKey('dash-${site.id}'), site: site),
+              DashboardView(ctrl: ctrl, onOpenTab: (i) => setState(() => _tab = i)),
+              MachinesView(ctrl: ctrl),
+              DevicesView(ctrl: ctrl),
               AgentsView(key: ValueKey('agents-${site.id}'), site: site),
             ],
           ),
@@ -102,9 +124,19 @@ class _HomeScreenState extends State<HomeScreen> {
               NavigationDestination(
                 icon: Icon(Icons.space_dashboard_outlined),
                 selectedIcon: Icon(Icons.space_dashboard),
-                label: 'Vue d\'ensemble',
+                label: 'Accueil',
               ),
-              NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Agents'),
+              NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Machines'),
+              NavigationDestination(
+                icon: Icon(Icons.router_outlined),
+                selectedIcon: Icon(Icons.router),
+                label: 'Appareils',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.verified_user_outlined),
+                selectedIcon: Icon(Icons.verified_user),
+                label: 'Agents',
+              ),
             ],
           ),
         );

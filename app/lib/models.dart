@@ -123,6 +123,8 @@ class Result {
   final Status status;
   final String message;
   final Map<String, String> labels;
+  final double? value;
+  final String unit;
 
   const Result({
     required this.check,
@@ -130,6 +132,8 @@ class Result {
     required this.status,
     required this.message,
     this.labels = const {},
+    this.value,
+    this.unit = '',
   });
 
   factory Result.fromJson(Map<String, dynamic> j) => Result(
@@ -138,6 +142,8 @@ class Result {
     status: Status.parse(j['status'] as String?),
     message: j['message'] as String? ?? '',
     labels: (j['labels'] as Map<String, dynamic>? ?? {}).map((k, v) => MapEntry(k, '$v')),
+    value: (j['value'] as num?)?.toDouble(),
+    unit: j['unit'] as String? ?? '',
   );
 
   /// Machine d'origine : celle du hub si l'étiquette « agent » est absente.
@@ -194,4 +200,102 @@ class Member {
     lastSeen: DateTime.tryParse(j['last_seen'] as String? ?? '')?.toLocal(),
     lastError: j['last_error'] as String? ?? '',
   );
+}
+
+/// Un point d'historique (moyenne sur une minute).
+class HistoryPoint {
+  final DateTime t;
+  final double v;
+  const HistoryPoint(this.t, this.v);
+}
+
+/// Historique d'une mesure chiffrée (/api/history).
+class HistorySeries {
+  final String check;
+  final String target;
+  final String agent; // vide = machine du hub
+  final String unit;
+  final List<HistoryPoint> points;
+
+  const HistorySeries({
+    required this.check,
+    required this.target,
+    required this.agent,
+    required this.unit,
+    required this.points,
+  });
+
+  factory HistorySeries.fromJson(Map<String, dynamic> j) => HistorySeries(
+    check: j['check'] as String? ?? '',
+    target: j['target'] as String? ?? '',
+    agent: j['agent'] as String? ?? '',
+    unit: j['unit'] as String? ?? '',
+    points: (j['points'] as List<dynamic>? ?? [])
+        .map(
+          (p) => HistoryPoint(
+            DateTime.fromMillisecondsSinceEpoch(((p as Map)['t'] as num).toInt() * 1000),
+            (p['v'] as num).toDouble(),
+          ),
+        )
+        .toList(),
+  );
+
+  String get shortTarget => target.replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), '');
+  double? get last => points.isEmpty ? null : points.last.v;
+}
+
+/// Une machine du site (le hub ou un agent) et ses mesures.
+class Machine {
+  final String host;
+  final bool isHub;
+  final List<Result> results = [];
+  Result? link; // liaison hub → agent
+  Machine(this.host, {required this.isHub});
+
+  Status get worst {
+    var w = link?.status == Status.critical ? Status.critical : Status.ok;
+    for (final r in results) {
+      if (r.status.severity > w.severity) w = r.status;
+    }
+    return w;
+  }
+
+  int get issues => results.where((r) => r.status != Status.ok).length;
+
+  /// Valeur actuelle d'une ressource (« cpu », « ram »).
+  double? resource(String target) {
+    for (final r in results) {
+      if (r.check == 'resources' && r.shortTarget == target) return r.value;
+    }
+    return null;
+  }
+
+  /// Filtre « agent » de /api/history : « - » pour le hub lui-même.
+  String get historyKey => isHub ? '-' : host;
+
+  /// Systèmes détectés, pour l'affichage (Proxmox, Docker, Windows…).
+  List<String> get roles {
+    final checks = results.map((r) => r.check).toSet();
+    return [
+      if (checks.contains('proxmox')) 'Proxmox',
+      if (checks.contains('docker')) 'Docker',
+      if (checks.contains('services')) 'Windows',
+      if (checks.contains('smart')) 'SMART',
+    ];
+  }
+
+  static List<Machine> fromStatus(SiteStatus s) {
+    final map = <String, Machine>{};
+    for (final r in s.results) {
+      if (r.check == 'cible') continue;
+      final host = r.agentOr(s.host);
+      final m = map.putIfAbsent(host, () => Machine(host, isHub: host == s.host));
+      if (r.check == 'agent') {
+        m.link = r;
+      } else {
+        m.results.add(r);
+      }
+    }
+    return map.values.toList()..sort((a, b) => a.isHub != b.isHub ? (a.isHub ? -1 : 1) : a.host.compareTo(b.host));
+  }
 }

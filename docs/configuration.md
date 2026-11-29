@@ -105,7 +105,7 @@ Le rôle **PVEAuditor** ne permet que la lecture : Vigix ne peut rien démarrer,
 
 `vigix setup` génère le jeton. `vigix api` affiche ce qu'il faut pour connecter l'appli : adresse, jeton et **empreinte du certificat**. Le certificat est auto-signé, créé au premier lancement à côté de la configuration (`api-cert.pem`, `api-key.pem`) ; l'appli vérifie son empreinte au lieu d'une autorité de certification.
 
-Points d'entrée : `GET /api/health` (sans jeton), `GET /api/info`, `GET /api/status` (en-tête `Authorization: Bearer <jeton>`).
+Points d'entrée : `GET /api/health` (sans jeton), `GET /api/info`, `GET /api/status`, `GET /api/history` (24 h de valeurs chiffrées, un point par minute ; filtres `agent`, `check`, `hours`, `points`) (en-tête `Authorization: Bearer <jeton>`).
 
 Pour n'autoriser que la machine elle-même : `listen: "127.0.0.1:9100"` (l'appli ne pourra alors pas s'y connecter).
 

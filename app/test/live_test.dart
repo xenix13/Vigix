@@ -13,8 +13,13 @@ void main() {
     final status = await VigixApi(site!).status();
     expect(status.results, isNotEmpty);
     // Mauvaise empreinte : la connexion doit être refusée.
-    final fake = Site(id: 'x', name: 'x', url: site.url, token: site.token,
-        fingerprint: '00:${site.fingerprint.substring(3)}');
+    final fake = Site(
+      id: 'x',
+      name: 'x',
+      url: site.url,
+      token: site.token,
+      fingerprint: '00:${site.fingerprint.substring(3)}',
+    );
     expect(() => VigixApi(fake).status(), throwsA(isA<VigixException>()));
     // Mauvais jeton : refusé aussi.
     final badToken = Site(id: 'y', name: 'y', url: site.url, token: 'x' * 30, fingerprint: site.fingerprint);

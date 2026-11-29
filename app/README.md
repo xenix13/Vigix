@@ -2,7 +2,9 @@
 
 Une seule base de code pour Android, iOS, Windows, macOS et Linux.
 
-- **Vue d'ensemble** : état global, problèmes à traiter, machines (hub + agents), appareils du réseau. Rafraîchie toutes les 30 s.
+- **Accueil** : état global avec répartition par couleur, indicateurs (machines, appareils en ligne), problèmes à traiter, cartes des machines avec CPU / RAM de la dernière heure. Rafraîchi toutes les 30 s.
+- **Machines** : une fiche par machine, avec onglets **Graphiques** (CPU, mémoire, disques, températures sur 1 h, 6 h ou 24 h) et **État** (mesures par module).
+- **Appareils** : recherche, filtre « hors ligne ou dégradés », latence et mini-courbe pour chaque appareil.
 - **Agents** : valider ou refuser les machines qui demandent à rejoindre le hub, retirer un agent.
 - **Plusieurs sites** (clients) : sélecteur en haut de l'écran.
 - **Appairage** : sur le hub, `vigix pair` affiche un QR code ; l'appli le scanne (ou on colle le code sur PC).

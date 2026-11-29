@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// Données de démonstration : pour découvrir l'appli sans agent installé.
 class Demo {
   static final _pending = <String>{'7c1e9a20b4d35f88'};
@@ -5,6 +7,7 @@ class Demo {
 
   static dynamic call(String method, String path) {
     if (path == '/api/status') return _status();
+    if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);
     if (path == '/api/agents') return _agents();
     final accept = RegExp(r'^/api/agents/([^/]+)/accept$').firstMatch(path);
     if (accept != null) {
@@ -20,6 +23,10 @@ class Demo {
   }
 
   static Map<String, dynamic> _r(String check, String target, String status, String msg, [String? agent]) => {
+    if (RegExp(r'(\d+(?:\.\d+)?) (%|ms|°C)').firstMatch(msg) case final m?) ...{
+      'value': double.parse(m.group(1)!),
+      'unit': m.group(2)!,
+    },
     'check': check,
     'target': agent == null ? target : '[$agent] $target',
     'status': status,
@@ -54,11 +61,71 @@ class Demo {
       _r('docker', 'nextcloud', 'critical', 'Redémarre en boucle (Restarting (1) 12 seconds ago)', 'srv-docker'),
       _r('agent', 'agent srv-docker', 'ok', 'Agent joignable (5 mesures)', 'srv-docker'),
       _r('resources', 'cpu', 'ok', 'CPU à 18 %', 'srv-ad'),
+      _r('resources', 'ram', 'ok', 'RAM utilisée à 71 %', 'srv-ad'),
       _r('services', 'services Windows', 'ok', '112 / 112 services automatiques en marche', 'srv-ad'),
       _r('mises à jour', 'hôte srv-ad', 'ok', 'Système à jour', 'srv-ad'),
       _r('agent', 'agent srv-ad', 'ok', 'Agent joignable (3 mesures)', 'srv-ad'),
     ],
   };
+
+  /// Courbes plausibles et stables (pas de hasard : mêmes données à chaque appel).
+  static List<Map<String, dynamic>> _history(Map<String, String> q) {
+    final hours = int.tryParse(q['hours'] ?? '1') ?? 1;
+    final agent = q['agent'];
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 60000 * 60;
+    final n = (hours * 60).clamp(2, 180);
+    final step = hours * 3600 ~/ n;
+    List<Map<String, num>> curve(double base, double amp, double period, double phase, [double spike = 0]) => [
+      for (var i = 0; i < n; i++)
+        () {
+          final t = now - (n - 1 - i) * step;
+          var v = base + amp * math.sin(t / period + phase) + amp * 0.35 * math.sin(t / (period / 3.7) + phase * 2);
+          if (spike > 0 && i > n * 0.62 && i < n * 0.7) v += spike;
+          return {'t': t, 'v': double.parse(v.clamp(0, 100).toStringAsFixed(1))};
+        }(),
+    ];
+    final all = <Map<String, dynamic>>[
+      {'check': 'resources', 'target': 'cpu', 'unit': '%', 'points': curve(14, 6, 900, 0.3, 38)},
+      {'check': 'resources', 'target': 'ram', 'unit': '%', 'points': curve(61, 3, 2400, 1.1)},
+      {'check': 'resources', 'target': 'disque /', 'unit': '%', 'points': curve(42, 0.4, 9000, 0.2)},
+      {'check': 'smart', 'target': 'WDC WD40EFRX (/dev/sda)', 'unit': '°C', 'points': curve(34, 1.5, 3000, 0.7)},
+      {'check': 'cible', 'target': 'Box internet', 'unit': 'ms', 'points': curve(1.4, 0.4, 600, 0.1)},
+      {'check': 'cible', 'target': 'Borne Wi-Fi salon', 'unit': 'ms', 'points': curve(2.9, 0.9, 500, 1.9)},
+      {'check': 'cible', 'target': 'Imprimante', 'unit': 'ms', 'points': curve(6, 2, 700, 2.4)},
+      {
+        'check': 'resources',
+        'target': '[srv-docker] cpu',
+        'agent': 'srv-docker',
+        'unit': '%',
+        'points': curve(22, 12, 700, 2.0),
+      },
+      {
+        'check': 'resources',
+        'target': '[srv-docker] ram',
+        'agent': 'srv-docker',
+        'unit': '%',
+        'points': curve(44, 4, 1800, 0.5),
+      },
+      {
+        'check': 'resources',
+        'target': '[srv-ad] cpu',
+        'agent': 'srv-ad',
+        'unit': '%',
+        'points': curve(17, 5, 1200, 1.4),
+      },
+      {
+        'check': 'resources',
+        'target': '[srv-ad] ram',
+        'agent': 'srv-ad',
+        'unit': '%',
+        'points': curve(71, 2, 2600, 0.9),
+      },
+    ];
+    return all.where((s) {
+      final a = s['agent'] as String? ?? '';
+      return agent == null || (agent == '-' ? a.isEmpty : a == agent);
+    }).toList();
+  }
 
   static List<Map<String, dynamic>> _agents() => [
     {

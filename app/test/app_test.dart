@@ -5,6 +5,9 @@ import 'package:vigix/models.dart';
 import 'package:vigix/net/pinned_io.dart' show certFingerprint;
 import 'package:vigix/screens/agents.dart';
 import 'package:vigix/screens/dashboard.dart';
+import 'package:vigix/screens/devices.dart';
+import 'package:vigix/screens/machines.dart';
+import 'package:vigix/site_controller.dart';
 import 'package:vigix/screens/home.dart' show demoSite;
 
 const fp = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
@@ -56,9 +59,13 @@ void main() {
 
   testWidgets('tableau de bord en démo : résumé, problèmes, machines', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 2400));
+    final ctrl = SiteController(demoSite());
+    addTearDown(ctrl.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: DashboardView(site: demoSite())),
+        home: Scaffold(
+          body: DashboardView(ctrl: ctrl, onOpenTab: (_) {}),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -66,7 +73,43 @@ void main() {
     expect(find.text('À traiter'), findsOneWidget);
     expect(find.text('nextcloud'), findsOneWidget);
     expect(find.text('srv-docker'), findsOneWidget);
-    expect(find.text('Appareils du réseau'), findsOneWidget);
+    expect(find.text('Appareils'), findsOneWidget);
+    expect(find.text('3/4'), findsOneWidget); // appareils en ligne
+  });
+
+  testWidgets('fiche machine : graphiques et onglet État', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    final ctrl = SiteController(demoSite());
+    addTearDown(ctrl.dispose);
+    await ctrl.refresh();
+    final hub = ctrl.machines.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MachineScreen(machine: hub, ctrl: ctrl),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Processeur'), findsOneWidget);
+    expect(find.text('Mémoire'), findsOneWidget);
+    await tester.tap(find.text('État'));
+    await tester.pumpAndSettle();
+    expect(find.text('Proxmox'), findsOneWidget);
+  });
+
+  testWidgets('appareils : recherche et filtre', (tester) async {
+    final ctrl = SiteController(demoSite());
+    addTearDown(ctrl.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DevicesView(ctrl: ctrl)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Imprimante'), findsOneWidget);
+    await tester.tap(find.textContaining('Hors ligne'));
+    await tester.pumpAndSettle();
+    expect(find.text('Imprimante'), findsNothing);
+    expect(find.text('NAS Synology'), findsOneWidget);
   });
 
   testWidgets('agents en démo : valider une demande', (tester) async {

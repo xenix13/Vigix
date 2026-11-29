@@ -31,6 +31,14 @@ class VigixApi {
       .map((e) => Member.fromJson(e as Map<String, dynamic>))
       .toList();
 
+  /// Historique des valeurs chiffrées. agent : nom de la machine, « - » pour le hub, null pour tout.
+  Future<List<HistorySeries>> history({String? agent, String? check, int hours = 1, int points = 120}) async {
+    final q = <String, String>{'hours': '$hours', 'points': '$points', 'agent': ?agent, 'check': ?check};
+    final path = '/api/history?${Uri(queryParameters: q).query}';
+    final list = await _call('GET', path) as List<dynamic>? ?? [];
+    return list.map((e) => HistorySeries.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
   Future<void> accept(String id) => _call('POST', '/api/agents/$id/accept');
 
   Future<void> remove(String id) => _call('DELETE', '/api/agents/$id');

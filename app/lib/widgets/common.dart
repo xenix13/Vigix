@@ -1,0 +1,146 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models.dart';
+
+/// Nom lisible de chaque module de l'agent.
+String moduleName(String check) => switch (check) {
+  'resources' => 'Ressources',
+  'docker' => 'Conteneurs Docker',
+  'proxmox' => 'Proxmox',
+  'smart' => 'Santé des disques',
+  'mises à jour' => 'Mises à jour',
+  'services' => 'Services Windows',
+  'cible' => 'Appareils',
+  _ => check,
+};
+
+IconData moduleIcon(String check) => switch (check) {
+  'resources' => Icons.speed,
+  'docker' => Icons.view_in_ar_outlined,
+  'proxmox' => Icons.layers_outlined,
+  'smart' => Icons.album_outlined,
+  'mises à jour' => Icons.system_update_alt,
+  'services' => Icons.settings_applications_outlined,
+  _ => Icons.circle_outlined,
+};
+
+class SectionTitle extends StatelessWidget {
+  final String text;
+  final String? trailing;
+  const SectionTitle(this.text, {super.key, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(text, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          ),
+          if (trailing != null) Text(trailing!, style: t.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pastille d'état colorée.
+class StatusDot extends StatelessWidget {
+  final Status status;
+  final double size;
+  const StatusDot(this.status, {super.key, this.size = 10});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: status.color, shape: BoxShape.circle),
+  );
+}
+
+class ResultTile extends StatelessWidget {
+  final Result result;
+  final String hubHost;
+  final bool showMachine;
+  final bool boxed;
+  final Widget? trailing;
+  const ResultTile({
+    super.key,
+    required this.result,
+    required this.hubHost,
+    this.showMachine = false,
+    this.boxed = false,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final origin = result.check == 'cible' ? 'Appareil du réseau' : result.agentOr(hubHost);
+    final tile = ListTile(
+      dense: !boxed,
+      leading: Icon(result.status.icon, color: result.status.color),
+      title: Text(result.shortTarget),
+      subtitle: Text(showMachine ? '$origin · ${result.message}' : result.message),
+      trailing: trailing,
+    );
+    if (!boxed) return tile;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(child: tile),
+    );
+  }
+}
+
+class ErrorView extends StatelessWidget {
+  final Object? error;
+  final VoidCallback onRetry;
+  const ErrorView({super.key, required this.error, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off, size: 48, color: Theme.of(context).colorScheme.error),
+          const SizedBox(height: 16),
+          Text('Impossible de joindre le site', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text('$error', textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          const Text('Hors du réseau local ? Connecte-toi d\'abord au VPN du site.', textAlign: TextAlign.center),
+          const SizedBox(height: 20),
+          FilledButton.tonal(onPressed: onRetry, child: const Text('Réessayer')),
+        ],
+      ),
+    ),
+  );
+}
+
+class StaleBanner extends StatelessWidget {
+  final Object error;
+  const StaleBanner({super.key, required this.error});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Card(
+      color: Theme.of(context).colorScheme.errorContainer,
+      child: ListTile(
+        leading: const Icon(Icons.sync_problem),
+        title: const Text('Dernières données connues'),
+        subtitle: Text('$error'),
+      ),
+    ),
+  );
+}
+
+/// Chargement / erreur communs à tous les onglets.
+Widget? loadingOrError(bool loading, SiteStatus? status, Object? error, VoidCallback retry) {
+  if (loading) return const Center(child: CircularProgressIndicator());
+  if (status == null) return ErrorView(error: error, onRetry: retry);
+  return null;
+}

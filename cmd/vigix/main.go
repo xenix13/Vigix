@@ -28,6 +28,7 @@ import (
 	"github.com/xenix13/vigix/internal/checks/winsvc"
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/history"
 )
 
 var version = "0.1.0-dev"
@@ -129,6 +130,7 @@ func runAgent(ctx context.Context, args []string) {
 	tracker.Site = cfg.Site
 
 	store := &api.Store{}
+	hist := history.New()
 	var hub *federation.Hub
 	if cfg.API.Token != "" {
 		cert, fp, err := api.EnsureCert(filepath.Dir(*cfgPath))
@@ -137,6 +139,7 @@ func runAgent(ctx context.Context, args []string) {
 		} else {
 			var opts api.Options
 			hub, opts = setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
+			opts.History = hist
 			startAPI(cfg, cert, fp, active, store, opts)
 		}
 	} else {
@@ -149,6 +152,7 @@ func runAgent(ctx context.Context, args []string) {
 			results = append(results, hub.Poll(ctx)...)
 		}
 		store.Set(results)
+		hist.Add(results, time.Now())
 		print(results, *asJSON)
 		// Interrogé par son hub, l'agent laisse le hub alerter (pas de doublon).
 		// Si le hub disparaît, l'agent reprend ses propres alertes.

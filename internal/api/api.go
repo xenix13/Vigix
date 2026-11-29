@@ -8,12 +8,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/history"
 )
 
 // Store garde la dernière collecte, partagée entre l'agent et le serveur.
@@ -62,9 +64,10 @@ type Info struct {
 
 // Options complète l'API pour la fédération.
 type Options struct {
-	ID     string                         // identifiant de l'agent
-	Hub    *federation.Hub                // non nil si cet agent est le hub
-	OnJoin func(m federation.JoinRequest) // nouvelle demande d'adhésion à valider
+	ID      string                         // identifiant de l'agent
+	Hub     *federation.Hub                // non nil si cet agent est le hub
+	OnJoin  func(m federation.JoinRequest) // nouvelle demande d'adhésion à valider
+	History *history.Store                 // historique des valeurs chiffrées (graphiques)
 }
 
 // Handler renvoie les routes de l'API :
@@ -99,6 +102,26 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 			"summary": counts, "results": results,
 		})
 	})))
+
+	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
+	if opt.History != nil {
+		mux.Handle("GET /api/history", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			hours, _ := strconv.Atoi(q.Get("hours"))
+			if hours <= 0 || hours > 24 {
+				hours = 24
+			}
+			points, _ := strconv.Atoi(q.Get("points"))
+			if points <= 0 || points > 1440 {
+				points = 240
+			}
+			series := opt.History.Query(q.Get("agent"), q.Get("check"), time.Duration(hours)*time.Hour, points)
+			if series == nil {
+				series = []history.Series{}
+			}
+			writeJSON(w, series)
+		})))
+	}
 
 	if h := opt.Hub; h != nil {
 		mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
