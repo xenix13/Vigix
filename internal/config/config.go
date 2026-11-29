@@ -20,7 +20,15 @@ type Config struct {
 	AlertAfter int       `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
 	Proxmox    Proxmox   `yaml:"proxmox"`
 	Windows    Windows   `yaml:"windows"`
+	API        API       `yaml:"api"`
 	Targets    []Target  `yaml:"targets"`
+}
+
+// API expose l'état de l'agent à l'appli Vigix (HTTPS + jeton).
+// Sans jeton, l'API est désactivée.
+type API struct {
+	Listen string `yaml:"listen"` // adresse d'écoute (défaut 0.0.0.0:9100)
+	Token  string `yaml:"token"`  // jeton d'accès, généré par « vigix setup »
 }
 
 // Windows règle les modules propres à Windows.
@@ -106,6 +114,12 @@ func Load(path string) (*Config, error) {
 	}
 	if c.AlertAfter <= 0 {
 		c.AlertAfter = 3
+	}
+	if c.API.Listen == "" {
+		c.API.Listen = "0.0.0.0:9100"
+	}
+	if c.API.Token != "" && len(c.API.Token) < 24 {
+		return nil, fmt.Errorf("%s : api.token trop court (24 caractères minimum)", path)
 	}
 	if c.Interval.Duration == 0 {
 		c.Interval.Duration = 30 * time.Second

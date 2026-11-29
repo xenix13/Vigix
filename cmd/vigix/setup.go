@@ -118,7 +118,10 @@ func runSetup(args []string) int {
 		s.NtfyURL = "https://ntfy.sh/vigix-" + randomTopic()
 	}
 
-	// 5. Écriture
+	// 5. Jeton de l'API locale (accès de l'appli Vigix)
+	s.APIToken = randomToken()
+
+	// 6. Écriture
 	os.MkdirAll(filepath.Dir(*out), 0o755)
 	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -156,6 +159,7 @@ func runSetup(args []string) int {
 			}
 		}
 	}
+	fmt.Println("\nAccès de l'appli Vigix : « vigix api » affiche l'adresse, le jeton et l'empreinte.")
 	fmt.Println("\nPour ajouter l'e-mail, Telegram ou un webhook : modèles commentés dans", *out)
 	return 0
 }
@@ -200,6 +204,17 @@ func createProxmoxToken() (*config.Proxmox, error) {
 	}
 	// Accès local : le certificat auto-signé de Proxmox est attendu.
 	return &config.Proxmox{URL: "https://127.0.0.1:8006", TokenID: tok.FullID, TokenSecret: tok.Value, InsecureTLS: true}, nil
+}
+
+// randomToken génère un jeton d'API de 40 caractères.
+func randomToken() string {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+	b := make([]byte, 40)
+	rand.Read(b)
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b)
 }
 
 // randomTopic génère un nom de sujet ntfy imprévisible (20 caractères).

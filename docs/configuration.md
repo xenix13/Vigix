@@ -96,6 +96,19 @@ pveum user token add vigix@pve monitoring --privsep 0   # note le secret affich�
 
 Le rôle **PVEAuditor** ne permet que la lecture : Vigix ne peut rien démarrer, arrêter ni modifier.
 
+### API locale (appli Vigix)
+
+| Clé | Défaut | Rôle |
+| --- | --- | --- |
+| `api.listen` | `0.0.0.0:9100` | Adresse et port d'écoute (HTTPS) |
+| `api.token` | — | Jeton d'accès, 24 caractères minimum. **Sans jeton, l'API est désactivée** |
+
+`vigix setup` génère le jeton. `vigix api` affiche ce qu'il faut pour connecter l'appli : adresse, jeton et **empreinte du certificat**. Le certificat est auto-signé, créé au premier lancement à côté de la configuration (`api-cert.pem`, `api-key.pem`) ; l'appli vérifie son empreinte au lieu d'une autorité de certification.
+
+Points d'entrée : `GET /api/health` (sans jeton), `GET /api/info`, `GET /api/status` (en-tête `Authorization: Bearer <jeton>`).
+
+Pour n'autoriser que la machine elle-même : `listen: "127.0.0.1:9100"`. L'installation Windows ouvre le port 9100 dans le pare-feu, uniquement pour les réseaux privés et de domaine.
+
 ### Windows
 
 | Clé | Rôle |

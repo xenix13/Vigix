@@ -214,7 +214,7 @@ Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`,
 - [x] Découverte du réseau (`vigix discover`)
 - [x] Surveillance des cibles de `vigix.yaml` (ping / HTTP / TCP)
 - [x] Alertes ntfy sur changement d'état
-- [ ] API locale HTTP exposant les derniers résultats
+- [x] API locale HTTPS protégée par jeton (`vigix api`)
 - [x] API Proxmox (nœuds, VM, LXC, stockages)
 - [x] SMART, mises à jour de l'hôte
 - [x] Agent Windows (ressources, services, Windows Update, service Windows)

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/alert"
+	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/checks/docker"
 	"github.com/xenix13/vigix/internal/checks/proxmox"
@@ -54,6 +55,8 @@ func main() {
 			os.Exit(runSetup(os.Args[2:]))
 		case "check-config":
 			os.Exit(runCheckConfig(os.Args[2:]))
+		case "api":
+			os.Exit(runAPIInfo(os.Args[2:]))
 		case "service":
 			os.Exit(runServiceCmd(os.Args[2:]))
 		}
@@ -120,8 +123,16 @@ func runAgent(ctx context.Context, args []string) {
 	tracker := alert.NewTracker(cfg.AlertAfter)
 	tracker.Site = cfg.Site
 
+	store := &api.Store{}
+	if cfg.API.Token != "" {
+		startAPI(cfg, *cfgPath, active, store)
+	} else {
+		log.Printf("API locale désactivée (aucun jeton api.token)")
+	}
+
 	cycle := func() {
 		results := collect(ctx, active)
+		store.Set(results)
 		print(results, *asJSON)
 		for _, n := range tracker.Update(results) {
 			log.Printf("alerte : %s — %s", n.Title, n.Message)

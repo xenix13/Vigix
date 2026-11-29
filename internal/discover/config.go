@@ -52,9 +52,10 @@ const alertTemplate = `# Nom du site ou du client, affiché au début de chaque 
 // Settings sont les réglages déjà connus (fournis par « vigix setup »).
 // Ce qui est vide reste proposé en commentaire.
 type Settings struct {
-	Site    string
-	NtfyURL string
-	Proxmox *config.Proxmox
+	Site     string
+	NtfyURL  string
+	Proxmox  *config.Proxmox
+	APIToken string
 }
 
 // WriteConfig écrit une config vigix.yaml listant les appareils trouvés.
@@ -75,7 +76,10 @@ func WriteConfig(w io.Writer, hosts []Host, s Settings) error {
 		fmt.Fprintf(&b, "proxmox:\n  url: %s\n  token_id: %s\n  token_secret: %s\n  insecure_tls: %t\n",
 			strconv.Quote(p.URL), strconv.Quote(p.TokenID), strconv.Quote(p.TokenSecret), p.InsecureTLS)
 	}
-	if s.Site != "" || s.NtfyURL != "" || s.Proxmox != nil {
+	if s.APIToken != "" {
+		fmt.Fprintf(&b, "api:\n  listen: \"0.0.0.0:9100\"\n  token: %s   # accès de l'appli Vigix : garde-le secret\n", strconv.Quote(s.APIToken))
+	}
+	if s.Site != "" || s.NtfyURL != "" || s.Proxmox != nil || s.APIToken != "" {
 		b.WriteString("\n")
 	}
 	b.WriteString(alertTemplate)

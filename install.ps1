@@ -22,6 +22,7 @@ function Warn($m) { Write-Host " !  $m" -ForegroundColor Yellow }
 
 if ($Uninstall) {
     if (Test-Path $Exe) { & $Exe service uninstall }
+    Remove-NetFirewallRule -Name 'Vigix-API' -ErrorAction SilentlyContinue
     Remove-Item $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
     $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     [Environment]::SetEnvironmentVariable('Path', (($path -split ';') -ne $InstallDir) -join ';', 'Machine')
@@ -58,7 +59,14 @@ if (-not (Test-Path (Join-Path $DataDir 'vigix.yaml'))) {
     Ok "Configuration existante conservée (vigix setup pour la refaire)"
 }
 
-# 4. Service Windows
+# 4. Pare-feu : API locale (appli Vigix), réseaux privés et domaine uniquement
+if (-not (Get-NetFirewallRule -Name 'Vigix-API' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name 'Vigix-API' -DisplayName 'Vigix - API locale (TCP 9100)' -Direction Inbound `
+        -Protocol TCP -LocalPort 9100 -Action Allow -Profile Domain,Private | Out-Null
+    Ok "Pare-feu : port 9100 ouvert sur les réseaux privés et de domaine"
+}
+
+# 5. Service Windows
 Info "Service Windows"
 & $Exe service install
 & $Exe service restart | Out-Null
