@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "fr.vigix.vigix"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // requis par flutter_local_notifications et androidx.core récents
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
