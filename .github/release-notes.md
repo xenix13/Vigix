@@ -33,8 +33,11 @@ La configuration guidée s'occupe du reste : rôle de hub, Proxmox, scan du rés
 - Hub : rassemble les agents du site, validation de chaque nouvel agent
 - API locale HTTPS (certificat épinglé, jeton)
 - Appli Flutter : vue d'ensemble, agents, multi-sites, appairage par QR code
+- Notifications chiffrées dans l'appli (sans appli ntfy)
+- **Accès à distance sans VPN ni port ouvert** : connexion directe pair-à-pair (WebRTC) au hub quand tu n'es pas chez toi
 
 ## Limites connues
 
 - APK et `vigix.exe` non signés avec une clé de publication (avertissements Android / SmartScreen)
 - Agent Windows et scan du QR code pas encore testés sur matériel réel
+- Accès distant : peut échouer si le téléphone et la box sont tous deux derrière un NAT très strict (CGNAT symétrique) → adresse VPN de secours

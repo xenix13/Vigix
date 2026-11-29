@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
@@ -11,22 +12,26 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/xenix13/vigix/internal/alert"
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/p2p"
 )
 
 // startAPI lance le serveur HTTPS de l'API en arrière-plan.
-func startAPI(cfg *config.Config, cert tls.Certificate, fp string, active []check.Check, store *api.Store, opts api.Options) {
+func startAPI(ctx context.Context, cfg *config.Config, cert tls.Certificate, fp string, active []check.Check, store *api.Store, opts api.Options) {
 	var modules []string
 	for _, c := range active {
 		modules = append(modules, c.Name())
 	}
 	info := api.Info{Version: version, Site: cfg.Site, Host: api.Hostname(), OS: runtime.GOOS,
 		Modules: modules, Started: time.Now().Format(time.RFC3339)}
+	handler := api.Handler(cfg.API.Token, info, store, opts)
+	startRemote(ctx, cfg, handler)
 	srv := &http.Server{
 		Addr:              cfg.API.Listen,
-		Handler:           api.Handler(cfg.API.Token, info, store, opts),
+		Handler:           handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -34,6 +39,30 @@ func startAPI(cfg *config.Config, cert tls.Certificate, fp string, active []chec
 		log.Printf("API locale : https://%s (empreinte %s…)", cfg.API.Listen, fp[:23])
 		if err := srv.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
 			log.Printf("API locale arrêtée : %v", err)
+		}
+	}()
+}
+
+// startRemote ouvre l'accès distant pair-à-pair : l'appli dehors, sans VPN
+// ni port ouvert. La demande de connexion passe chiffrée par le canal de
+// notifications de l'appli, puis la liaison est directe (WebRTC).
+func startRemote(ctx context.Context, cfg *config.Config, handler http.Handler) {
+	if cfg.API.NoRemote || cfg.AppPush.Topic == "" || cfg.AppPush.Key == "" {
+		return
+	}
+	key, err := alert.DecodeKey(cfg.AppPush.Key)
+	if err != nil {
+		log.Printf("accès distant désactivé : clé app_push invalide : %v", err)
+		return
+	}
+	s := &p2p.Server{
+		Key: key, TopicIn: cfg.AppPush.Topic + "-h", TopicOut: cfg.AppPush.Topic + "-a",
+		Sig: &p2p.Ntfy{Server: cfg.AppPush.Server}, Handler: handler,
+	}
+	go func() {
+		log.Printf("accès distant pair-à-pair prêt (appli hors du réseau local)")
+		if err := s.Run(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("accès distant arrêté : %v", err)
 		}
 	}()
 }

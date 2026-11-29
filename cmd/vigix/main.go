@@ -145,7 +145,7 @@ func runAgent(ctx context.Context, args []string) {
 			opts.SetAlert = func(chk, target string, alert bool) error {
 				return setAlert(*cfgPath, targetsMod, muted, chk, target, alert)
 			}
-			startAPI(cfg, cert, fp, active, store, opts)
+			startAPI(ctx, cfg, cert, fp, active, store, opts)
 		}
 	} else {
 		log.Printf("API locale et fédération désactivées (aucun jeton api.token)")

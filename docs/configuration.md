@@ -102,8 +102,11 @@ Le rôle **PVEAuditor** ne permet que la lecture : Vigix ne peut rien démarrer,
 | --- | --- | --- |
 | `api.listen` | `0.0.0.0:9100` | Adresse et port d'écoute (HTTPS) |
 | `api.token` | — | Jeton d'accès, 24 caractères minimum. **Sans jeton, l'API est désactivée** |
+| `api.no_remote` | `false` | `true` coupe l'accès distant pair-à-pair (voir ci-dessous) |
 
 `vigix setup` génère le jeton. `vigix api` affiche ce qu'il faut pour connecter l'appli : adresse, jeton et **empreinte du certificat**. Le certificat est auto-signé, créé au premier lancement à côté de la configuration (`api-cert.pem`, `api-key.pem`) ; l'appli vérifie son empreinte au lieu d'une autorité de certification.
+
+**Accès distant, sans VPN ni port ouvert.** Hors de chez toi, l'appli n'atteint plus les adresses locales : elle envoie alors une demande de connexion chiffrée (clé `app_push.key`) par le canal de notifications, le hub répond, et les deux se connectent **en direct** grâce à WebRTC (comme un appel vidéo). Le serveur de notifications ne voit que des messages chiffrés et ne transporte pas les données ; le jeton reste exigé. Limite : si les deux côtés sont derrière un NAT très strict (certaines box 4G/5G, CGNAT symétrique), la liaison directe peut échouer : passe alors par un VPN ou une adresse joignable dans « Adresses de connexion ». Pour couper l'accès distant : `api.no_remote: true`.
 
 Points d'entrée : `GET /api/health` (sans jeton), `GET /api/info`, `GET /api/status`, `GET /api/history` (24 h de valeurs chiffrées, un point par minute ; filtres `agent`, `check`, `hours`, `points`) (en-tête `Authorization: Bearer <jeton>`).
 

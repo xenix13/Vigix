@@ -21,3 +21,12 @@ Future<Map<String, dynamic>?> openSealed(String keyB64, String sealed) async {
     return null;
   }
 }
+
+/// Chiffre un message pour l'agent (inverse d'openSealed, compatible alert.Open côté Go).
+Future<String> sealMessage(String keyB64, Map<String, dynamic> msg) async {
+  final key = base64Url.decode(base64Url.normalize(keyB64));
+  final algo = AesGcm.with256bits();
+  final box = await algo.encrypt(utf8.encode(jsonEncode(msg)), secretKey: SecretKey(key), nonce: algo.newNonce());
+  final raw = [...box.nonce, ...box.cipherText, ...box.mac.bytes];
+  return base64Url.encode(raw).replaceAll('=', ''); // sans remplissage, comme RawURLEncoding en Go
+}

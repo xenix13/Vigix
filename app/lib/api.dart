@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'models.dart';
 import 'net/pinned_stub.dart' if (dart.library.io) 'net/pinned_io.dart';
+import 'net/p2p_stub.dart' if (dart.library.io) 'net/p2p.dart';
 import 'demo.dart';
 
 export 'net/pinned_stub.dart' if (dart.library.io) 'net/pinned_io.dart' show VigixException;
@@ -14,8 +15,22 @@ class VigixApi {
   /// Dernière adresse qui a répondu, par site (le temps que l'appli est ouverte).
   static final Map<String, String> _working = {};
 
-  /// Adresse utilisée pour le dernier échange réussi.
+  /// Adresse utilisée pour le dernier échange réussi (« p2p » : liaison directe à distance).
   static String? activeUrl(Site site) => _working[site.id];
+
+  /// Valeur d'activeUrl quand l'appli passe par l'accès distant pair-à-pair.
+  static const p2p = 'p2p';
+
+  Future<(int, String)?> _viaP2P(String method, String path, String? payload) async {
+    if (!P2PTransport.supported || !site.hasPush) return null;
+    try {
+      final r = await P2PTransport.request(site, method, path, payload);
+      _working[site.id] = p2p;
+      return r;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<dynamic> _call(String method, String path, {Map<String, dynamic>? payload}) async {
     if (site.demo) return Demo.call(method, path, payload);
@@ -23,8 +38,14 @@ class VigixApi {
     final preferred = _working[site.id];
     if (preferred != null && urls.remove(preferred)) urls.insert(0, preferred);
 
+    final body = payload == null ? null : jsonEncode(payload);
     late (int, String) resp;
     VigixException? last;
+    // Déjà relié à distance : on continue par la liaison directe.
+    if (preferred == p2p && P2PTransport.isOpen(site)) {
+      final r = await _viaP2P(method, path, body);
+      if (r != null) return _decode(r);
+    }
     for (final base in urls) {
       try {
         resp = await pinnedRequest(
@@ -32,7 +53,7 @@ class VigixApi {
           Uri.parse('$base$path'),
           token: site.token,
           fingerprint: site.fingerprint,
-          payload: payload == null ? null : jsonEncode(payload),
+          payload: body,
         );
         _working[site.id] = base;
         last = null;
@@ -43,11 +64,19 @@ class VigixApi {
       }
     }
     if (last != null) {
+      // Hors du réseau local : connexion directe au hub par le canal chiffré.
+      final r = await _viaP2P(method, path, body);
+      if (r != null) return _decode(r);
       throw VigixException(
         urls.length > 1 ? 'Aucune des ${urls.length} adresses du site ne répond.' : last.message,
         unreachable: true,
       );
     }
+    if (preferred == p2p) P2PTransport.closeSite(site); // de retour sur le réseau local
+    return _decode(resp);
+  }
+
+  dynamic _decode((int, String) resp) {
     final (code, body) = resp;
     if (code == 401) throw const VigixException('Jeton refusé : refais l\'appairage avec « vigix pair ».');
     if (code == 404 || code == 405) {

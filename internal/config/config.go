@@ -45,6 +45,8 @@ type Federation struct {
 type API struct {
 	Listen string `yaml:"listen"` // adresse d'écoute (défaut 0.0.0.0:9100)
 	Token  string `yaml:"token"`  // jeton d'accès, généré par « vigix setup »
+	// NoRemote coupe l'accès distant pair-à-pair (l'appli hors du réseau local).
+	NoRemote bool `yaml:"no_remote"`
 }
 
 // Windows règle les modules propres à Windows.

@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Connexion aux agents Vigix du réseau local -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Scan du QR code d'appairage -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Notifications de Vigix : écoute des alertes en arrière-plan -->

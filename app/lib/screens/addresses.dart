@@ -86,13 +86,27 @@ class _AddressesScreenState extends State<AddressesScreen> {
         children: [
           Text(
             'L\'appli essaie la dernière adresse qui a fonctionné, puis les autres. '
-            'Ajoute l\'adresse VPN du hub (NetBird, Tailscale…) pour y accéder hors de chez toi.',
+            'Hors de chez toi, elle se relie directement au hub, sans VPN ni port ouvert.',
             style: t.bodyMedium,
           ),
           const SizedBox(height: 16),
           Card(
             child: Column(
-              children: [tile(widget.site.url, primary: true), for (final u in _alts) tile(u, primary: false)],
+              children: [
+                tile(widget.site.url, primary: true),
+                for (final u in _alts) tile(u, primary: false),
+                if (widget.site.hasPush)
+                  ListTile(
+                    leading: const Icon(Icons.public),
+                    title: const Text('Connexion directe à distance'),
+                    subtitle: Text(
+                      [
+                        'Automatique hors du réseau local',
+                        if (active == VigixApi.p2p) 'utilisée en ce moment',
+                      ].join(' · '),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 24),
@@ -118,7 +132,9 @@ class _AddressesScreenState extends State<AddressesScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Le certificat du hub est vérifié sur chaque adresse : une adresse qui mène à une autre machine est refusée.',
+            'Le certificat du hub est vérifié sur chaque adresse : une adresse qui mène à une autre machine est refusée. '
+            'La connexion directe est chiffrée de bout en bout ; si elle échoue (certains réseaux 4G/5G très fermés), '
+            'ajoute ici une adresse VPN.',
             style: t.bodySmall,
           ),
         ],
