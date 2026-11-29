@@ -1,0 +1,85 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vigix/api.dart';
+import 'package:vigix/models.dart';
+import 'package:vigix/net/pinned_io.dart' show certFingerprint;
+import 'package:vigix/screens/agents.dart';
+import 'package:vigix/screens/dashboard.dart';
+import 'package:vigix/screens/home.dart' show demoSite;
+
+const fp = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
+
+void main() {
+  group('appairage', () {
+    test('code valide', () {
+      final s = Site.fromPairingCode(
+        'vigix://pair?u=https%3A%2F%2F192.168.1.10%3A9100&t=abcdefghijklmnopqrstuvwxyz0123&f=${Uri.encodeComponent(fp)}&n=Maison',
+      );
+      expect(s, isNotNull);
+      expect(s!.url, 'https://192.168.1.10:9100');
+      expect(s.name, 'Maison');
+      expect(s.fingerprint, fp);
+    });
+    test('codes invalides refusés', () {
+      expect(Site.fromPairingCode('https://exemple.fr'), isNull);
+      expect(Site.fromPairingCode('vigix://pair?u=http://x&t=court&f=AB'), isNull);
+    });
+    test('empreinte normalisée', () {
+      expect(normalizeFingerprint(fp.replaceAll(':', '').toLowerCase()), fp);
+    });
+    test('empreinte d\'un certificat = SHA-256 de son DER, comme côté Go', () {
+      expect(
+        certFingerprint([1, 2, 3]),
+        '03:90:58:C6:F2:C0:CB:49:2C:53:3B:0A:4D:14:EF:77:CC:0F:78:AB:CC:CE:D5:28:7D:84:A1:A2:01:1C:FB:81',
+      );
+    });
+  });
+
+  group('état', () {
+    test('le pire état l\'emporte', () async {
+      final s = await VigixApi(demoSite()).status();
+      expect(s.worst, Status.critical);
+      expect(s.count(Status.critical), 2);
+    });
+    test('préfixe machine retiré', () {
+      const r = Result(
+        check: 'docker',
+        target: '[srv-docker] plex',
+        status: Status.ok,
+        message: '',
+        labels: {'agent': 'srv-docker'},
+      );
+      expect(r.shortTarget, 'plex');
+      expect(r.agentOr('pve'), 'srv-docker');
+    });
+  });
+
+  testWidgets('tableau de bord en démo : résumé, problèmes, machines', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 2400));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DashboardView(site: demoSite())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 problèmes critiques'), findsOneWidget);
+    expect(find.text('À traiter'), findsOneWidget);
+    expect(find.text('nextcloud'), findsOneWidget);
+    expect(find.text('srv-docker'), findsOneWidget);
+    expect(find.text('Appareils du réseau'), findsOneWidget);
+  });
+
+  testWidgets('agents en démo : valider une demande', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AgentsView(site: demoSite())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Demandes à valider'), findsOneWidget);
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demandes à valider'), findsNothing);
+    expect(find.text('srv-rds'), findsOneWidget);
+  });
+}

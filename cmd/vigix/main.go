@@ -58,6 +58,8 @@ func main() {
 			os.Exit(runCheckConfig(os.Args[2:]))
 		case "api":
 			os.Exit(runAPIInfo(os.Args[2:]))
+		case "pair":
+			os.Exit(runPair(os.Args[2:]))
 		case "hub":
 			os.Exit(runHubCmd(os.Args[2:]))
 		case "service":

@@ -172,7 +172,7 @@ func runSetup(args []string) int {
 			}
 		}
 	}
-	fmt.Println("\nAccès de l'appli Vigix : « vigix api » affiche l'adresse, le jeton et l'empreinte.")
+	fmt.Println("\n📱 Appli Vigix : lance « vigix pair » et scanne le QR code affiché.")
 	fmt.Println("\nPour ajouter l'e-mail, Telegram ou un webhook : modèles commentés dans", *out)
 	return 0
 }

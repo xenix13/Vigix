@@ -1,0 +1,186 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models.dart';
+import '../store.dart';
+import 'add_site.dart';
+import 'agents.dart';
+import 'dashboard.dart';
+import 'welcome.dart';
+
+/// Écran principal : sélecteur de site en haut, vue d'ensemble et agents en bas.
+class HomeScreen extends StatefulWidget {
+  final SiteStore store;
+  const HomeScreen({super.key, required this.store});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _tab = 0;
+
+  Future<void> _addSite() async {
+    final site = await Navigator.of(context).push<Site>(MaterialPageRoute(builder: (_) => const AddSiteScreen()));
+    if (site != null) await widget.store.add(site);
+  }
+
+  Future<void> _manageSite(Site site) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(site.name, style: Theme.of(ctx).textTheme.titleMedium),
+              subtitle: Text(site.demo ? 'Démonstration' : site.url),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Renommer'),
+              onTap: () => Navigator.pop(ctx, 'rename'),
+            ),
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: Theme.of(ctx).colorScheme.error),
+              title: Text('Retirer ce site de l\'appli', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              onTap: () => Navigator.pop(ctx, 'remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'rename') {
+      final ctrl = TextEditingController(text: site.name);
+      final name = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Renommer le site'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Nom'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Enregistrer')),
+          ],
+        ),
+      );
+      if (name != null && name.isNotEmpty) await widget.store.rename(site, name);
+    } else if (action == 'remove') {
+      await widget.store.remove(site);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final store = widget.store;
+        if (!store.loaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        final site = store.current;
+        if (site == null) return WelcomeScreen(onAdd: _addSite, onDemo: () => store.add(demoSite()));
+
+        return Scaffold(
+          appBar: AppBar(
+            title: _SitePicker(store: store, current: site, onAdd: _addSite, onManage: _manageSite),
+          ),
+          body: IndexedStack(
+            index: _tab,
+            children: [
+              DashboardView(key: ValueKey('dash-${site.id}'), site: site),
+              AgentsView(key: ValueKey('agents-${site.id}'), site: site),
+            ],
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.space_dashboard_outlined),
+                selectedIcon: Icon(Icons.space_dashboard),
+                label: 'Vue d\'ensemble',
+              ),
+              NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Agents'),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+Site demoSite() => Site(
+  id: 'demo-${DateTime.now().millisecondsSinceEpoch}',
+  name: 'Maison (démo)',
+  url: 'https://demo.vigix',
+  token: '',
+  fingerprint: '',
+  demo: true,
+);
+
+/// Titre cliquable : bascule d'un site (client) à l'autre, comme une console cloud.
+class _SitePicker extends StatelessWidget {
+  final SiteStore store;
+  final Site current;
+  final VoidCallback onAdd;
+  final ValueChanged<Site> onManage;
+  const _SitePicker({required this.store, required this.current, required this.onAdd, required this.onManage});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return PopupMenuButton<Object>(
+      tooltip: 'Changer de site',
+      position: PopupMenuPosition.under,
+      onSelected: (v) {
+        if (v == 'add') {
+          onAdd();
+        } else if (v == 'manage') {
+          onManage(current);
+        } else if (v is Site) {
+          store.select(v);
+        }
+      },
+      itemBuilder: (_) => [
+        for (final s in store.sites)
+          PopupMenuItem(
+            value: s,
+            child: Row(
+              children: [
+                Icon(
+                  s.id == current.id ? Icons.radio_button_checked : Icons.radio_button_off,
+                  size: 18,
+                  color: s.id == current.id ? theme.colorScheme.primary : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'add',
+          child: Row(children: [Icon(Icons.add, size: 18), SizedBox(width: 12), Text('Ajouter un site')]),
+        ),
+        const PopupMenuItem(
+          value: 'manage',
+          child: Row(children: [Icon(Icons.tune, size: 18), SizedBox(width: 12), Text('Gérer ce site')]),
+        ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(current.name, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge),
+          ),
+          const SizedBox(width: 4),
+          const Icon(Icons.expand_more),
+        ],
+      ),
+    );
+  }
+}

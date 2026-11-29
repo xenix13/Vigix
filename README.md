@@ -78,6 +78,16 @@ vigix hub accept <machine>
 
 Le hub rassemble tout, envoie les alertes pour tout le site et signale un agent qui ne répond plus. Détails : [docs/configuration.md](docs/configuration.md#hub-et-fédération-plusieurs-machines).
 
+## Appli mobile et PC
+
+L'appli Vigix ([app/](app/README.md)) se connecte au hub. Sur le hub :
+
+```bash
+vigix pair      # affiche un QR code à scanner avec l'appli (ou un code à coller sur PC)
+```
+
+L'appli vérifie l'empreinte du certificat du hub : un faux serveur sur le réseau est refusé.
+
 ## Modifier la configuration
 
 Tout est dans `/etc/vigix/vigix.yaml`, modifiable à la main :

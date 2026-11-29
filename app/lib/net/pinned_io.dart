@@ -1,0 +1,46 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+
+import '../models.dart';
+
+/// Requête HTTPS vers un agent Vigix.
+///
+/// Le certificat de l'agent est auto-signé : on ne fait confiance à AUCUNE
+/// autorité de certification (withTrustedRoots: false), si bien que chaque
+/// certificat passe par badCertificateCallback, qui n'accepte que l'empreinte
+/// enregistrée lors de l'appairage. Un faux serveur est donc refusé.
+Future<(int, String)> pinnedRequest(
+  String method,
+  Uri url, {
+  required String token,
+  required String fingerprint,
+}) async {
+  final want = normalizeFingerprint(fingerprint);
+  final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
+    ..connectionTimeout = const Duration(seconds: 10)
+    ..badCertificateCallback = (cert, host, port) => certFingerprint(cert.der) == want;
+  try {
+    final req = await client.openUrl(method, url).timeout(const Duration(seconds: 15));
+    req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    final resp = await req.close().timeout(const Duration(seconds: 20));
+    final body = await resp.transform(utf8.decoder).join();
+    return (resp.statusCode, body);
+  } on HandshakeException {
+    throw const VigixException('Certificat inattendu : ce n\'est pas l\'agent appairé (ou il a été réinstallé).');
+  } on SocketException catch (e) {
+    throw VigixException('Agent injoignable (${e.osError?.message ?? e.message}).');
+  } finally {
+    client.close(force: true);
+  }
+}
+
+String certFingerprint(List<int> der) => normalizeFingerprint(sha256.convert(der).toString());
+
+class VigixException implements Exception {
+  final String message;
+  const VigixException(this.message);
+  @override
+  String toString() => message;
+}
