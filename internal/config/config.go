@@ -68,7 +68,11 @@ type Target struct {
 	Ports   []int    `yaml:"ports,omitempty"` // ports TCP à vérifier
 	URLs    []string `yaml:"urls,omitempty"`  // pages HTTP(S) à vérifier
 	Timeout Duration `yaml:"timeout,omitempty"`
+	Alert   *bool    `yaml:"alert,omitempty"` // false : surveillé et affiché, mais jamais d'alerte
 }
+
+// Alerts indique si la cible doit déclencher des alertes (oui par défaut).
+func (t Target) Alerts() bool { return t.Alert == nil || *t.Alert }
 
 // Duration accepte "2s", "500ms" dans le YAML.
 type Duration struct{ time.Duration }

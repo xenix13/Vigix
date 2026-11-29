@@ -64,7 +64,7 @@ func (t *Tracker) Update(results []check.Result) []Notification {
 	t.seen = true
 
 	for _, r := range results {
-		if r.Status == check.Unknown {
+		if r.Status == check.Unknown || r.Labels[check.LabelNoAlert] == "true" {
 			continue
 		}
 		key := r.Check + "/" + r.Target

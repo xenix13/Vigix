@@ -78,5 +78,10 @@ targets:
     urls: ["https://192.168.1.40:5001"]
     timeout: 5s
 
+  # Surveillé et affiché, mais jamais d'alerte (PC, téléphone, tablette...).
+  - name: "PC de Julie"
+    address: 192.168.1.60
+    alert: false
+
   # Les champs mac, role et vendor sont remplis par le scan : informatifs,
   # ils servent à la future cartographie et peuvent être supprimés.

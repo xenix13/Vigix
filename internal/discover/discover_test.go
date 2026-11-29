@@ -42,7 +42,10 @@ func TestGuessRole(t *testing.T) {
 		{"silo n'est pas ilo", Host{Ports: []int{80}}, web("Silo dashboard", ""), "Interface web"},
 		{"contrôleur AD", Host{Ports: []int{53, 88, 389, 445, 3389}}, nil, "Contrôleur de domaine (AD)"},
 		{"serveur RDS", Host{Ports: []int{443, 3389}}, web("RD Web Access", ""), "Serveur RDS (RD Web)"},
-		{"poste windows", Host{Ports: []int{445, 3389}}, nil, "Windows (bureau à distance)"},
+		{"serveur windows rdp", Host{Ports: []int{445, 3389}}, nil, "Windows (bureau à distance)"},
+		{"serveur windows winrm", Host{Ports: []int{135, 445, 3389, 5985}}, nil, "Windows (bureau à distance)"},
+		{"poste windows", Host{Ports: []int{135, 445}}, nil, "Poste de travail"},
+		{"poste windows pro rdp", Host{Ports: []int{135, 445, 3389}}, nil, "Poste de travail"},
 		{"heap n'est pas eap", Host{Ports: []int{80}}, web("Heap profiler", ""), "Interface web"},
 	}
 	for _, c := range cases {

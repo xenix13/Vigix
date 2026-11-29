@@ -33,7 +33,7 @@ type Host struct {
 }
 
 // CommonPorts sont les ports testés sur chaque adresse.
-var CommonPorts = []int{22, 53, 80, 88, 389, 443, 445, 631, 1883, 3000, 3389, 5000, 5001, 5985, 8006, 8080, 8096, 8123, 9000, 9443, 32400}
+var CommonPorts = []int{22, 53, 80, 88, 135, 389, 443, 445, 631, 1883, 3000, 3389, 5000, 5001, 5985, 8006, 8080, 8096, 8123, 9000, 9443, 32400}
 
 // Options règle le scan.
 type Options struct {
@@ -268,6 +268,16 @@ func ipKey(ip string) uint32 {
 	return binary.BigEndian.Uint32(p)
 }
 
+// Nomadic indique un appareil qui s'éteint ou quitte le réseau normalement
+// (téléphone, tablette, poste de travail, appareil non identifié) : pas d'alerte par défaut.
+func Nomadic(h Host) bool {
+	switch h.Role {
+	case "Téléphone / tablette", "Appareil", "Poste de travail":
+		return true
+	}
+	return RandomMAC(h.MAC)
+}
+
 // GuessRole devine le type d'appareil en croisant passerelle, ports, page web,
 // fabricant et MAC aléatoire. Il renvoie aussi les indices utilisés.
 func GuessRole(h Host, w *webInfo) (string, []string) {
@@ -314,6 +324,9 @@ func GuessRole(h Host, w *webInfo) (string, []string) {
 		return port("Broker MQTT", 1883)
 	case has[53]:
 		return port("Serveur DNS", 53)
+	case has[135] && !has[5985]:
+		// Windows sans WinRM (activé par défaut sur Windows Server) : un poste client.
+		return "Poste de travail", append(hints, "Windows (RPC 135) sans WinRM")
 	case has[3389]:
 		return port("Windows (bureau à distance)", 3389)
 	case has[5985]:

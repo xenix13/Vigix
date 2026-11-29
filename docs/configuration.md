@@ -107,6 +107,7 @@ Le rôle **PVEAuditor** ne permet que la lecture : Vigix ne peut rien démarrer,
 | `ports` | — | Ports TCP qui doivent répondre : `[22, 443]` |
 | `urls` | — | Pages qui doivent répondre : `["https://192.168.1.10:8006"]` |
 | `timeout` | `2s` | Délai d'attente par vérification |
+| `alert` | `true` | `false` : l'appareil reste surveillé et affiché, mais ne déclenche jamais d'alerte |
 | `mac`, `role`, `vendor` | — | Remplis par le scan, informatifs |
 
 Sans `ports` ni `urls`, la cible est vérifiée par **ping**.
@@ -130,6 +131,16 @@ targets:
     address: 192.168.1.50
     ports: [631]
 ```
+
+**Surveiller sans alerter** (PC éteint le soir, téléphone qui quitte le Wi-Fi) :
+
+```yaml
+  - name: "PC de Julie"
+    address: 192.168.1.60
+    alert: false
+```
+
+Le scan met `alert: false` automatiquement sur les téléphones et tablettes, les postes de travail Windows et les appareils non identifiés. Retire la ligne (ou passe-la à `true`) pour être alerté.
 
 **Ne plus surveiller un appareil** : supprime son bloc (de `- name:` jusqu'à la cible suivante), ou mets chaque ligne en commentaire avec `#`.
 

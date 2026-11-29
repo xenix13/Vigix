@@ -28,6 +28,9 @@ type Result struct {
 	Time    time.Time         `json:"time"`
 }
 
+// LabelNoAlert, posé dans Labels avec la valeur "true", exclut un résultat des alertes.
+const LabelNoAlert = "no_alert"
+
 // Check est implémenté par chaque module (ressources, Docker, Proxmox, SMART...).
 type Check interface {
 	// Name renvoie le nom court du module.

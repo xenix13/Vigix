@@ -52,6 +52,9 @@ func probe(ctx context.Context, tg config.Target) check.Result {
 	if tg.Role != "" {
 		r.Labels["role"] = tg.Role
 	}
+	if !tg.Alerts() {
+		r.Labels[check.LabelNoAlert] = "true"
+	}
 
 	var up, down []string
 	var best time.Duration

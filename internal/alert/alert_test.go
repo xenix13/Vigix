@@ -47,6 +47,17 @@ func TestTrackerReferenceDown(t *testing.T) {
 	}
 }
 
+func TestNoAlertLabel(t *testing.T) {
+	tr := NewTracker(1)
+	pc := func(s check.Status) []check.Result {
+		return []check.Result{{Check: "cible", Target: "PC", Status: s, Labels: map[string]string{check.LabelNoAlert: "true"}}}
+	}
+	tr.Update(pc(check.OK))
+	if n := tr.Update(pc(check.Critical)); len(n) != 0 {
+		t.Fatal("une cible alert: false ne doit jamais alerter")
+	}
+}
+
 func TestNtfy(t *testing.T) {
 	var title, prio, body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

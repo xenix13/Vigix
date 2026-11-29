@@ -31,6 +31,9 @@ func TestGeneratedConfigLoads(t *testing.T) {
 	if len(cfg.Targets) != 3 || cfg.Targets[1].Name != "borne.lan" || cfg.Targets[1].Ports[1] != 443 || cfg.AlertAfter != 3 {
 		t.Fatalf("config relue incorrecte : %+v", cfg)
 	}
+	if cfg.Targets[0].Alerts() == false || cfg.Targets[2].Alerts() == true {
+		t.Fatalf("la box doit alerter, le téléphone non : %v / %v", cfg.Targets[0].Alert, cfg.Targets[2].Alert)
+	}
 	if cfg.Site != "Maison" || cfg.Ntfy.URL != "https://ntfy.sh/vigix-abc" || cfg.Proxmox.TokenSecret != "s3cr3t" || !cfg.Proxmox.InsecureTLS {
 		t.Fatalf("réglages relus incorrects : %+v", cfg)
 	}
