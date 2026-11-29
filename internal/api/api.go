@@ -18,6 +18,14 @@ import (
 	"github.com/xenix13/vigix/internal/history"
 )
 
+// Mutate modifie la dernière collecte sur place (ex. une alerte coupée depuis l'appli
+// apparaît tout de suite, sans attendre le cycle suivant).
+func (s *Store) Mutate(fn func([]check.Result)) {
+	s.mu.Lock()
+	fn(s.results)
+	s.mu.Unlock()
+}
+
 // Store garde la dernière collecte, partagée entre l'agent et le serveur.
 type Store struct {
 	mu      sync.RWMutex
@@ -68,6 +76,8 @@ type Options struct {
 	Hub     *federation.Hub                // non nil si cet agent est le hub
 	OnJoin  func(m federation.JoinRequest) // nouvelle demande d'adhésion à valider
 	History *history.Store                 // historique des valeurs chiffrées (graphiques)
+	// SetAlert active ou coupe les alertes d'un élément (module + nom tel qu'affiché).
+	SetAlert func(check, target string, alert bool) error
 }
 
 // Handler renvoie les routes de l'API :
@@ -120,6 +130,42 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 				series = []history.Series{}
 			}
 			writeJSON(w, series)
+		})))
+	}
+
+	// PUT /api/alerts {"check":"cible","target":"Téléphone","alert":false}
+	if opt.SetAlert != nil {
+		mux.Handle("PUT /api/alerts", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				Check  string `json:"check"`
+				Target string `json:"target"`
+				Alert  bool   `json:"alert"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil || req.Check == "" || req.Target == "" {
+				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				return
+			}
+			if err := opt.SetAlert(req.Check, req.Target, req.Alert); err != nil {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+			store.Mutate(func(results []check.Result) {
+				for i := range results {
+					if results[i].Check == req.Check && results[i].Target == req.Target {
+						if results[i].Labels == nil {
+							results[i].Labels = map[string]string{}
+						}
+						if req.Alert {
+							delete(results[i].Labels, check.LabelNoAlert)
+						} else {
+							results[i].Labels[check.LabelNoAlert] = "true"
+						}
+					}
+				}
+			})
+			writeJSON(w, map[string]bool{"alert": req.Alert})
 		})))
 	}
 

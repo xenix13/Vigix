@@ -162,6 +162,26 @@ class Result {
     unit: j['unit'] as String? ?? '',
   );
 
+  /// Alertes coupées pour cet élément (réglage « muted » ou « alert: false »).
+  bool get muted => labels['no_alert'] == 'true';
+
+  /// Identifiant stable : module + nom (tel que renvoyé par le hub).
+  String get key => '$check|$target';
+
+  Result withMuted(bool m) => Result(
+    check: check,
+    target: target,
+    status: status,
+    message: message,
+    value: value,
+    unit: unit,
+    labels: {
+      for (final e in labels.entries)
+        if (e.key != 'no_alert') e.key: e.value,
+      if (m) 'no_alert': 'true',
+    },
+  );
+
   /// Machine d'origine : celle du hub si l'étiquette « agent » est absente.
   String agentOr(String hubHost) => labels['agent'] ?? hubHost;
 
@@ -185,9 +205,13 @@ class SiteStatus {
     results: (j['results'] as List<dynamic>? ?? []).map((e) => Result.fromJson(e as Map<String, dynamic>)).toList(),
   );
 
-  int count(Status s) => results.where((r) => r.status == s).length;
+  /// Nombre de mesures dans un état ; les éléments sans alerte ne comptent
+  /// que comme « ok » s'ils fonctionnent, jamais comme problèmes.
+  int count(Status s) => results.where((r) => r.status == s && (s == Status.ok || !r.muted)).length;
 
-  Status get worst => results.fold(Status.ok, (w, r) => r.status.severity > w.severity ? r.status : w);
+  /// Pire état parmi les éléments qui alertent.
+  Status get worst =>
+      results.where((r) => !r.muted).fold(Status.ok, (w, r) => r.status.severity > w.severity ? r.status : w);
 }
 
 /// Agent connu du hub (/api/agents).
@@ -271,12 +295,12 @@ class Machine {
   Status get worst {
     var w = link?.status == Status.critical ? Status.critical : Status.ok;
     for (final r in results) {
-      if (r.status.severity > w.severity) w = r.status;
+      if (!r.muted && r.status.severity > w.severity) w = r.status;
     }
     return w;
   }
 
-  int get issues => results.where((r) => r.status != Status.ok).length;
+  int get issues => results.where((r) => r.status != Status.ok && !r.muted).length;
 
   /// Valeur actuelle d'une ressource (« cpu », « ram »).
   double? resource(String target) {

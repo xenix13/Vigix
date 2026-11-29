@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'models.dart';
+import 'store.dart';
 
 /// Données d'un site, partagées par tous les onglets : état (toutes les 30 s)
 /// et historique de la dernière heure pour les mini-courbes.
 class SiteController extends ChangeNotifier {
   final Site site;
-  SiteController(this.site) {
+  final SiteStore? store; // préférences d'affichage (épinglés, sections) ; absent dans les tests
+  SiteController(this.site, [this.store]) {
+    store?.addListener(notifyListeners);
     refresh();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
   }
@@ -26,8 +29,9 @@ class SiteController extends ChangeNotifier {
 
   List<Machine> get machines => status == null ? [] : Machine.fromStatus(status!);
 
+  /// Problèmes qui alertent : les éléments « sans alerte » n'y figurent pas.
   List<Result> get problems =>
-      (status?.results ?? []).where((r) => r.status != Status.ok && r.check != 'agent').toList()
+      (status?.results ?? []).where((r) => r.status != Status.ok && r.check != 'agent' && !r.muted).toList()
         ..sort((a, b) => b.status.severity.compareTo(a.status.severity));
 
   List<Result> get devices =>
@@ -41,6 +45,31 @@ class SiteController extends ChangeNotifier {
       if (agent == agentKey && s.check == check && s.shortTarget == target) return s;
     }
     return null;
+  }
+
+  // --- Personnalisation -----------------------------------------------------
+
+  List<String> get pinKeys => store?.pins(site) ?? const [];
+  bool isPinned(Result r) => pinKeys.contains(r.key);
+  Future<void> togglePin(Result r) async => store?.togglePin(site, r.key);
+  bool sectionVisible(String section) => !(store?.hidden(site).contains(section) ?? false);
+  Future<void> toggleSection(String section) async => store?.toggleSection(site, section);
+
+  /// Éléments épinglés présents dans la dernière collecte, dans l'ordre d'épinglage.
+  List<Result> get pinned {
+    final byKey = {for (final r in status?.results ?? <Result>[]) r.key: r};
+    return [for (final k in pinKeys) ?byKey[k]];
+  }
+
+  /// Coupe ou rétablit les alertes d'un élément, puis met l'affichage à jour.
+  Future<void> setAlert(Result r, bool alert) async {
+    await api.setAlert(r, alert);
+    final list = status?.results;
+    if (list != null) {
+      final i = list.indexWhere((x) => x.key == r.key);
+      if (i >= 0) list[i] = list[i].withMuted(!alert);
+    }
+    notifyListeners();
   }
 
   Future<void> refresh() async {
@@ -67,6 +96,7 @@ class SiteController extends ChangeNotifier {
 
   @override
   void dispose() {
+    store?.removeListener(notifyListeners);
     _disposed = true;
     _timer?.cancel();
     super.dispose();

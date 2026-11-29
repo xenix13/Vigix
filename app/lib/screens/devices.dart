@@ -4,6 +4,7 @@ import '../models.dart';
 import '../site_controller.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/item_sheet.dart';
 
 /// Onglet Appareils : appareils du réseau surveillés (box, borne, NAS, imprimante...).
 class DevicesView extends StatefulWidget {
@@ -109,8 +110,10 @@ class _DeviceTile extends StatelessWidget {
     final latency = ctrl.recentSeries('-', 'cible', device.shortTarget);
     final role = device.labels['role'];
     final address = device.labels['address'];
+    final iconColor = device.muted && device.status != Status.ok ? Status.unknown.color : device.status.color;
     return ListTile(
-      leading: Icon(device.status.icon, color: device.status.color),
+      onTap: () => showItemSheet(context, ctrl, device),
+      leading: Icon(device.status.icon, color: iconColor),
       title: Text(device.shortTarget),
       subtitle: Text(
         [if (role != null && role.isNotEmpty) role, ?address].join(' · ') +

@@ -1,0 +1,130 @@
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Les modifications faites depuis l'appli passent par l'arbre YAML du fichier,
+// pour conserver les commentaires et l'ordre des clés écrits par l'utilisateur.
+
+func editFile(path string, fn func(root *yaml.Node) error) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		return err
+	}
+	if doc.Kind == 0 { // fichier vide
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return errors.New("structure de la configuration inattendue")
+	}
+	if err := fn(doc.Content[0]); err != nil {
+		return err
+	}
+	var out bytes.Buffer
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return err
+	}
+	enc.Close()
+	// Vérifie que le résultat reste une configuration valide avant de remplacer le fichier.
+	var check Config
+	if err := yaml.Unmarshal(out.Bytes(), &check); err != nil {
+		return fmt.Errorf("modification refusée : %w", err)
+	}
+	info, err := os.Stat(path)
+	mode := os.FileMode(0o600)
+	if err == nil {
+		mode = info.Mode().Perm()
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, out.Bytes(), mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// mapValue renvoie la valeur d'une clé d'un nœud « mapping » (nil si absente).
+func mapValue(m *yaml.Node, key string) (*yaml.Node, int) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1], i
+		}
+	}
+	return nil, -1
+}
+
+// SetMuted ajoute (muted=true) ou retire une clé « module|élément » de la liste muted.
+func SetMuted(path, key string, muted bool) error {
+	return editFile(path, func(root *yaml.Node) error {
+		seq, _ := mapValue(root, "muted")
+		if seq == nil {
+			if !muted {
+				return nil
+			}
+			seq = &yaml.Node{Kind: yaml.SequenceNode}
+			root.Content = append(root.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Value: "muted", HeadComment: "Éléments sans alerte (réglés depuis l'appli Vigix)"},
+				seq)
+		}
+		if seq.Kind != yaml.SequenceNode {
+			return errors.New("« muted » doit être une liste")
+		}
+		kept := seq.Content[:0]
+		found := false
+		for _, n := range seq.Content {
+			if n.Value == key {
+				found = true
+				if !muted {
+					continue
+				}
+			}
+			kept = append(kept, n)
+		}
+		seq.Content = kept
+		if muted && !found {
+			seq.Content = append(seq.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key, Style: yaml.DoubleQuotedStyle})
+		}
+		return nil
+	})
+}
+
+// SetTargetAlert règle « alert » d'une cible (désignée par son nom) ;
+// alert=true retire simplement la clé (valeur par défaut).
+func SetTargetAlert(path, name string, alert bool) error {
+	return editFile(path, func(root *yaml.Node) error {
+		seq, _ := mapValue(root, "targets")
+		if seq == nil || seq.Kind != yaml.SequenceNode {
+			return fmt.Errorf("aucune cible %q", name)
+		}
+		for _, item := range seq.Content {
+			n, _ := mapValue(item, "name")
+			a, _ := mapValue(item, "address")
+			if (n != nil && n.Value == name) || (n == nil && a != nil && a.Value == name) {
+				v, i := mapValue(item, "alert")
+				switch {
+				case alert && v != nil:
+					item.Content = append(item.Content[:i], item.Content[i+2:]...)
+				case !alert && v != nil:
+					v.Value, v.Tag = "false", "!!bool"
+				case !alert:
+					item.Content = append(item.Content,
+						&yaml.Node{Kind: yaml.ScalarNode, Value: "alert"},
+						&yaml.Node{Kind: yaml.ScalarNode, Value: "false", Tag: "!!bool"})
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("aucune cible %q", name)
+	})
+}

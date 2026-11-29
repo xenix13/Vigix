@@ -8,6 +8,8 @@ import 'package:vigix/screens/dashboard.dart';
 import 'package:vigix/screens/devices.dart';
 import 'package:vigix/screens/machines.dart';
 import 'package:vigix/site_controller.dart';
+import 'package:vigix/store.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:vigix/screens/home.dart' show demoSite;
 
 const fp = 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
@@ -51,7 +53,7 @@ void main() {
     test('le pire état l\'emporte', () async {
       final s = await VigixApi(demoSite()).status();
       expect(s.worst, Status.critical);
-      expect(s.count(Status.critical), 2);
+      expect(s.count(Status.critical), 2); // le téléphone éteint (sans alerte) ne compte pas
     });
     test('préfixe machine retiré', () {
       const r = Result(
@@ -83,7 +85,7 @@ void main() {
     expect(find.text('nextcloud'), findsOneWidget);
     expect(find.text('srv-docker'), findsOneWidget);
     expect(find.text('Appareils'), findsOneWidget);
-    expect(find.text('3/4'), findsOneWidget); // appareils en ligne
+    expect(find.text('3/5'), findsOneWidget); // appareils en ligne
   });
 
   testWidgets('fiche machine : graphiques et onglet État', (tester) async {
@@ -119,6 +121,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Imprimante'), findsNothing);
     expect(find.text('NAS Synology'), findsOneWidget);
+  });
+
+  group('alertes et personnalisation', () {
+    setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+    test('couper les alertes retire l\'élément de « À traiter » et du résumé', () async {
+      final ctrl = SiteController(demoSite());
+      addTearDown(ctrl.dispose);
+      await ctrl.refresh();
+      final phone = ctrl.devices.firstWhere((d) => d.shortTarget == 'Téléphone de Julie');
+      expect(phone.muted, isTrue, reason: 'téléphone sans alerte dans la démo');
+      expect(ctrl.problems.any((p) => p.key == phone.key), isFalse);
+      expect(ctrl.status!.count(Status.critical), 2, reason: 'le téléphone éteint ne compte pas');
+
+      final nas = ctrl.problems.firstWhere((p) => p.shortTarget == 'NAS Synology');
+      await ctrl.setAlert(nas, false);
+      expect(ctrl.problems.any((p) => p.key == nas.key), isFalse);
+      await ctrl.refresh(); // le réglage tient après rechargement
+      expect(ctrl.devices.firstWhere((d) => d.key == nas.key).muted, isTrue);
+      await ctrl.setAlert(nas, true);
+      expect(ctrl.problems.any((p) => p.key == nas.key), isTrue);
+    });
+
+    test('épingler et masquer une section', () async {
+      final store = SiteStore();
+      await store.load();
+      final site = demoSite();
+      await store.add(site);
+      final ctrl = SiteController(site, store);
+      addTearDown(ctrl.dispose);
+      await ctrl.refresh();
+      final cpu = ctrl.status!.results.firstWhere((r) => r.target == 'cpu');
+      await ctrl.togglePin(cpu);
+      expect(ctrl.pinned.map((r) => r.key), [cpu.key]);
+      await ctrl.toggleSection('machines');
+      expect(ctrl.sectionVisible('machines'), isFalse);
+      final reloaded = SiteStore();
+      await reloaded.load();
+      expect(reloaded.pins(site), [cpu.key], reason: 'épinglés conservés');
+    });
   });
 
   testWidgets('agents en démo : valider une demande', (tester) async {

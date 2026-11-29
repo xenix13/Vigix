@@ -17,6 +17,7 @@ Future<(int, String)> pinnedRequest(
   Uri url, {
   required String token,
   required String fingerprint,
+  String? payload,
 }) async {
   final want = normalizeFingerprint(fingerprint);
   final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
@@ -25,6 +26,10 @@ Future<(int, String)> pinnedRequest(
   try {
     final req = await client.openUrl(method, url).timeout(const Duration(seconds: 15));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    if (payload != null) {
+      req.headers.contentType = ContentType.json;
+      req.write(payload);
+    }
     final resp = await req.close().timeout(const Duration(seconds: 20));
     final body = await resp.transform(utf8.decoder).join();
     return (resp.statusCode, body);

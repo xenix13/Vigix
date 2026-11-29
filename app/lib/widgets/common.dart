@@ -66,6 +66,7 @@ class ResultTile extends StatelessWidget {
   final bool showMachine;
   final bool boxed;
   final Widget? trailing;
+  final VoidCallback? onTap;
   const ResultTile({
     super.key,
     required this.result,
@@ -73,17 +74,28 @@ class ResultTile extends StatelessWidget {
     this.showMachine = false,
     this.boxed = false,
     this.trailing,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final origin = result.check == 'cible' ? 'Appareil du réseau' : result.agentOr(hubHost);
+    // Élément sans alerte : sa panne est affichée en gris, sans couleur d'alarme.
+    final color = result.muted && result.status != Status.ok ? Status.unknown.color : result.status.color;
     final tile = ListTile(
       dense: !boxed,
-      leading: Icon(result.status.icon, color: result.status.color),
+      onTap: onTap,
+      leading: Icon(result.status.icon, color: color),
       title: Text(result.shortTarget),
       subtitle: Text(showMachine ? '$origin · ${result.message}' : result.message),
-      trailing: trailing,
+      trailing:
+          trailing ??
+          (result.muted
+              ? Tooltip(
+                  message: 'Sans alerte',
+                  child: Icon(Icons.notifications_off_outlined, size: 18, color: Status.unknown.color),
+                )
+              : null),
     );
     if (!boxed) return tile;
     return Padding(

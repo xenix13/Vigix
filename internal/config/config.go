@@ -18,6 +18,7 @@ type Config struct {
 	Telegram   Telegram   `yaml:"telegram"`
 	Webhooks   []Webhook  `yaml:"webhooks"`
 	AlertAfter int        `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
+	Muted      []string   `yaml:"muted"`       // éléments sans alerte : « module|élément » (réglés depuis l'appli)
 	Proxmox    Proxmox    `yaml:"proxmox"`
 	Windows    Windows    `yaml:"windows"`
 	API        API        `yaml:"api"`

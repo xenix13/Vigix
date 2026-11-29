@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../site_controller.dart';
+import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/item_sheet.dart';
 import 'machines.dart';
 
 /// Accueil : état global, problèmes à traiter, aperçu des machines et des appareils.
@@ -23,6 +25,9 @@ class DashboardView extends StatelessWidget {
         final devices = ctrl.devices;
         final online = devices.where((d) => d.status == Status.ok).length;
         final machines = ctrl.machines;
+        final pinned = ctrl.pinned;
+        final silent = (status.results).where((r) => r.muted && r.status != Status.ok).length;
+        bool show(String s) => ctrl.sectionVisible(s);
 
         return RefreshIndicator(
           onRefresh: ctrl.refresh,
@@ -31,38 +36,83 @@ class DashboardView extends StatelessWidget {
             children: [
               if (ctrl.error != null) StaleBanner(error: ctrl.error!),
               _Summary(status: status, fetchedAt: ctrl.fetchedAt),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _Kpi(
-                      icon: Icons.dns_outlined,
-                      label: 'Machines',
-                      value: '${machines.length}',
-                      sub: machines.every((m) => m.worst == Status.ok)
-                          ? 'toutes OK'
-                          : '${machines.where((m) => m.worst != Status.ok).length} à surveiller',
-                      onTap: () => onOpenTab(1),
+              if (show('indicateurs')) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _Kpi(
+                        icon: Icons.dns_outlined,
+                        label: 'Machines',
+                        value: '${machines.length}',
+                        sub: machines.every((m) => m.worst == Status.ok)
+                            ? 'toutes OK'
+                            : '${machines.where((m) => m.worst != Status.ok).length} à surveiller',
+                        onTap: () => onOpenTab(1),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _Kpi(
-                      icon: Icons.router_outlined,
-                      label: 'Appareils',
-                      value: devices.isEmpty ? '–' : '$online/${devices.length}',
-                      sub: devices.isEmpty ? 'aucun surveillé' : 'en ligne',
-                      onTap: () => onOpenTab(2),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _Kpi(
+                        icon: Icons.router_outlined,
+                        label: 'Appareils',
+                        value: devices.isEmpty ? '–' : '$online/${devices.length}',
+                        sub: devices.isEmpty ? 'aucun surveillé' : 'en ligne',
+                        onTap: () => onOpenTab(2),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              if (problems.isNotEmpty) ...[
-                SectionTitle('À traiter', trailing: '${problems.length}'),
-                for (final r in problems) ResultTile(result: r, hubHost: status.host, showMachine: true, boxed: true),
+                  ],
+                ),
               ],
-              const SectionTitle('Machines', trailing: 'dernière heure'),
-              for (final m in machines) MachineCard(machine: m, ctrl: ctrl),
+              if (show('epingles') && pinned.isNotEmpty) ...[
+                const SectionTitle('Épinglés'),
+                LayoutBuilder(
+                  builder: (context, c) {
+                    final w = (c.maxWidth - 12) / 2;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final r in pinned)
+                          SizedBox(
+                            width: w,
+                            child: _PinCard(result: r, ctrl: ctrl),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+              if (show('a_traiter') && (problems.isNotEmpty || silent > 0)) ...[
+                SectionTitle('À traiter', trailing: problems.isEmpty ? null : '${problems.length}'),
+                for (final r in problems)
+                  ResultTile(
+                    result: r,
+                    hubHost: status.host,
+                    showMachine: true,
+                    boxed: true,
+                    onTap: () => showItemSheet(context, ctrl, r),
+                  ),
+                if (problems.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text('Rien à traiter.', style: Theme.of(context).textTheme.bodyMedium),
+                  ),
+                if (silent > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                    child: Text(
+                      silent == 1
+                          ? '1 élément sans alerte est hors service (visible dans Machines ou Appareils).'
+                          : '$silent éléments sans alerte sont hors service (visibles dans Machines ou Appareils).',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+              if (show('machines')) ...[
+                const SectionTitle('Machines', trailing: 'dernière heure'),
+                for (final m in machines) MachineCard(machine: m, ctrl: ctrl),
+              ],
             ],
           ),
         );
@@ -150,6 +200,61 @@ class _Summary extends StatelessWidget {
     if (s < 60) return 'Mis à jour à l\'instant';
     if (s < 3600) return 'Mis à jour il y a ${s ~/ 60} min';
     return 'Mis à jour à ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+/// Carte d'un élément épinglé : valeur actuelle et courbe de la dernière heure.
+class _PinCard extends StatelessWidget {
+  final Result result;
+  final SiteController ctrl;
+  const _PinCard({required this.result, required this.ctrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final r = result;
+    final agentKey = r.labels['agent'] ?? '-';
+    final series = ctrl.recentSeries(r.check == 'cible' ? '-' : agentKey, r.check, r.shortTarget);
+    final color = r.value != null ? levelColor(context, r.value, r.unit) : r.status.color;
+    final origin = r.check == 'cible' ? 'Appareil' : r.agentOr(ctrl.status?.host ?? '');
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showItemSheet(context, ctrl, r),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  StatusDot(r.status, size: 8),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(origin, style: t.labelSmall, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(r.shortTarget, style: t.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 6),
+              Text(
+                r.value != null ? formatValue(r.value!, r.unit) : r.status.label,
+                style: t.headlineSmall?.copyWith(color: color, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: 28,
+                width: double.infinity,
+                child: (series?.points.length ?? 0) >= 2
+                    ? Sparkline(points: series!.points, color: color, max: r.unit == '%' ? 100 : null)
+                    : Text(r.message, style: t.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

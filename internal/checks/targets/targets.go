@@ -21,7 +21,22 @@ import (
 
 // Targets est le module de surveillance des cibles réseau.
 type Targets struct {
+	mu   sync.Mutex
 	List []config.Target
+}
+
+// SetAlert change à chaud le réglage d'alerte d'une cible ; faux si elle n'existe pas.
+func (t *Targets) SetAlert(name string, alert bool) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := range t.List {
+		if t.List[i].Name == name {
+			a := alert
+			t.List[i].Alert = &a
+			return true
+		}
+	}
+	return false
 }
 
 func New(list []config.Target) *Targets { return &Targets{List: list} }
@@ -30,10 +45,13 @@ func (t *Targets) Name() string { return "cible" }
 func (t *Targets) Detect() bool { return len(t.List) > 0 }
 
 func (t *Targets) Run(ctx context.Context) ([]check.Result, error) {
-	out := make([]check.Result, len(t.List))
+	t.mu.Lock()
+	list := append([]config.Target(nil), t.List...)
+	t.mu.Unlock()
+	out := make([]check.Result, len(list))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 32)
-	for i, tg := range t.List {
+	for i, tg := range list {
 		wg.Add(1)
 		go func(i int, tg config.Target) {
 			defer wg.Done()

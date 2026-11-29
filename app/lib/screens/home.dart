@@ -9,6 +9,7 @@ import 'dashboard.dart';
 import 'devices.dart';
 import 'machines.dart';
 import '../site_controller.dart';
+import '../widgets/item_sheet.dart';
 import 'welcome.dart';
 
 /// Écran principal : sélecteur de site en haut, vue d'ensemble et agents en bas.
@@ -28,7 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   SiteController _controllerFor(Site site) {
     if (_ctrl?.site.id != site.id) {
       _ctrl?.dispose();
-      _ctrl = SiteController(site);
+      _ctrl = SiteController(site, widget.store);
     }
     return _ctrl!;
   }
@@ -123,6 +124,14 @@ class _HomeScreenState extends State<HomeScreen> {
         return Scaffold(
           appBar: AppBar(
             title: _SitePicker(store: store, current: site, onAdd: _addSite, onManage: _manageSite),
+            actions: [
+              if (_tab == 0)
+                IconButton(
+                  tooltip: 'Personnaliser l\'accueil',
+                  icon: const Icon(Icons.tune),
+                  onPressed: () => showCustomizeSheet(context, ctrl),
+                ),
+            ],
           ),
           body: IndexedStack(
             index: _tab,

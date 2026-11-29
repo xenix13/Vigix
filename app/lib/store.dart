@@ -11,11 +11,15 @@ import 'models.dart';
 class SiteStore extends ChangeNotifier {
   static const _key = 'vigix.sites';
   static const _currentKey = 'vigix.current';
+  static const _prefsKey = 'vigix.prefs';
   final FlutterSecureStorage _storage;
 
   SiteStore([FlutterSecureStorage? storage]) : _storage = storage ?? const FlutterSecureStorage();
 
   List<Site> _sites = [];
+
+  /// Préférences d'affichage par site : éléments épinglés, sections masquées.
+  Map<String, dynamic> _prefs = {};
   String? _currentId;
   bool loaded = false;
 
@@ -33,6 +37,8 @@ class SiteStore extends ChangeNotifier {
         _sites = (jsonDecode(raw) as List<dynamic>).map((e) => Site.fromJson(e as Map<String, dynamic>)).toList();
       }
       _currentId = await _storage.read(key: _currentKey);
+      final p = await _storage.read(key: _prefsKey);
+      if (p != null) _prefs = jsonDecode(p) as Map<String, dynamic>;
     } catch (_) {
       _sites = []; // stockage indisponible ou illisible : on repart de zéro
     }
@@ -43,6 +49,33 @@ class SiteStore extends ChangeNotifier {
   Future<void> _save() async {
     await _storage.write(key: _key, value: jsonEncode(_sites.map((s) => s.toJson()).toList()));
     if (_currentId != null) await _storage.write(key: _currentKey, value: _currentId);
+  }
+
+  List<String> _list(String siteId, String name) =>
+      ((_prefs[siteId] as Map?)?[name] as List?)?.cast<String>() ?? const [];
+
+  Future<void> _setList(String siteId, String name, List<String> v) async {
+    _prefs[siteId] = {...?(_prefs[siteId] as Map?), name: v};
+    notifyListeners();
+    await _storage.write(key: _prefsKey, value: jsonEncode(_prefs));
+  }
+
+  /// Éléments épinglés sur l'accueil (clés « module|élément »), dans l'ordre d'épinglage.
+  List<String> pins(Site s) => _list(s.id, 'pins');
+
+  Future<void> togglePin(Site s, String key) {
+    final p = [...pins(s)];
+    p.contains(key) ? p.remove(key) : p.add(key);
+    return _setList(s.id, 'pins', p);
+  }
+
+  /// Sections de l'accueil masquées.
+  Set<String> hidden(Site s) => _list(s.id, 'hidden').toSet();
+
+  Future<void> toggleSection(Site s, String section) {
+    final h = hidden(s);
+    h.contains(section) ? h.remove(section) : h.add(section);
+    return _setList(s.id, 'hidden', h.toList());
   }
 
   Future<void> add(Site site) async {

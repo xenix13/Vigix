@@ -4,8 +4,14 @@ import 'dart:math' as math;
 class Demo {
   static final _pending = <String>{'7c1e9a20b4d35f88'};
   static final _accepted = <String>{};
+  static final _muted = <String>{'cible|Téléphone de Julie'};
 
-  static dynamic call(String method, String path) {
+  static dynamic call(String method, String path, [Map<String, dynamic>? body]) {
+    if (path == '/api/alerts' && body != null) {
+      final key = '${body['check']}|${body['target']}';
+      body['alert'] == true ? _muted.remove(key) : _muted.add(key);
+      return {'alert': body['alert']};
+    }
     if (path == '/api/status') return _status();
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);
     if (path == '/api/agents') return _agents();
@@ -34,7 +40,7 @@ class Demo {
     if (agent != null) 'labels': {'agent': agent},
   };
 
-  static Map<String, dynamic> _status() => {
+  static Map<String, dynamic> _status() => _applyMuted({
     'site': 'Maison (démo)',
     'host': 'pve',
     'collected_at': DateTime.now().toUtc().toIso8601String(),
@@ -54,6 +60,7 @@ class Demo {
       _r('cible', 'Borne Wi-Fi salon', 'ok', 'Joignable (2.8 ms)'),
       _r('cible', 'NAS Synology', 'critical', 'Injoignable (port 445, https://192.168.1.40:5001 (pas de réponse))'),
       _r('cible', 'Imprimante', 'ok', 'Joignable (6.1 ms)'),
+      _r('cible', 'Téléphone de Julie', 'critical', 'Injoignable (ping)'),
       _r('resources', 'cpu', 'ok', 'CPU à 3 %', 'srv-docker'),
       _r('resources', 'ram', 'ok', 'RAM utilisée à 44 %', 'srv-docker'),
       _r('docker', 'plex', 'ok', 'En marche (Up 6 days (healthy))', 'srv-docker'),
@@ -66,9 +73,19 @@ class Demo {
       _r('mises à jour', 'hôte srv-ad', 'ok', 'Système à jour', 'srv-ad'),
       _r('agent', 'agent srv-ad', 'ok', 'Agent joignable (3 mesures)', 'srv-ad'),
     ],
-  };
+  });
 
   /// Courbes plausibles et stables (pas de hasard : mêmes données à chaque appel).
+  static Map<String, dynamic> _applyMuted(Map<String, dynamic> st) {
+    for (final r in st['results'] as List) {
+      final m = r as Map<String, dynamic>;
+      if (_muted.contains('${m['check']}|${m['target']}')) {
+        m['labels'] = <String, dynamic>{...?(m['labels'] as Map<String, dynamic>?), 'no_alert': 'true'};
+      }
+    }
+    return st;
+  }
+
   static List<Map<String, dynamic>> _history(Map<String, String> q) {
     final hours = int.tryParse(q['hours'] ?? '1') ?? 1;
     final agent = q['agent'];

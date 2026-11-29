@@ -194,6 +194,17 @@ targets:
 
 Le scan met `alert: false` automatiquement sur les téléphones et tablettes, les postes de travail Windows et les appareils non identifiés. Retire la ligne (ou passe-la à `true`) pour être alerté.
 
+**Couper les alertes de n'importe quel élément** (conteneur arrêté exprès, VM de test, disque…) : depuis l'appli, appuie sur l'élément → « Recevoir des alertes ». Le hub l'ajoute à la liste `muted` :
+
+```yaml
+muted:
+  - "docker|nextcloud"
+  - "proxmox|VM win-test (105)"
+  - "resources|[srv-docker] cpu"   # élément d'un autre agent : préfixé par [machine]
+```
+
+Format : `module|élément`, tel qu'affiché par l'agent. L'élément reste surveillé et visible, mais n'alerte plus.
+
 **Ne plus surveiller un appareil** : supprime son bloc (de `- name:` jusqu'à la cible suivante), ou mets chaque ligne en commentaire avec `#`.
 
 **Alertes plus rapides** (≈ 30 s) :

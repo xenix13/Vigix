@@ -101,6 +101,8 @@ func runAgent(ctx context.Context, args []string) {
 		*interval = cfg.Interval.Duration
 	}
 
+	targetsMod := targets.New(cfg.Targets)
+	muted := newMuteSet(cfg.Muted)
 	all := []check.Check{
 		resources.New("/"),
 		docker.New(*dockerSock),
@@ -108,7 +110,7 @@ func runAgent(ctx context.Context, args []string) {
 		smart.New(),
 		updates.New(),
 		winsvc.New(cfg.Windows.IgnoreServices),
-		targets.New(cfg.Targets),
+		targetsMod,
 	}
 	var active []check.Check
 	for _, c := range all {
@@ -140,6 +142,9 @@ func runAgent(ctx context.Context, args []string) {
 			var opts api.Options
 			hub, opts = setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
 			opts.History = hist
+			opts.SetAlert = func(chk, target string, alert bool) error {
+				return setAlert(*cfgPath, targetsMod, muted, chk, target, alert)
+			}
 			startAPI(cfg, cert, fp, active, store, opts)
 		}
 	} else {
@@ -151,6 +156,7 @@ func runAgent(ctx context.Context, args []string) {
 		if hub != nil { // le hub ajoute les mesures de tous ses agents
 			results = append(results, hub.Poll(ctx)...)
 		}
+		muted.apply(results)
 		store.Set(results)
 		hist.Add(results, time.Now())
 		print(results, *asJSON)

@@ -17,8 +17,8 @@ class VigixApi {
   /// Adresse utilisée pour le dernier échange réussi.
   static String? activeUrl(Site site) => _working[site.id];
 
-  Future<dynamic> _call(String method, String path) async {
-    if (site.demo) return Demo.call(method, path);
+  Future<dynamic> _call(String method, String path, {Map<String, dynamic>? payload}) async {
+    if (site.demo) return Demo.call(method, path, payload);
     final urls = site.urls;
     final preferred = _working[site.id];
     if (preferred != null && urls.remove(preferred)) urls.insert(0, preferred);
@@ -27,7 +27,13 @@ class VigixApi {
     VigixException? last;
     for (final base in urls) {
       try {
-        resp = await pinnedRequest(method, Uri.parse('$base$path'), token: site.token, fingerprint: site.fingerprint);
+        resp = await pinnedRequest(
+          method,
+          Uri.parse('$base$path'),
+          token: site.token,
+          fingerprint: site.fingerprint,
+          payload: payload == null ? null : jsonEncode(payload),
+        );
         _working[site.id] = base;
         last = null;
         break;
@@ -44,7 +50,13 @@ class VigixApi {
     }
     final (code, body) = resp;
     if (code == 401) throw const VigixException('Jeton refusé : refais l\'appairage avec « vigix pair ».');
-    if (code == 404) throw const VigixException('Fonction indisponible : cet agent n\'est pas le hub du site.');
+    if (code == 404 || code == 405) {
+      throw const VigixException('Fonction indisponible : mets à jour l\'agent, ou ce n\'est pas le hub du site.');
+    }
+    if (code == 400) {
+      final msg = (jsonDecode(body) as Map?)?['error'];
+      throw VigixException(msg is String ? msg : 'Requête refusée par l\'agent.');
+    }
     if (code >= 300) throw VigixException('Erreur de l\'agent (HTTP $code).');
     return body.isEmpty ? null : jsonDecode(body);
   }
@@ -62,6 +74,10 @@ class VigixApi {
     final list = await _call('GET', path) as List<dynamic>? ?? [];
     return list.map((e) => HistorySeries.fromJson(e as Map<String, dynamic>)).toList();
   }
+
+  /// Active ou coupe les alertes d'un élément.
+  Future<void> setAlert(Result r, bool alert) =>
+      _call('PUT', '/api/alerts', payload: {'check': r.check, 'target': r.target, 'alert': alert});
 
   Future<void> accept(String id) => _call('POST', '/api/agents/$id/accept');
 

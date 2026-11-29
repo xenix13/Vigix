@@ -4,6 +4,7 @@ import '../models.dart';
 import '../site_controller.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/item_sheet.dart';
 
 /// Onglet Machines : le hub et chaque agent, avec CPU / RAM de la dernière heure.
 class MachinesView extends StatelessWidget {
@@ -144,7 +145,14 @@ class MachineScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             _Charts(machine: machine, ctrl: ctrl),
-            _Details(machine: machine, hubHost: ctrl.status?.host ?? ''),
+            ListenableBuilder(
+              listenable: ctrl,
+              builder: (context, _) {
+                // Machine relue depuis la dernière collecte (alertes coupées entre-temps).
+                final fresh = ctrl.machines.where((m) => m.host == machine.host).firstOrNull ?? machine;
+                return _Details(machine: fresh, hubHost: ctrl.status?.host ?? '', ctrl: ctrl);
+              },
+            ),
           ],
         ),
       ),
@@ -253,7 +261,8 @@ class _ChartsState extends State<_Charts> with AutomaticKeepAliveClientMixin {
 class _Details extends StatelessWidget {
   final Machine machine;
   final String hubHost;
-  const _Details({required this.machine, required this.hubHost});
+  final SiteController ctrl;
+  const _Details({required this.machine, required this.hubHost, required this.ctrl});
 
   @override
   Widget build(BuildContext context) {
@@ -266,6 +275,13 @@ class _Details extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
         if (machine.link?.status == Status.critical) ResultTile(result: machine.link!, hubHost: hubHost, boxed: true),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            'Appuie sur un élément pour couper ses alertes ou l\'épingler sur l\'accueil.',
+            style: t.bodySmall,
+          ),
+        ),
         for (final e in byModule.entries) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
@@ -284,7 +300,7 @@ class _Details extends StatelessWidget {
             child: Column(
               children: [
                 for (final r in (e.value..sort((a, b) => b.status.severity.compareTo(a.status.severity))))
-                  ResultTile(result: r, hubHost: hubHost),
+                  ResultTile(result: r, hubHost: hubHost, onTap: () => showItemSheet(context, ctrl, r)),
               ],
             ),
           ),
