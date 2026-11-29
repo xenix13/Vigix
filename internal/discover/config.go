@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/xenix13/vigix/internal/config"
 )
 
 // alertTemplate propose tous les canaux d'alerte, commentés.
@@ -47,14 +49,35 @@ const alertTemplate = `# Nom du site ou du client, affiché au début de chaque 
 
 `
 
+// Settings sont les réglages déjà connus (fournis par « vigix setup »).
+// Ce qui est vide reste proposé en commentaire.
+type Settings struct {
+	Site    string
+	NtfyURL string
+	Proxmox *config.Proxmox
+}
+
 // WriteConfig écrit une config vigix.yaml listant les appareils trouvés.
 // Chaque cible est surveillée par ping et, si des ports sont ouverts, par TCP.
-func WriteConfig(w io.Writer, hosts []Host) error {
+func WriteConfig(w io.Writer, hosts []Host, s Settings) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Généré par « vigix discover » le %s\n", time.Now().Format("02/01/2006 15:04"))
+	fmt.Fprintf(&b, "# Généré par Vigix le %s\n", time.Now().Format("02/01/2006 15:04"))
 	b.WriteString("# Supprime les cibles à ne pas surveiller et renomme-les à ta convenance.\n")
 	b.WriteString("# Chaque cible est vérifiée sur ses ports TCP (ou par ping si aucun port),\n")
 	b.WriteString("# et tu peux ajouter des pages à tester : urls: [\"https://192.168.1.10:8006\"]\n\n")
+	if s.Site != "" {
+		fmt.Fprintf(&b, "site: %s\n", strconv.Quote(s.Site))
+	}
+	if s.NtfyURL != "" {
+		fmt.Fprintf(&b, "ntfy:\n  url: %s\n", strconv.Quote(s.NtfyURL))
+	}
+	if p := s.Proxmox; p != nil {
+		fmt.Fprintf(&b, "proxmox:\n  url: %s\n  token_id: %s\n  token_secret: %s\n  insecure_tls: %t\n",
+			strconv.Quote(p.URL), strconv.Quote(p.TokenID), strconv.Quote(p.TokenSecret), p.InsecureTLS)
+	}
+	if s.Site != "" || s.NtfyURL != "" || s.Proxmox != nil {
+		b.WriteString("\n")
+	}
 	b.WriteString(alertTemplate)
 	b.WriteString("targets:\n")
 	for _, h := range hosts {

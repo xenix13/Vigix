@@ -34,6 +34,8 @@ func main() {
 			os.Exit(runDiscover(os.Args[2:]))
 		case "test-alert":
 			os.Exit(runTestAlert(os.Args[2:]))
+		case "setup":
+			os.Exit(runSetup(os.Args[2:]))
 		}
 	}
 

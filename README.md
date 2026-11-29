@@ -15,17 +15,29 @@ Aucune dépendance externe : uniquement la bibliothèque standard Go.
 
 ## Installation tout-en-un
 
-Installe git, make et Go si besoin, compile, installe `vigix` dans `/usr/local/bin` et lance un test :
-
 ```bash
 git clone git@github.com:xenix13/vigix.git && cd vigix
-sudo ./install.sh                 # installation + test rapide
-sudo ./install.sh --test-docker   # + test avec 4 conteneurs de démonstration
-sudo ./install.sh --service       # + service systemd (logs : journalctl -u vigix -f)
-sudo ./install.sh --uninstall     # désinstalle
+sudo ./install.sh
 ```
 
-Les options se combinent : `sudo ./install.sh --test-docker --service`.
+Le script fait tout, en posant quelques questions (Entrée = choix par défaut) :
+
+1. installe git, make et Go si besoin, compile et installe `vigix` ;
+2. lance la configuration guidée `vigix setup` :
+   - nom du site (préfixe des alertes) ;
+   - **Proxmox détecté** → crée tout seul l'utilisateur `vigix@pve` (lecture seule) et son jeton ;
+   - **scan du réseau** et ajout des appareils trouvés comme cibles ;
+   - **alertes ntfy** : génère un sujet secret, affiche comment s'y abonner et envoie une notification de test ;
+3. crée et démarre le service systemd.
+
+| Option | Effet |
+| --- | --- |
+| `--yes` | Aucune question, choix par défaut |
+| `--no-service` | Pas de service systemd |
+| `--test-docker` | Test avec 4 conteneurs de démonstration |
+| `--uninstall` | Supprime binaire et service (la config reste) |
+
+Relancer la configuration plus tard : `sudo vigix setup` (l'ancienne est gardée en `.bak`).
 
 ## Compiler et lancer à la main
 

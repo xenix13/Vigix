@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Vigix — installation tout-en-un
-# Installe les dépendances (git, make, curl), Go si besoin, compile Vigix,
-# l'installe dans /usr/local/bin et lance un test.
+# Installe les dépendances et Go si besoin, compile Vigix, lance la configuration
+# guidée (Proxmox, scan du réseau, alertes) et démarre le service.
 #
 # Usage (depuis le dossier du dépôt cloné) :
-#   sudo ./install.sh                  # installe + test rapide
+#   sudo ./install.sh                  # tout-en-un : installe, configure, démarre
+#   sudo ./install.sh --yes            # idem, sans question (choix par défaut)
+#   sudo ./install.sh --no-service     # sans service systemd
 #   sudo ./install.sh --test-docker    # + test avec des conteneurs de démonstration
-#   sudo ./install.sh --service        # + service systemd lancé au démarrage
-#   sudo ./install.sh --uninstall      # supprime binaire et service (Go reste)
+#   sudo ./install.sh --uninstall      # supprime binaire et service (Go et config restent)
 
 set -euo pipefail
 
@@ -17,15 +18,18 @@ BIN_PATH="/usr/local/bin/vigix"
 SERVICE_FILE="/etc/systemd/system/vigix.service"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-WITH_SERVICE=0
+WITH_SERVICE=1
 WITH_DOCKER_TEST=0
 UNINSTALL=0
+ASSUME_YES=0
 for arg in "$@"; do
   case "$arg" in
     --service) WITH_SERVICE=1 ;;
+    --no-service) WITH_SERVICE=0 ;;
+    --yes|-y) ASSUME_YES=1 ;;
     --test-docker) WITH_DOCKER_TEST=1 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Option inconnue : $arg (voir --help)"; exit 1 ;;
   esac
 done
@@ -134,9 +138,24 @@ if [[ $WITH_DOCKER_TEST -eq 1 ]]; then
   fi
 fi
 
-# --- Service systemd (optionnel) ---------------------------------------------
+# --- Configuration guidée ----------------------------------------------------
+if [[ ! -f /etc/vigix/vigix.yaml ]]; then
+  info "Configuration guidée"
+  if [[ $ASSUME_YES -eq 1 || ! -t 0 ]]; then
+    "$BIN_PATH" setup --yes || warn "Configuration incomplète : relance « sudo vigix setup »"
+  else
+    "$BIN_PATH" setup || warn "Configuration incomplète : relance « sudo vigix setup »"
+  fi
+else
+  ok "Configuration existante conservée (/etc/vigix/vigix.yaml) — « sudo vigix setup » pour la refaire"
+fi
+
+# --- Service systemd ---------------------------------------------------------
+if [[ $WITH_SERVICE -eq 1 ]] && ! command -v systemctl >/dev/null; then
+  warn "systemd absent : service non créé, lance « vigix » toi-même."
+  WITH_SERVICE=0
+fi
 if [[ $WITH_SERVICE -eq 1 ]]; then
-  command -v systemctl >/dev/null || fail "systemd absent : impossible de créer le service."
   info "Création du service systemd"
   cat > "$SERVICE_FILE" <<EOF
 [Unit]
@@ -153,7 +172,8 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable --now vigix >/dev/null
+  systemctl enable vigix >/dev/null 2>&1
+  systemctl restart vigix
   sleep 2
   systemctl is-active --quiet vigix && ok "Service vigix actif" || fail "Le service n'a pas démarré : journalctl -u vigix"
   echo "  Logs en direct : journalctl -u vigix -f"
@@ -161,7 +181,4 @@ fi
 
 echo
 ok "Installation terminée."
-if [[ ! -f /etc/vigix/vigix.yaml ]]; then
-  echo "  Étape suivante : sudo vigix discover --output /etc/vigix/vigix.yaml"
-  echo "  puis active ntfy dans ce fichier et teste : sudo vigix test-alert"
-fi
+echo "  Configuration : /etc/vigix/vigix.yaml · test des alertes : sudo vigix test-alert"

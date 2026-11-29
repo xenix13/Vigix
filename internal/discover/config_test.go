@@ -17,7 +17,9 @@ func TestGeneratedConfigLoads(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "vigix.yaml")
 	f, _ := os.Create(path)
-	if err := WriteConfig(f, hosts); err != nil {
+	settings := Settings{Site: "Maison", NtfyURL: "https://ntfy.sh/vigix-abc",
+		Proxmox: &config.Proxmox{URL: "https://127.0.0.1:8006", TokenID: "vigix@pve!monitoring", TokenSecret: "s3cr3t", InsecureTLS: true}}
+	if err := WriteConfig(f, hosts, settings); err != nil {
 		t.Fatal(err)
 	}
 	f.Close()
@@ -28,5 +30,8 @@ func TestGeneratedConfigLoads(t *testing.T) {
 	}
 	if len(cfg.Targets) != 3 || cfg.Targets[1].Name != "borne.lan" || cfg.Targets[1].Ports[1] != 443 || cfg.AlertAfter != 3 {
 		t.Fatalf("config relue incorrecte : %+v", cfg)
+	}
+	if cfg.Site != "Maison" || cfg.Ntfy.URL != "https://ntfy.sh/vigix-abc" || cfg.Proxmox.TokenSecret != "s3cr3t" || !cfg.Proxmox.InsecureTLS {
+		t.Fatalf("réglages relus incorrects : %+v", cfg)
 	}
 }

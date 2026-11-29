@@ -88,7 +88,7 @@ func runDiscover(args []string) int {
 			return 1
 		}
 		defer f.Close()
-		if err := discover.WriteConfig(f, hosts); err != nil {
+		if err := discover.WriteConfig(f, hosts, discover.Settings{}); err != nil {
 			fmt.Fprintln(os.Stderr, "écriture impossible :", err)
 			return 1
 		}
