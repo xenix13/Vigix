@@ -92,6 +92,18 @@ vigix pair      # affiche un QR code à scanner avec l'appli (ou un code à coll
 
 L'appli vérifie l'empreinte du certificat du hub : un faux serveur sur le réseau est refusé.
 
+### Accès depuis l'extérieur
+
+Aucun port n'est à ouvrir sur la box : on passe par un VPN maillé (NetBird, Tailscale…).
+
+1. Installe NetBird sur le hub (`curl -fsSL https://pkgs.netbird.io/install.sh | sh && netbird up`) et sur le téléphone, avec le même compte.
+2. Au choix :
+   - dans la console NetBird, route ton réseau local via le hub : l'adresse habituelle fonctionne partout ;
+   - ou relance `vigix pair` : l'adresse VPN du hub (`wt0`, `tailscale0`…) est ajoutée au QR code comme **adresse de secours**.
+3. Pour un site déjà appairé : appli → nom du site → **Gérer ce site** → **Adresses de connexion** → ajoute l'adresse VPN.
+
+L'appli essaie la dernière adresse qui a fonctionné, puis les autres ; le certificat du hub est vérifié sur chacune. Les alertes (ntfy, e-mail…) arrivent partout, VPN ou pas.
+
 ## Modifier la configuration
 
 Tout est dans `/etc/vigix/vigix.yaml`, modifiable à la main :

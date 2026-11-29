@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,7 +20,7 @@ Future<(int, String)> pinnedRequest(
 }) async {
   final want = normalizeFingerprint(fingerprint);
   final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
-    ..connectionTimeout = const Duration(seconds: 10)
+    ..connectionTimeout = const Duration(seconds: 4)
     ..badCertificateCallback = (cert, host, port) => certFingerprint(cert.der) == want;
   try {
     final req = await client.openUrl(method, url).timeout(const Duration(seconds: 15));
@@ -30,7 +31,11 @@ Future<(int, String)> pinnedRequest(
   } on HandshakeException {
     throw const VigixException('Certificat inattendu : ce n\'est pas l\'agent appairé (ou il a été réinstallé).');
   } on SocketException catch (e) {
-    throw VigixException('Agent injoignable (${e.osError?.message ?? e.message}).');
+    throw VigixException('Agent injoignable (${e.osError?.message ?? e.message}).', unreachable: true);
+  } on TimeoutException {
+    throw const VigixException('Agent injoignable (pas de réponse).', unreachable: true);
+  } on HttpException catch (e) {
+    throw VigixException('Connexion interrompue (${e.message}).', unreachable: true);
   } finally {
     client.close(force: true);
   }
@@ -40,7 +45,8 @@ String certFingerprint(List<int> der) => normalizeFingerprint(sha256.convert(der
 
 class VigixException implements Exception {
   final String message;
-  const VigixException(this.message);
+  final bool unreachable; // adresse injoignable : une autre adresse du site peut répondre
+  const VigixException(this.message, {this.unreachable = false});
   @override
   String toString() => message;
 }

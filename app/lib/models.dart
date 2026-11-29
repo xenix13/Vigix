@@ -11,6 +11,7 @@ class Site {
   final String token;
   final String fingerprint; // empreinte SHA-256 du certificat, AB:CD:...
   final bool demo;
+  final List<String> altUrls; // adresses de secours (VPN, autre réseau), essayées si url ne répond pas
 
   const Site({
     required this.id,
@@ -19,7 +20,11 @@ class Site {
     required this.token,
     required this.fingerprint,
     this.demo = false,
+    this.altUrls = const [],
   });
+
+  /// Toutes les adresses connues, principale en premier.
+  List<String> get urls => [url, ...altUrls.where((u) => u != url)];
 
   factory Site.fromJson(Map<String, dynamic> j) => Site(
     id: j['id'] as String,
@@ -28,6 +33,7 @@ class Site {
     token: j['token'] as String,
     fingerprint: j['fingerprint'] as String,
     demo: j['demo'] as bool? ?? false,
+    altUrls: (j['alt_urls'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -37,13 +43,21 @@ class Site {
     'token': token,
     'fingerprint': fingerprint,
     'demo': demo,
+    'alt_urls': altUrls,
   };
 
-  Site copyWith({String? name}) =>
-      Site(id: id, name: name ?? this.name, url: url, token: token, fingerprint: fingerprint, demo: demo);
+  Site copyWith({String? name, List<String>? altUrls}) => Site(
+    id: id,
+    name: name ?? this.name,
+    url: url,
+    token: token,
+    fingerprint: fingerprint,
+    demo: demo,
+    altUrls: altUrls ?? this.altUrls,
+  );
 
   /// Lit le contenu du QR code affiché par « vigix pair » :
-  /// `vigix://pair?u=URL&t=JETON&f=EMPREINTE&n=NOM`
+  /// `vigix://pair?u=URL&t=JETON&f=EMPREINTE&n=NOM&a=URL2,URL3`
   static Site? fromPairingCode(String raw) {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null || uri.scheme != 'vigix' || uri.host != 'pair') return null;
@@ -52,12 +66,14 @@ class Site {
     final token = q['t'] ?? '';
     final fp = normalizeFingerprint(q['f'] ?? '');
     if (!url.startsWith('https://') || token.length < 24 || fp.length != 95) return null;
+    final alts = (q['a'] ?? '').split(',').map((e) => e.trim()).where((e) => e.startsWith('https://')).toList();
     return Site(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       name: (q['n'] ?? '').isNotEmpty ? q['n']! : Uri.parse(url).host,
       url: url,
       token: token,
       fingerprint: fp,
+      altUrls: alts,
     );
   }
 }

@@ -11,14 +11,38 @@ class VigixApi {
   final Site site;
   const VigixApi(this.site);
 
+  /// Dernière adresse qui a répondu, par site (le temps que l'appli est ouverte).
+  static final Map<String, String> _working = {};
+
+  /// Adresse utilisée pour le dernier échange réussi.
+  static String? activeUrl(Site site) => _working[site.id];
+
   Future<dynamic> _call(String method, String path) async {
     if (site.demo) return Demo.call(method, path);
-    final (code, body) = await pinnedRequest(
-      method,
-      Uri.parse('${site.url}$path'),
-      token: site.token,
-      fingerprint: site.fingerprint,
-    );
+    final urls = site.urls;
+    final preferred = _working[site.id];
+    if (preferred != null && urls.remove(preferred)) urls.insert(0, preferred);
+
+    late (int, String) resp;
+    VigixException? last;
+    for (final base in urls) {
+      try {
+        resp = await pinnedRequest(method, Uri.parse('$base$path'), token: site.token, fingerprint: site.fingerprint);
+        _working[site.id] = base;
+        last = null;
+        break;
+      } on VigixException catch (e) {
+        last = e;
+        if (!e.unreachable) rethrow; // certificat inattendu : jamais de bascule silencieuse
+      }
+    }
+    if (last != null) {
+      throw VigixException(
+        urls.length > 1 ? 'Aucune des ${urls.length} adresses du site ne répond.' : last.message,
+        unreachable: true,
+      );
+    }
+    final (code, body) = resp;
     if (code == 401) throw const VigixException('Jeton refusé : refais l\'appairage avec « vigix pair ».');
     if (code == 404) throw const VigixException('Fonction indisponible : cet agent n\'est pas le hub du site.');
     if (code >= 300) throw VigixException('Erreur de l\'agent (HTTP $code).');

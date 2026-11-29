@@ -23,6 +23,15 @@ void main() {
       expect(s.name, 'Maison');
       expect(s.fingerprint, fp);
     });
+    test('adresses de secours lues dans le code', () {
+      final s = Site.fromPairingCode(
+        'vigix://pair?u=https%3A%2F%2F192.168.1.10%3A9100&a=https%3A%2F%2F100.64.0.12%3A9100%2Cpas-une-url'
+        '&t=abcdefghijklmnopqrstuvwxyz0123&f=${Uri.encodeComponent(fp)}',
+      )!;
+      expect(s.altUrls, ['https://100.64.0.12:9100']);
+      expect(s.urls, ['https://192.168.1.10:9100', 'https://100.64.0.12:9100']);
+      expect(Site.fromJson(s.toJson()).altUrls, s.altUrls);
+    });
     test('codes invalides refusés', () {
       expect(Site.fromPairingCode('https://exemple.fr'), isNull);
       expect(Site.fromPairingCode('vigix://pair?u=http://x&t=court&f=AB'), isNull);

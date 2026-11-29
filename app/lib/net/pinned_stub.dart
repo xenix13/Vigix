@@ -10,7 +10,8 @@ Future<(int, String)> pinnedRequest(
 
 class VigixException implements Exception {
   final String message;
-  const VigixException(this.message);
+  final bool unreachable; // adresse injoignable : une autre adresse du site peut répondre
+  const VigixException(this.message, {this.unreachable = false});
   @override
   String toString() => message;
 }

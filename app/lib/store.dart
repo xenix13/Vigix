@@ -67,6 +67,14 @@ class SiteStore extends ChangeNotifier {
     await _save();
   }
 
+  Future<void> setAltUrls(Site site, List<String> urls) async {
+    final i = _sites.indexWhere((s) => s.id == site.id);
+    if (i < 0) return;
+    _sites[i] = _sites[i].copyWith(altUrls: urls);
+    notifyListeners();
+    await _save();
+  }
+
   Future<void> remove(Site site) async {
     _sites.removeWhere((s) => s.id == site.id);
     if (_currentId == site.id) _currentId = _sites.isEmpty ? null : _sites.first.id;

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../store.dart';
 import 'add_site.dart';
+import 'addresses.dart';
 import 'agents.dart';
 import 'dashboard.dart';
 import 'devices.dart';
@@ -60,6 +61,13 @@ class _HomeScreenState extends State<HomeScreen> {
               title: const Text('Renommer'),
               onTap: () => Navigator.pop(ctx, 'rename'),
             ),
+            if (!site.demo)
+              ListTile(
+                leading: const Icon(Icons.lan_outlined),
+                title: const Text('Adresses de connexion'),
+                subtitle: Text('${site.urls.length} adresse(s) · accès hors de chez toi via VPN'),
+                onTap: () => Navigator.pop(ctx, 'addresses'),
+              ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: Theme.of(ctx).colorScheme.error),
               title: Text('Retirer ce site de l\'appli', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
@@ -70,6 +78,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (!mounted) return;
+    if (action == 'addresses') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AddressesScreen(store: widget.store, site: site),
+        ),
+      );
+      return;
+    }
     if (action == 'rename') {
       final ctrl = TextEditingController(text: site.name);
       final name = await showDialog<String>(

@@ -193,7 +193,9 @@ class _Kpi extends StatelessWidget {
                 children: [
                   Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 8),
-                  Flexible(child: Text(label, style: t.labelLarge, overflow: TextOverflow.ellipsis)),
+                  Flexible(
+                    child: Text(label, style: t.labelLarge, overflow: TextOverflow.ellipsis),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),

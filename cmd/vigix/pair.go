@@ -59,15 +59,24 @@ func runPair(args []string) int {
 	}
 
 	ip := *addr
-	ips := addrs()
+	cands := pairCandidates()
 	if ip == "" {
 		ip = defaultRouteIP() // adresse de la carte qui porte la route par défaut (vmbr0 sur Proxmox)
-		if ip == "" && len(ips) > 0 {
-			ip = ips[0]
+		if ip == "" && len(cands) > 0 {
+			ip = cands[0].IP
 		}
 		if ip == "" {
 			fmt.Println("✘ Aucune adresse réseau trouvée : précise --address")
 			return 1
+		}
+	}
+	// Adresses de secours : l'appli les essaie si la principale ne répond pas (VPN, autre réseau).
+	var alts []string
+	var altLabels []string
+	for _, c := range cands {
+		if c.IP != ip {
+			alts = append(alts, "https://"+net.JoinHostPort(c.IP, port))
+			altLabels = append(altLabels, c.IP+" ("+c.Label+")")
 		}
 	}
 	name := cfg.Site
@@ -79,6 +88,9 @@ func runPair(args []string) int {
 	q.Set("t", cfg.API.Token)
 	q.Set("f", strings.ReplaceAll(fp, ":", ""))
 	q.Set("n", name)
+	if len(alts) > 0 {
+		q.Set("a", strings.Join(alts, ","))
+	}
 	code := "vigix://pair?" + q.Encode()
 
 	c, err := qr.Encode(code, qr.M)
@@ -90,19 +102,55 @@ func runPair(args []string) int {
 	fmt.Println()
 	printQR(c)
 	fmt.Printf("\nSite : %s · adresse : https://%s\n", name, net.JoinHostPort(ip, port))
-	var others []string
-	for _, o := range ips {
-		if o != ip {
-			others = append(others, o)
-		}
-	}
-	if len(others) > 0 && *addr == "" {
-		fmt.Printf("Autres adresses de cette machine : %s (choisir avec --address)\n", strings.Join(others, ", "))
+	if len(altLabels) > 0 {
+		fmt.Printf("Adresses de secours incluses : %s\n", strings.Join(altLabels, ", "))
+		fmt.Println("(l'appli les essaie si l'adresse principale ne répond pas, par exemple hors de chez toi via le VPN)")
 	}
 	fmt.Println("\nSur un PC, colle plutôt ce code dans l'appli :")
 	fmt.Println(code)
 	fmt.Println("\n⚠ Ce code donne accès à l'état de ton infrastructure : ne le partage pas.")
 	return 0
+}
+
+type candidate struct{ IP, Label string }
+
+// Interfaces internes, inutiles pour joindre le hub depuis l'appli.
+var skipPairIfaces = []string{"docker", "br-", "veth", "virbr", "lxcbr", "cni", "flannel", "fwbr", "fwln", "fwpr", "tap"}
+
+// pairCandidates liste les adresses IPv4 utiles de la machine, VPN repérés.
+func pairCandidates() []candidate {
+	var out []candidate
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		skip := false
+		for _, p := range skipPairIfaces {
+			if strings.HasPrefix(ifc.Name, p) {
+				skip = true
+			}
+		}
+		if skip {
+			continue
+		}
+		label := "réseau local, " + ifc.Name
+		switch {
+		case ifc.Name == "wt0" || strings.HasPrefix(ifc.Name, "netbird"):
+			label = "VPN NetBird"
+		case strings.HasPrefix(ifc.Name, "tailscale"):
+			label = "VPN Tailscale"
+		case strings.HasPrefix(ifc.Name, "wg") || strings.HasPrefix(ifc.Name, "tun"):
+			label = "VPN " + ifc.Name
+		}
+		as, _ := ifc.Addrs()
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+				out = append(out, candidate{n.IP.String(), label})
+			}
+		}
+	}
+	return out
 }
 
 // apiAlive vérifie que l'API locale répond (certificat attendu compris).
