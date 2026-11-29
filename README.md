@@ -4,12 +4,16 @@ Supervision simple d'installation, gérable depuis smartphone et PC.
 
 > Dépôt privé — tous droits réservés.
 
-## État : V0.1 (socle de l'agent)
+## État : V0.2 (agent Linux complet)
 
 | Module | Ce qu'il surveille | Activation |
 | --- | --- | --- |
 | `resources` | CPU, RAM, disque `/`, charge | Automatique sous Linux |
 | `docker` | État et santé de chaque conteneur | Si `/var/run/docker.sock` existe |
+| `proxmox` | Nœuds, VM, LXC, stockages | Si la section `proxmox` est configurée (automatique avec `vigix setup`) |
+| `smart` | Santé des disques : test SMART, secteurs réalloués, usure NVMe, température (toutes les 30 min, sans réveiller les disques en veille) | Si `smartctl` est installé (fait par `install.sh` sur une machine physique) |
+| `mises à jour` | Mises à jour en attente, dont sécurité, et redémarrage nécessaire (apt / dnf, toutes les 6 h, simulation uniquement) | Automatique |
+| `cible` | Appareils de `vigix.yaml` : ports, pages web, ping | Si des cibles sont configurées |
 
 Aucune dépendance externe : uniquement la bibliothèque standard Go.
 
@@ -188,5 +192,5 @@ Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`,
 - [x] Alertes ntfy sur changement d'état
 - [ ] API locale HTTP exposant les derniers résultats
 - [x] API Proxmox (nœuds, VM, LXC, stockages)
-- [ ] SMART, mises à jour de l'hôte
+- [x] SMART, mises à jour de l'hôte
 - [ ] Agent Windows

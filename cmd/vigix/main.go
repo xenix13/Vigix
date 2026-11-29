@@ -19,7 +19,9 @@ import (
 	"github.com/xenix13/vigix/internal/checks/docker"
 	"github.com/xenix13/vigix/internal/checks/proxmox"
 	"github.com/xenix13/vigix/internal/checks/resources"
+	"github.com/xenix13/vigix/internal/checks/smart"
 	"github.com/xenix13/vigix/internal/checks/targets"
+	"github.com/xenix13/vigix/internal/checks/updates"
 	"github.com/xenix13/vigix/internal/config"
 )
 
@@ -69,6 +71,8 @@ func main() {
 		resources.New("/"),
 		docker.New(*dockerSock),
 		proxmox.New(cfg.Proxmox),
+		smart.New(),
+		updates.New(),
 		targets.New(cfg.Targets),
 	}
 	var active []check.Check

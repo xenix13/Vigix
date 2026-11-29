@@ -76,6 +76,14 @@ if (( ${#missing[@]} )); then
 fi
 ok "Dépendances présentes"
 
+# smartmontools : santé des disques (facultatif, inutile dans une VM ou un conteneur)
+if ! command -v smartctl >/dev/null && [[ "$(systemd-detect-virt 2>/dev/null || echo none)" == "none" ]]; then
+  info "Installation de smartmontools (santé des disques)"
+  if   command -v apt-get >/dev/null; then apt-get install -y -qq smartmontools >/dev/null || warn "smartmontools non installé"
+  elif command -v dnf     >/dev/null; then dnf install -y -q smartmontools || warn "smartmontools non installé"
+  fi
+fi
+
 # --- Go -----------------------------------------------------------------------
 export PATH="/usr/local/go/bin:$PATH"
 need_go=1
