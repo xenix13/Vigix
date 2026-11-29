@@ -1,0 +1,154 @@
+# Configurer Vigix
+
+Toute la configuration tient dans un seul fichier : **`/etc/vigix/vigix.yaml`**.
+
+L'installation le crée pour toi (`sudo ./install.sh` ou `sudo vigix setup`). Ce guide sert à l'ajuster ensuite : ajouter un appareil, un canal d'alerte, changer un délai. Un exemple complet et commenté se trouve dans [`vigix.example.yaml`](../vigix.example.yaml).
+
+## En 3 étapes
+
+```bash
+sudo nano /etc/vigix/vigix.yaml     # 1. modifier
+sudo vigix check-config             # 2. vérifier (✔ valide / ✘ + ligne en cause)
+sudo systemctl restart vigix        # 3. appliquer
+```
+
+Pour tout refaire depuis zéro : `sudo vigix setup` (l'ancien fichier est gardé en `vigix.yaml.bak`).
+
+## Les 4 règles du YAML
+
+1. **Des espaces, jamais de tabulations**, deux par niveau.
+2. Une **liste** commence par un tiret : `- name: ...` ; ses lignes suivantes sont alignées sous `name`.
+3. `#` commence un **commentaire** : tout ce qui suit est ignoré.
+4. **Guillemets** autour d'une valeur qui contient `:`, `#`, `@`, `!` ou commence par un caractère spécial : `token_id: "vigix@pve!monitoring"`.
+
+Ne mets pas de mot de passe dans un fichier lisible par tous : `sudo chmod 600 /etc/vigix/vigix.yaml` (`check-config` te prévient si besoin).
+
+## Référence
+
+### Général
+
+| Clé | Défaut | Rôle |
+| --- | --- | --- |
+| `site` | — | Nom du site ou du client, affiché au début des alertes : `[Maison] 🔴 NAS…` |
+| `interval` | `30s` | Fréquence des vérifications (`30s`, `1m`, `5m`…), minimum `5s` |
+| `alert_after` | `3` | Nombre d'échecs consécutifs avant d'alerter |
+
+Délai avant une alerte ≈ `interval × alert_after` (1 min 30 par défaut). Le retour à la normale est annoncé dès la première vérification réussie.
+
+### Canaux d'alerte
+
+Tous facultatifs et cumulables. Sans aucun canal, les pannes sont seulement écrites dans le journal (`journalctl -u vigix`). Tester : `sudo vigix test-alert`.
+
+**ntfy** — appli gratuite Android / iOS
+
+| Clé | Rôle |
+| --- | --- |
+| `ntfy.url` | `https://ntfy.sh/<sujet>` ou l'adresse de ton serveur ntfy |
+| `ntfy.token` | Jeton d'accès, seulement pour un serveur privé protégé |
+
+Sur ntfy.sh, quiconque connaît le nom du sujet peut lire les alertes : choisis un nom long et imprévisible (`vigix setup` en génère un).
+
+**E-mail**
+
+| Clé | Défaut | Rôle |
+| --- | --- | --- |
+| `email.host` | — | Serveur SMTP |
+| `email.port` | `587` | `587` (STARTTLS) ou `465` (TLS direct) |
+| `email.username` | — | Identifiant, souvent l'adresse e-mail |
+| `email.password` | — | Mot de passe (de préférence un mot de passe d'application) |
+| `email.from` | `username` | Expéditeur |
+| `email.to` | — | Liste des destinataires |
+
+Gmail : `smtp.gmail.com`, port 587, mot de passe d'application (compte avec validation en deux étapes). Microsoft 365 : `smtp.office365.com`, port 587 ; l'option « SMTP authentifié » doit être autorisée pour la boîte utilisée. Vigix refuse d'envoyer si le serveur ne chiffre pas la connexion.
+
+**Telegram**
+
+| Clé | Rôle |
+| --- | --- |
+| `telegram.token` | Jeton du bot, donné par @BotFather (`/newbot`) |
+| `telegram.chat_id` | Destinataire : envoie un message à ton bot, puis ouvre `https://api.telegram.org/bot<TOKEN>/getUpdates` et relève `chat.id` |
+
+**Webhooks** — une liste, chaque entrée :
+
+| Clé | Défaut | Rôle |
+| --- | --- | --- |
+| `url` | — | Adresse appelée en POST |
+| `format` | `json` | `discord`, `slack` ou `json` |
+
+Le format `json` envoie : `site`, `target`, `title`, `message`, `status` (`ok` / `warning` / `critical`), `recovery`, `time`. Utile pour Home Assistant, n8n, Node-RED…
+
+### Proxmox VE
+
+Créé automatiquement par `vigix setup` quand Vigix est installé sur un nœud Proxmox. Pour un Proxmox distant, crée le jeton à la main sur ce nœud :
+
+```bash
+pveum user add vigix@pve --comment "Supervision Vigix"
+pveum acl modify / --users vigix@pve --roles PVEAuditor
+pveum user token add vigix@pve monitoring --privsep 0   # note le secret affiché
+```
+
+| Clé | Rôle |
+| --- | --- |
+| `proxmox.url` | `https://<ip>:8006` |
+| `proxmox.token_id` | `vigix@pve!monitoring` (entre guillemets) |
+| `proxmox.token_secret` | Secret affiché à la création du jeton, une seule fois |
+| `proxmox.insecure_tls` | `true` si le certificat est auto-signé (cas par défaut) |
+
+Le rôle **PVEAuditor** ne permet que la lecture : Vigix ne peut rien démarrer, arrêter ni modifier.
+
+### Cibles
+
+`targets` est une liste d'appareils. Seule `address` est obligatoire.
+
+| Clé | Défaut | Rôle |
+| --- | --- | --- |
+| `name` | l'adresse | Nom affiché dans les alertes |
+| `address` | — | Adresse IP ou nom DNS |
+| `ports` | — | Ports TCP qui doivent répondre : `[22, 443]` |
+| `urls` | — | Pages qui doivent répondre : `["https://192.168.1.10:8006"]` |
+| `timeout` | `2s` | Délai d'attente par vérification |
+| `mac`, `role`, `vendor` | — | Remplis par le scan, informatifs |
+
+Sans `ports` ni `urls`, la cible est vérifiée par **ping**.
+
+| État | Quand |
+| --- | --- |
+| 🟢 | Tous les ports et pages répondent |
+| 🟠 | Une partie seulement répond |
+| 🔴 | Plus rien ne répond |
+
+Une page qui demande un mot de passe (401 / 403) compte comme **en service** ; une erreur 5xx ou une absence de réponse, comme **en panne**.
+
+## Exemples courants
+
+**Ajouter un appareil**
+
+```yaml
+targets:
+  # ... cibles existantes ...
+  - name: "Imprimante accueil"
+    address: 192.168.1.50
+    ports: [631]
+```
+
+**Ne plus surveiller un appareil** : supprime son bloc (de `- name:` jusqu'à la cible suivante), ou mets chaque ligne en commentaire avec `#`.
+
+**Alertes plus rapides** (≈ 30 s) :
+
+```yaml
+interval: 15s
+alert_after: 2
+```
+
+**Plusieurs clients** : un fichier par site, chacun avec son `site:` ; avec ntfy, un sujet par client, ou le même sujet pour tout recevoir au même endroit.
+
+## En cas de problème
+
+| Symptôme | Piste |
+| --- | --- |
+| `check-config` signale une erreur de ligne | Tabulation ou mauvaise indentation à cette ligne ou juste au-dessus |
+| `mapping values are not allowed` | Une valeur contient `:` → mets-la entre guillemets |
+| Aucune alerte reçue | `sudo vigix test-alert` montre quel canal échoue et pourquoi |
+| Proxmox : `jeton refusé (401)` | `token_id` ou `token_secret` erroné → relance `sudo vigix setup` |
+| Proxmox : `certificat refusé` | Ajoute `insecure_tls: true` |
+| Que fait l'agent ? | `journalctl -u vigix -f` |

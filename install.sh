@@ -164,7 +164,7 @@ After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]
-ExecStart=$BIN_PATH --interval 30s
+ExecStart=$BIN_PATH
 Restart=on-failure
 RestartSec=5
 

@@ -1,0 +1,82 @@
+# =============================================================================
+#  Vigix — exemple de configuration complet et commenté
+#  Emplacement : /etc/vigix/vigix.yaml
+#
+#  Règles YAML : indentation avec des ESPACES (jamais de tabulation), deux espaces
+#  par niveau ; « # » commence un commentaire ; mets entre guillemets les valeurs
+#  qui contiennent « : », « # » ou des caractères spéciaux.
+#
+#  Après chaque modification :
+#    sudo vigix check-config          # vérifie le fichier
+#    sudo systemctl restart vigix     # applique les changements
+#
+#  Documentation complète : docs/configuration.md
+# =============================================================================
+
+# --- Général -----------------------------------------------------------------
+
+site: "Maison"          # nom du site ou du client, au début de chaque alerte
+interval: 30s           # fréquence des vérifications (minimum 5s)
+alert_after: 3          # échecs consécutifs avant d'alerter (3 × 30s = 1 min 30)
+
+# --- Canaux d'alerte (un ou plusieurs, tous facultatifs) -----------------------
+
+ntfy:
+  url: "https://ntfy.sh/vigix-un-nom-long-et-secret"
+  # token: "tk_xxxxxxxx"          # seulement pour un serveur ntfy privé protégé
+
+email:
+  host: smtp.exemple.fr           # Gmail : smtp.gmail.com · Microsoft 365 : smtp.office365.com
+  port: 587                       # 587 = STARTTLS, 465 = TLS direct
+  username: alertes@exemple.fr
+  password: "mot-de-passe-d-application"
+  # from: alertes@exemple.fr      # par défaut : username
+  to:
+    - admin@exemple.fr
+    - technicien@exemple.fr
+
+telegram:
+  token: "123456789:AAH..."       # donné par @BotFather
+  chat_id: "123456789"            # ta conversation ou ton groupe
+
+webhooks:
+  - url: "https://discord.com/api/webhooks/xxx/yyy"
+    format: discord               # discord, slack ou json
+  - url: "http://homeassistant.local:8123/api/webhook/vigix"
+    format: json
+
+# --- Proxmox VE (facultatif) ------------------------------------------------------
+
+proxmox:
+  url: "https://192.168.1.10:8006"
+  token_id: "vigix@pve!monitoring"
+  token_secret: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  insecure_tls: true              # certificat auto-signé (cas par défaut de Proxmox)
+
+# --- Cibles à surveiller -------------------------------------------------------------
+
+targets:
+  # Le plus simple : une adresse, vérifiée par ping.
+  - name: "Box internet"
+    address: 192.168.1.1
+
+  # Des ports TCP : tous doivent répondre (sinon 🟠, aucun = 🔴).
+  - name: "Serveur Proxmox"
+    address: 192.168.1.10
+    ports: [22, 8006]
+
+  # Des pages web : une page protégée (401/403) compte comme en service,
+  # une erreur 5xx ou une absence de réponse comme en panne.
+  - name: "Home Assistant"
+    address: 192.168.1.30
+    urls: ["http://192.168.1.30:8123"]
+
+  # Tout combiné, avec un délai plus long pour un appareil lent.
+  - name: "NAS"
+    address: 192.168.1.40
+    ports: [445]
+    urls: ["https://192.168.1.40:5001"]
+    timeout: 5s
+
+  # Les champs mac, role et vendor sont remplis par le scan : informatifs,
+  # ils servent à la future cartographie et peuvent être supprimés.

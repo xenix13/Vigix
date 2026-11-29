@@ -36,6 +36,8 @@ func main() {
 			os.Exit(runTestAlert(os.Args[2:]))
 		case "setup":
 			os.Exit(runSetup(os.Args[2:]))
+		case "check-config":
+			os.Exit(runCheckConfig(os.Args[2:]))
 		}
 	}
 
@@ -55,6 +57,12 @@ func main() {
 	cfg, err := loadConfig(*cfgPath)
 	if err != nil {
 		log.Fatalf("configuration : %v", err)
+	}
+	// L'option --interval l'emporte ; sinon, valeur du fichier (30s par défaut).
+	intervalSet := false
+	flag.Visit(func(f *flag.Flag) { intervalSet = intervalSet || f.Name == "interval" })
+	if !intervalSet {
+		*interval = cfg.Interval.Duration
 	}
 
 	all := []check.Check{
@@ -117,7 +125,7 @@ func main() {
 func loadConfig(path string) (*config.Config, error) {
 	cfg, err := config.Load(path)
 	if errors.Is(err, fs.ErrNotExist) && path == defaultConfig {
-		return &config.Config{AlertAfter: 3}, nil
+		return &config.Config{AlertAfter: 3, Interval: config.Duration{Duration: 30 * time.Second}}, nil
 	}
 	if err == nil {
 		log.Printf("configuration : %s (%d cible(s))", path, len(cfg.Targets))

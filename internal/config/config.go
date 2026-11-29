@@ -11,7 +11,8 @@ import (
 
 // Config est le contenu de vigix.yaml.
 type Config struct {
-	Site       string    `yaml:"site"` // nom du site ou du client, préfixe des alertes
+	Site       string    `yaml:"site"`     // nom du site ou du client, préfixe des alertes
+	Interval   Duration  `yaml:"interval"` // intervalle entre deux collectes (défaut 30s)
 	Ntfy       Ntfy      `yaml:"ntfy"`
 	Email      Email     `yaml:"email"`
 	Telegram   Telegram  `yaml:"telegram"`
@@ -93,6 +94,12 @@ func Load(path string) (*Config, error) {
 	}
 	if c.AlertAfter <= 0 {
 		c.AlertAfter = 3
+	}
+	if c.Interval.Duration == 0 {
+		c.Interval.Duration = 30 * time.Second
+	}
+	if c.Interval.Duration < 5*time.Second {
+		return nil, fmt.Errorf("%s : interval doit être d'au moins 5s", path)
 	}
 	if c.Email.Host != "" {
 		if c.Email.Port == 0 {

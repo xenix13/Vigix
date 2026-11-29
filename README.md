@@ -39,6 +39,18 @@ Le script fait tout, en posant quelques questions (Entrée = choix par défaut) 
 
 Relancer la configuration plus tard : `sudo vigix setup` (l'ancienne est gardée en `.bak`).
 
+## Modifier la configuration
+
+Tout est dans `/etc/vigix/vigix.yaml`, modifiable à la main :
+
+```bash
+sudo nano /etc/vigix/vigix.yaml
+sudo vigix check-config            # vérifie le fichier et résume ce qu'il active
+sudo systemctl restart vigix       # applique
+```
+
+📖 **[Guide complet de la configuration](docs/configuration.md)** (toutes les clés, exemples, dépannage) · exemple commenté : [`vigix.example.yaml`](vigix.example.yaml)
+
 ## Compiler et lancer à la main
 
 Prérequis : Go 1.24+.
