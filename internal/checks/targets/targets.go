@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -142,6 +143,10 @@ func ping(ctx context.Context, host string, timeout time.Duration) (time.Duratio
 		secs = 1
 	}
 	start := time.Now()
-	err := exec.CommandContext(ctx, "ping", "-c", "1", "-W", strconv.Itoa(secs), host).Run()
+	args := []string{"-c", "1", "-W", strconv.Itoa(secs), host}
+	if runtime.GOOS == "windows" {
+		args = []string{"-n", "1", "-w", strconv.Itoa(secs * 1000), host}
+	}
+	err := exec.CommandContext(ctx, "ping", args...).Run()
 	return time.Since(start), err
 }

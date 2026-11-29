@@ -96,6 +96,19 @@ pveum user token add vigix@pve monitoring --privsep 0   # note le secret affich�
 
 Le rôle **PVEAuditor** ne permet que la lecture : Vigix ne peut rien démarrer, arrêter ni modifier.
 
+### Windows
+
+| Clé | Rôle |
+| --- | --- |
+| `windows.ignore_services` | Services à démarrage automatique qu'il est normal de voir arrêtés (nom court, ex. `gupdate` ; comparaison par début de nom). S'ajoute à la liste intégrée |
+
+```yaml
+windows:
+  ignore_services: ["MonAppliMaj", "VeeamDeploySvc"]
+```
+
+Le nom court d'un service se trouve dans `services.msc` (propriétés → « Nom du service »). Sous Windows, le fichier est `C:\ProgramData\Vigix\vigix.yaml` et on applique avec `vigix service restart`.
+
 ### Cibles
 
 `targets` est une liste d'appareils. Seule `address` est obligatoire.

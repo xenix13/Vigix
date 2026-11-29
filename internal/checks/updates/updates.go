@@ -8,9 +8,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -21,9 +23,10 @@ import (
 var Every = 6 * time.Hour
 
 type Updates struct {
-	mu    sync.Mutex
-	last  time.Time
-	cache []check.Result
+	mu      sync.Mutex
+	last    time.Time
+	cache   []check.Result
+	running bool // recherche Windows Update en cours
 }
 
 func New() *Updates { return &Updates{} }
@@ -35,6 +38,9 @@ func (u *Updates) Detect() bool {
 }
 
 func manager() string {
+	if runtime.GOOS == "windows" {
+		return "windows-update"
+	}
 	for _, m := range []string{"apt-get", "dnf"} {
 		if _, err := exec.LookPath(m); err == nil {
 			return m
@@ -51,8 +57,11 @@ func (u *Updates) Run(ctx context.Context) ([]check.Result, error) {
 	}
 
 	var total, security int
+	var reboot bool
 	var err error
 	switch manager() {
+	case "windows-update":
+		return u.windows()
 	case "apt-get":
 		var out []byte
 		out, err = exec.CommandContext(ctx, "apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade").Output()
@@ -72,12 +81,17 @@ func (u *Updates) Run(ctx context.Context) ([]check.Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("vérification des mises à jour : %w", err)
 	}
+	_, rebootErr := os.Stat("/var/run/reboot-required")
+	reboot = rebootErr == nil
+	u.cache, u.last = []check.Result{summary(total, security, reboot)}, time.Now()
+	return u.cache, nil
+}
 
+// summary résume les mises à jour en un résultat.
+func summary(total, security int, reboot bool) check.Result {
 	host, _ := os.Hostname()
 	r := check.Result{Check: "mises à jour", Target: "hôte " + host, Time: time.Now(),
 		Value: float64(total), Unit: "paquets"}
-	_, rebootErr := os.Stat("/var/run/reboot-required")
-	reboot := rebootErr == nil
 
 	switch {
 	case security > 0:
@@ -94,8 +108,55 @@ func (u *Updates) Run(ctx context.Context) ([]check.Result, error) {
 		r.Status = check.Warning
 		r.Message += " · redémarrage nécessaire"
 	}
-	u.cache, u.last = []check.Result{r}, time.Now()
-	return u.cache, nil
+	return r
+}
+
+// psWindowsUpdate interroge l'agent Windows Update (lecture seule) et le registre.
+const psWindowsUpdate = `$ErrorActionPreference = 'Stop'
+$r = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+$sec = @($r.Updates | Where-Object { $_.MsrcSeverity }).Count
+$reboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+@{ total = $r.Updates.Count; security = $sec; reboot = $reboot } | ConvertTo-Json -Compress`
+
+// windows lance la recherche Windows Update en arrière-plan : elle peut durer
+// plusieurs minutes, bien plus que le délai d'un cycle de collecte.
+func (u *Updates) windows() ([]check.Result, error) {
+	if u.cache != nil && time.Since(u.last) < Every {
+		return u.cache, nil
+	}
+	if !u.running {
+		u.running = true
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", psWindowsUpdate).Output()
+			var res check.Result
+			var v struct {
+				Total    int  `json:"total"`
+				Security int  `json:"security"`
+				Reboot   bool `json:"reboot"`
+			}
+			if err == nil {
+				err = json.Unmarshal(bytes.TrimSpace(out), &v)
+			}
+			if err != nil {
+				host, _ := os.Hostname()
+				res = check.Result{Check: "mises à jour", Target: "hôte " + host, Status: check.Unknown, Time: time.Now(),
+					Message: "Windows Update injoignable : " + err.Error()}
+			} else {
+				res = summary(v.Total, v.Security, v.Reboot)
+			}
+			u.mu.Lock()
+			u.cache, u.last, u.running = []check.Result{res}, time.Now(), false
+			u.mu.Unlock()
+		}()
+	}
+	if u.cache != nil {
+		return u.cache, nil
+	}
+	host, _ := os.Hostname()
+	return []check.Result{{Check: "mises à jour", Target: "hôte " + host, Status: check.Unknown, Time: time.Now(),
+		Message: "Recherche Windows Update en cours…"}}, nil
 }
 
 // ParseApt compte les lignes « Inst » d'une simulation apt-get, et celles

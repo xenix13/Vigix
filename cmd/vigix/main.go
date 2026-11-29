@@ -11,6 +11,8 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -22,14 +24,26 @@ import (
 	"github.com/xenix13/vigix/internal/checks/smart"
 	"github.com/xenix13/vigix/internal/checks/targets"
 	"github.com/xenix13/vigix/internal/checks/updates"
+	"github.com/xenix13/vigix/internal/checks/winsvc"
 	"github.com/xenix13/vigix/internal/config"
 )
 
 var version = "0.1.0-dev"
 
-const defaultConfig = "/etc/vigix/vigix.yaml"
+// defaultConfig : /etc/vigix/vigix.yaml sous Linux, C:\ProgramData\Vigix\vigix.yaml sous Windows.
+var defaultConfig = func() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.Getenv("ProgramData"), "Vigix", "vigix.yaml")
+	}
+	return "/etc/vigix/vigix.yaml"
+}()
 
 func main() {
+	// Lancé par le gestionnaire de services Windows : boucle de l'agent sous son contrôle.
+	if isWindowsService() {
+		runAsService(runAgent)
+		return
+	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "discover":
@@ -40,16 +54,27 @@ func main() {
 			os.Exit(runSetup(os.Args[2:]))
 		case "check-config":
 			os.Exit(runCheckConfig(os.Args[2:]))
+		case "service":
+			os.Exit(runServiceCmd(os.Args[2:]))
 		}
 	}
 
-	interval := flag.Duration("interval", 30*time.Second, "intervalle entre deux collectes")
-	once := flag.Bool("once", false, "faire une seule collecte puis quitter")
-	asJSON := flag.Bool("json", false, "sortie JSON au lieu du texte")
-	dockerSock := flag.String("docker-socket", "", "chemin du socket Docker (défaut /var/run/docker.sock)")
-	cfgPath := flag.String("config", defaultConfig, "fichier de configuration (cibles, alertes)")
-	showVersion := flag.Bool("version", false, "afficher la version")
-	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	runAgent(ctx, os.Args[1:])
+}
+
+// runAgent est la boucle de l'agent ; elle s'arrête quand ctx est annulé.
+func runAgent(ctx context.Context, args []string) {
+	fs := flag.NewFlagSet("vigix", flag.ExitOnError)
+
+	interval := fs.Duration("interval", 30*time.Second, "intervalle entre deux collectes")
+	once := fs.Bool("once", false, "faire une seule collecte puis quitter")
+	asJSON := fs.Bool("json", false, "sortie JSON au lieu du texte")
+	dockerSock := fs.String("docker-socket", "", "chemin du socket Docker (défaut /var/run/docker.sock)")
+	cfgPath := fs.String("config", defaultConfig, "fichier de configuration (cibles, alertes)")
+	showVersion := fs.Bool("version", false, "afficher la version")
+	fs.Parse(args)
 
 	if *showVersion {
 		fmt.Println("vigix", version)
@@ -62,7 +87,7 @@ func main() {
 	}
 	// L'option --interval l'emporte ; sinon, valeur du fichier (30s par défaut).
 	intervalSet := false
-	flag.Visit(func(f *flag.Flag) { intervalSet = intervalSet || f.Name == "interval" })
+	fs.Visit(func(f *flag.Flag) { intervalSet = intervalSet || f.Name == "interval" })
 	if !intervalSet {
 		*interval = cfg.Interval.Duration
 	}
@@ -73,6 +98,7 @@ func main() {
 		proxmox.New(cfg.Proxmox),
 		smart.New(),
 		updates.New(),
+		winsvc.New(cfg.Windows.IgnoreServices),
 		targets.New(cfg.Targets),
 	}
 	var active []check.Check
@@ -93,9 +119,6 @@ func main() {
 	}
 	tracker := alert.NewTracker(cfg.AlertAfter)
 	tracker.Site = cfg.Site
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	cycle := func() {
 		results := collect(ctx, active)

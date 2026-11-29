@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -118,6 +119,7 @@ func runSetup(args []string) int {
 	}
 
 	// 5. Écriture
+	os.MkdirAll(filepath.Dir(*out), 0o755)
 	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "écriture impossible :", err)

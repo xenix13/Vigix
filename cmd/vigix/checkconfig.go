@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/xenix13/vigix/internal/alert"
@@ -49,10 +50,14 @@ func runCheckConfig(args []string) int {
 	}
 	fmt.Printf("  Cibles          %d\n", len(cfg.Targets))
 
-	if info, err := os.Stat(*path); err == nil && info.Mode().Perm()&0o077 != 0 {
+	if info, err := os.Stat(*path); err == nil && runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		fmt.Printf("\n⚠ Le fichier est lisible par d'autres utilisateurs. Protège-le : sudo chmod 600 %s\n", *path)
 	}
-	fmt.Println("\nPour appliquer les changements : sudo systemctl restart vigix")
+	if runtime.GOOS == "windows" {
+		fmt.Println("\nPour appliquer les changements : vigix service restart")
+	} else {
+		fmt.Println("\nPour appliquer les changements : sudo systemctl restart vigix")
+	}
 	return 0
 }
 

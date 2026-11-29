@@ -43,6 +43,30 @@ Le script fait tout, en posant quelques questions (Entrée = choix par défaut) 
 
 Relancer la configuration plus tard : `sudo vigix setup` (l'ancienne est gardée en `.bak`).
 
+## Installation sous Windows (serveurs et postes)
+
+Depuis Linux, préparer le paquet : `make windows` → `dist/vigix-windows-amd64.zip`.
+
+Sur la machine Windows, décompresser le dossier, puis dans **PowerShell en administrateur** :
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\install.ps1            # -Yes : sans question · -Uninstall : désinstaller
+```
+
+Le script installe `vigix.exe` dans `C:\Program Files\Vigix`, protège `C:\ProgramData\Vigix` (configuration et journal, accès réservé à SYSTEM et aux administrateurs), lance la configuration guidée, puis crée le **service Windows « Vigix »** (démarrage automatique, redémarrage en cas de plantage).
+
+| Module Windows | Ce qu'il surveille |
+| --- | --- |
+| `resources` | CPU, RAM, tous les disques fixes (C:, D:…) |
+| `services` | Chaque service à démarrage automatique arrêté → 🔴 (DNS, AD DS, DHCP, Bureau à distance, SQL Server, IIS…). Les services qui s'arrêtent normalement sont ignorés ; liste complétable avec `windows.ignore_services` |
+| `mises à jour` | Windows Update : mises à jour en attente, dont sécurité, et redémarrage nécessaire (toutes les 6 h, en arrière-plan) |
+| `smart` | Santé des disques, si smartmontools pour Windows est installé |
+
+Commandes utiles : `vigix service status|restart|stop|start`, `vigix check-config`, `vigix test-alert`. Journal : `C:\ProgramData\Vigix\vigix.log`.
+
+L'exécutable n'est pas encore signé : Windows SmartScreen peut afficher un avertissement au premier lancement.
+
 ## Modifier la configuration
 
 Tout est dans `/etc/vigix/vigix.yaml`, modifiable à la main :
@@ -193,4 +217,4 @@ Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`,
 - [ ] API locale HTTP exposant les derniers résultats
 - [x] API Proxmox (nœuds, VM, LXC, stockages)
 - [x] SMART, mises à jour de l'hôte
-- [ ] Agent Windows
+- [x] Agent Windows (ressources, services, Windows Update, service Windows)

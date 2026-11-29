@@ -19,7 +19,15 @@ type Config struct {
 	Webhooks   []Webhook `yaml:"webhooks"`
 	AlertAfter int       `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
 	Proxmox    Proxmox   `yaml:"proxmox"`
+	Windows    Windows   `yaml:"windows"`
 	Targets    []Target  `yaml:"targets"`
+}
+
+// Windows règle les modules propres à Windows.
+type Windows struct {
+	// Services à démarrage automatique qu'il est normal de voir arrêtés
+	// (nom court du service, ex. "gupdate"). S'ajoute à la liste intégrée.
+	IgnoreServices []string `yaml:"ignore_services"`
 }
 
 // Proxmox décrit l'accès à l'API Proxmox VE (jeton en lecture seule).
