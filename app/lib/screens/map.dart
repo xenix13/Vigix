@@ -6,6 +6,7 @@ import '../site_controller.dart';
 import '../topology.dart';
 import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
+import '../widgets/topology_graph.dart';
 import 'machines.dart';
 
 /// Onglet Carte : vue logique (qui fait quoi) et vue physique (qui est branché où).
@@ -19,6 +20,7 @@ class MapView extends StatefulWidget {
 
 class _MapViewState extends State<MapView> {
   bool _physical = false;
+  bool _list = false; // dessin (par défaut) ou liste
   Map<String, String> _uplinks = {};
   final Set<String> _collapsed = {};
   bool _uplinksLoaded = false;
@@ -68,54 +70,94 @@ class _MapViewState extends State<MapView> {
       if (wait != null) return wait;
       final topo = Topology.from(ctrl.status!);
       final root = _physical ? topo.physical(_uplinks) : topo.logical();
-      final rows = <_Row>[];
-      _flatten(root, 0, const [], rows);
       final t = Theme.of(context).textTheme;
 
+      final toolbar = Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, icon: Icon(Icons.account_tree_outlined), label: Text('Logique')),
+                      ButtonSegment(value: true, icon: Icon(Icons.cable), label: Text('Physique')),
+                    ],
+                    selected: {_physical},
+                    onSelectionChanged: (s) => setState(() => _physical = s.first),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: _list ? 'Afficher le dessin' : 'Afficher en liste',
+                  icon: Icon(_list ? Icons.hub_outlined : Icons.format_list_bulleted),
+                  onPressed: () => setState(() => _list = !_list),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _physical
+                  ? 'Qui est branché où. Touche un équipement → « Branché sur ». Pointillés verts : Wi-Fi.'
+                  : 'Qui fait quoi : agents, VM, conteneurs et appareils par type.',
+              style: t.bodySmall,
+            ),
+            if (_physical && !_uplinksLoaded)
+              Text('Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).', style: t.bodySmall),
+            if (!_list)
+              Text('Glisse pour te déplacer, pince pour zoomer, appui long pour replier.', style: t.bodySmall),
+          ],
+        ),
+      );
+
+      if (!_list) {
+        return Column(
+          children: [
+            toolbar,
+            Expanded(
+              child: ClipRect(
+                child: TopologyGraph(
+                  key: ValueKey(_physical),
+                  root: root,
+                  isCollapsed: (n) => _collapsed.contains(_key(n)),
+                  onToggle: _toggle,
+                  onTap: (n) => _details(context, n, topo),
+                  iconFor: _icon,
+                ),
+              ),
+            ),
+          ],
+        );
+      }
+
+      final rows = <_Row>[];
+      _flatten(root, 0, const [], rows);
       return RefreshIndicator(
         onRefresh: () async {
           await Future.wait([ctrl.refresh(), _loadUplinks()]);
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+          padding: const EdgeInsets.fromLTRB(0, 0, 0, 32),
           children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, icon: Icon(Icons.account_tree_outlined), label: Text('Logique')),
-                ButtonSegment(value: true, icon: Icon(Icons.cable), label: Text('Physique')),
-              ],
-              selected: {_physical},
-              onSelectionChanged: (s) => setState(() => _physical = s.first),
-            ),
-            const SizedBox(height: 8),
+            toolbar,
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                _physical
-                    ? 'Qui est branché où. Les switchs ne le disent pas : touche un équipement → « Branché sur ». '
-                          'Les liens en italique sont supposés.'
-                    : 'Qui fait quoi : agents, VM, conteneurs et appareils du réseau par type.',
-                style: t.bodySmall,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(children: [for (final r in rows) _tile(context, r, topo)]),
               ),
-            ),
-            if (_physical && !_uplinksLoaded)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, left: 4),
-                child: Text(
-                  'Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).',
-                  style: t.bodySmall,
-                ),
-              ),
-            const SizedBox(height: 8),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: [for (final r in rows) _tile(context, r, topo)]),
             ),
           ],
         ),
       );
     },
   );
+
+  void _toggle(MapNode n) => setState(() {
+    if (!_collapsed.remove(_key(n))) _collapsed.add(_key(n));
+  });
 
   void _flatten(MapNode n, int depth, List<bool> lastFlags, List<_Row> out) {
     out.add(_Row(n, depth, lastFlags));
@@ -184,9 +226,7 @@ class _MapViewState extends State<MapView> {
                 visualDensity: VisualDensity.compact,
                 tooltip: collapsed ? 'Déplier' : 'Replier',
                 icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more),
-                onPressed: () => setState(() {
-                  if (!_collapsed.remove(_key(n))) _collapsed.add(_key(n));
-                }),
+                onPressed: () => _toggle(n),
               )
             else
               const SizedBox(width: 12),
@@ -289,6 +329,15 @@ class _MapViewState extends State<MapView> {
                         onPressed: () {
                           Navigator.pop(ctx);
                           showItemSheet(context, ctrl, n.result!);
+                        },
+                      ),
+                    if (n.children.isNotEmpty)
+                      OutlinedButton.icon(
+                        icon: Icon(_collapsed.contains(_key(n)) ? Icons.unfold_more : Icons.unfold_less),
+                        label: Text(_collapsed.contains(_key(n)) ? 'Déplier (${n.size})' : 'Replier'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _toggle(n);
                         },
                       ),
                     if (n.physical && n.kind != NodeKind.gateway)

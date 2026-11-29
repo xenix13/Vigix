@@ -20,7 +20,7 @@ Dépendances limitées : YAML, `x/sys` (Windows) et Pion (accès distant WebRTC)
 
 ## Carte du réseau
 
-Onglet **Carte** de l'appli, deux vues :
+Onglet **Carte** de l'appli : un schéma façon UniFi qui se lit de gauche à droite (box → switchs et bornes → appareils), à déplacer au doigt et à zoomer. Liens pleins pour le filaire, pointillés verts pour le Wi-Fi, en rouge vers un élément en panne ; appui long pour replier une branche. Un bouton bascule en liste. Deux vues :
 
 - **Logique** : qui fait quoi. La box, puis les agents Vigix avec leurs VM, LXC et conteneurs, puis les appareils rangés par type (serveurs, postes, téléphones, imprimantes…). Un agent installé dans une VM se range tout seul sous elle (même adresse MAC), et un appareil scanné qui est en fait une VM n'apparaît pas en double.
 - **Physique** : qui est branché où. Les switchs grand public ne disent pas qui est branché sur quel port : touche un équipement → **Branché sur…** et choisis le switch ou la borne. Le lien est enregistré sur le hub (`map.uplinks` dans `vigix.yaml`). Sans lien renseigné, l'équipement est rattaché à la box ; s'il n'y a qu'une borne Wi-Fi, les téléphones et tablettes y sont rattachés (lien « supposé », en italique).

@@ -17,6 +17,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // dessin par défaut
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.text('VM srv-docker (100)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Afficher en liste'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Box internet'), findsOneWidget);
     expect(find.text('VM srv-docker (100)'), findsOneWidget);
@@ -44,5 +49,32 @@ void main() {
     await tester.tap(find.byTooltip('Replier').first);
     await tester.pumpAndSettle();
     expect(find.text('Switch bureau'), findsNothing);
+  });
+
+  testWidgets('carte dessinée : détails, repli, Wi-Fi', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final ctrl = SiteController(demoSite());
+    addTearDown(ctrl.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MapView(ctrl: ctrl)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('nextcloud'), findsOneWidget);
+    // repli de pve par appui long : ses VM disparaissent, un badge apparaît
+    await tester.longPress(find.text('pve'));
+    await tester.pumpAndSettle();
+    expect(find.text('nextcloud'), findsNothing);
+    expect(find.textContaining('+'), findsWidgets);
+    // fiche d'un appareil
+    await tester.tap(find.text('Physique'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Imprimante'));
+    await tester.pumpAndSettle();
+    expect(find.text('Branché sur…'), findsOneWidget);
+    expect(find.text('Brother'), findsOneWidget);
   });
 }
