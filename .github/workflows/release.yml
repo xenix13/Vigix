@@ -1,5 +1,8 @@
 # Publie une release : agents Linux / Windows précompilés + appli Android.
-# Lancement : onglet Actions → « Release » → Run workflow → numéro de version (ex. 0.4.0).
+# Lancement : onglet Actions → « Release » → Run workflow → numéro de version (ex. 0.9.0).
+#
+# Numérotation : 0.x.y = pré-versions (tests) ; 1.0.0 = sortie officielle.
+# Une version 1.0.0 ou plus est refusée tant que « sortie_officielle » n'est pas cochée.
 name: Release
 
 on:
@@ -12,13 +15,43 @@ on:
         description: "Pré-version (pas encore stable)"
         type: boolean
         default: true
+      sortie_officielle:
+        description: "Sortie officielle (obligatoire pour 1.0.0 et plus)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  check:
+    name: Vérification de la version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Format et règles de numérotation
+        env:
+          V: ${{ inputs.version }}
+          PRE: ${{ inputs.prerelease }}
+          OFFICIAL: ${{ inputs.sortie_officielle }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version invalide « $V » : attendu X.Y.Z (ex. 0.9.0)"; exit 1
+          fi
+          major=${BASH_REMATCH[1]}
+          if (( major >= 1 )) && [[ "$OFFICIAL" != "true" ]]; then
+            echo "::error::$V est une version officielle : coche « sortie_officielle » (sinon reste en 0.x)"; exit 1
+          fi
+          if (( major == 0 )) && [[ "$PRE" != "true" ]]; then
+            echo "::error::Les versions 0.x sont des pré-versions : laisse « prerelease » coché"; exit 1
+          fi
+          if gh api "repos/${{ github.repository }}/releases/tags/v$V" >/dev/null 2>&1; then
+            echo "::error::La release v$V existe déjà (les releases sont immuables) : prends le numéro suivant"; exit 1
+          fi
+
   agents:
     name: Agents Linux et Windows
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +72,7 @@ jobs:
 
   android:
     name: Appli Android
+    needs: check
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -56,15 +90,19 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Tests
-        run: flutter test test/app_test.dart
-      - name: APK
+        run: flutter test
+      - name: "APK (un par type de processeur, plus léger)"
         run: |
-          flutter build apk --release --build-name=${{ inputs.version }} --build-number=${{ github.run_number }}
-          cp build/app/outputs/flutter-apk/app-release.apk ../vigix-android.apk
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm \
+            --build-name=${{ inputs.version }} --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../vigix-android.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../vigix-android-armv7.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: vigix-android.apk
+          path: |
+            vigix-android.apk
+            vigix-android-armv7.apk
 
   publish:
     name: Publication

@@ -78,6 +78,9 @@ type Options struct {
 	History *history.Store                 // historique des valeurs chiffrées (graphiques)
 	// SetAlert active ou coupe les alertes d'un élément (module + nom tel qu'affiché).
 	SetAlert func(check, target string, alert bool) error
+	// Carte : liens « branché sur » (vue physique), lus et modifiés par l'appli.
+	Uplinks   func() map[string]string
+	SetUplink func(node, parent string) error
 }
 
 // Handler renvoie les routes de l'API :
@@ -166,6 +169,32 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 				}
 			})
 			writeJSON(w, map[string]bool{"alert": req.Alert})
+		})))
+	}
+
+	// GET /api/map → {"uplinks":{"Imprimante":"Switch bureau"}}
+	// PUT /api/map/uplink {"node":"Imprimante","parent":"Switch bureau"} (parent vide : retire)
+	if opt.Uplinks != nil && opt.SetUplink != nil {
+		mux.Handle("GET /api/map", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			up := opt.Uplinks()
+			if up == nil {
+				up = map[string]string{}
+			}
+			writeJSON(w, map[string]any{"uplinks": up})
+		})))
+		mux.Handle("PUT /api/map/uplink", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct{ Node, Parent string }
+			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil || req.Node == "" {
+				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				return
+			}
+			if err := opt.SetUplink(req.Node, req.Parent); err != nil {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, map[string]string{"node": req.Node, "parent": req.Parent})
 		})))
 	}
 

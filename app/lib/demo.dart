@@ -4,7 +4,8 @@ import 'dart:math' as math;
 class Demo {
   static final _pending = <String>{'7c1e9a20b4d35f88'};
   static final _accepted = <String>{};
-  static final _muted = <String>{'cible|Téléphone de Julie'};
+  static final _muted = <String>{'cible|Téléphone de Julie', 'cible|Poste de Marc'};
+  static final _uplinks = <String, String>{'NAS Synology': 'Switch bureau', 'Poste de Marc': 'Switch bureau'};
 
   static dynamic call(String method, String path, [Map<String, dynamic>? body]) {
     if (path == '/api/alerts' && body != null) {
@@ -13,6 +14,12 @@ class Demo {
       return {'alert': body['alert']};
     }
     if (path == '/api/status') return _status();
+    if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
+    if (path == '/api/map/uplink' && body != null) {
+      final parent = body['parent'] as String? ?? '';
+      parent.isEmpty ? _uplinks.remove(body['node']) : _uplinks[body['node'] as String] = parent;
+      return body;
+    }
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);
     if (path == '/api/agents') return _agents();
     final accept = RegExp(r'^/api/agents/([^/]+)/accept$').firstMatch(path);
@@ -28,7 +35,14 @@ class Demo {
     return null;
   }
 
-  static Map<String, dynamic> _r(String check, String target, String status, String msg, [String? agent]) => {
+  static Map<String, dynamic> _r(
+    String check,
+    String target,
+    String status,
+    String msg, [
+    String? agent,
+    Map<String, String> labels = const {},
+  ]) => {
     if (RegExp(r'(\d+(?:\.\d+)?) (%|ms|°C)').firstMatch(msg) case final m?) ...{
       'value': double.parse(m.group(1)!),
       'unit': m.group(2)!,
@@ -37,8 +51,27 @@ class Demo {
     'target': agent == null ? target : '[$agent] $target',
     'status': status,
     'message': msg,
-    if (agent != null) 'labels': {'agent': agent},
+    'labels': {'agent': ?agent, ...labels},
   };
+
+  static Map<String, dynamic> _host(String? agent, String ip, String mac, [String virt = '']) => _r(
+    'host',
+    'machine',
+    'ok',
+    virt.isEmpty ? 'Machine physique' : 'Machine virtuelle ($virt)',
+    agent,
+    {'ips': ip, 'macs': mac, 'os': 'linux', if (virt.isNotEmpty) 'virtual': virt},
+  );
+
+  static Map<String, dynamic> _dev(
+    String name,
+    String status,
+    String msg,
+    String role,
+    String ip,
+    String mac,
+    String vendor,
+  ) => _r('cible', name, status, msg, null, {'role': role, 'address': ip, 'mac': mac, 'vendor': vendor});
 
   static Map<String, dynamic> _status() => _applyMuted({
     'site': 'Maison (démo)',
@@ -49,24 +82,83 @@ class Demo {
       _r('resources', 'ram', 'ok', 'RAM utilisée à 61 %'),
       _r('resources', 'disque /', 'ok', 'Disque / rempli à 42 %'),
       _r('proxmox', 'nœud pve', 'ok', 'En ligne depuis 23 j · CPU 9 % · RAM 58 %'),
-      _r('proxmox', 'VM srv-plex (100)', 'ok', 'En marche · CPU 4 % · RAM 47 %'),
-      _r('proxmox', 'VM win-ad (101)', 'ok', 'En marche · CPU 2 % · RAM 71 %'),
-      _r('proxmox', 'LXC pihole (200)', 'ok', 'En marche · CPU 1 % · RAM 22 % · verrou : backup'),
+      _host(null, '192.168.1.10', '3c:a8:2a:10:00:01'),
+      _r('proxmox', 'VM srv-docker (100)', 'ok', 'En marche · CPU 4 % · RAM 47 %', null, {
+        'kind': 'qemu',
+        'node': 'pve',
+        'mac': 'bc:24:11:00:01:00',
+      }),
+      _r('proxmox', 'VM win-ad (101)', 'ok', 'En marche · CPU 2 % · RAM 71 %', null, {
+        'kind': 'qemu',
+        'node': 'pve',
+        'mac': 'bc:24:11:00:01:01',
+      }),
+      _r('proxmox', 'LXC pihole (200)', 'ok', 'En marche · CPU 1 % · RAM 22 % · verrou : backup', null, {
+        'kind': 'lxc',
+        'node': 'pve',
+        'mac': 'bc:24:11:00:02:00',
+      }),
       _r('proxmox', 'stockage local-lvm (pve)', 'warning', 'Rempli à 88 % (412.0 Go / 468.0 Go)'),
       _r('smart', 'WDC WD40EFRX (/dev/sda)', 'ok', 'Disque en bonne santé · 34 °C'),
       _r('smart', 'Samsung 980 (/dev/nvme0)', 'ok', 'Disque en bonne santé · 41 °C · usure 7 %'),
       _r('mises à jour', 'hôte pve', 'warning', '14 mise(s) à jour dont 3 de sécurité'),
-      _r('cible', 'Box internet', 'ok', 'Joignable (1.2 ms)'),
-      _r('cible', 'Borne Wi-Fi salon', 'ok', 'Joignable (2.8 ms)'),
-      _r('cible', 'NAS Synology', 'critical', 'Injoignable (port 445, https://192.168.1.40:5001 (pas de réponse))'),
-      _r('cible', 'Imprimante', 'ok', 'Joignable (6.1 ms)'),
-      _r('cible', 'Téléphone de Julie', 'critical', 'Injoignable (ping)'),
+      _dev(
+        'Box internet',
+        'ok',
+        'Joignable (1.2 ms)',
+        'Passerelle / box',
+        '192.168.1.1',
+        '00:24:d4:aa:00:01',
+        'Freebox',
+      ),
+      _dev('Switch bureau', 'ok', 'Joignable (1.9 ms)', 'Switch', '192.168.1.3', '28:80:88:00:00:03', 'Netgear'),
+      _dev(
+        'Borne Wi-Fi salon',
+        'ok',
+        'Joignable (2.8 ms)',
+        'Borne Wi-Fi',
+        '192.168.1.4',
+        '28:80:88:00:00:04',
+        'Netgear',
+      ),
+      _dev(
+        'NAS Synology',
+        'critical',
+        'Injoignable (port 445, https://192.168.1.40:5001 (pas de réponse))',
+        'NAS',
+        '192.168.1.40',
+        '00:11:32:00:00:40',
+        'Synology',
+      ),
+      _dev(
+        'iLO serveur',
+        'ok',
+        'Joignable (0.9 ms)',
+        'Carte de gestion (iLO / iDRAC / IPMI)',
+        '192.168.1.11',
+        '94:40:c9:00:00:11',
+        'HPE',
+      ),
+      _dev('Pi-hole', 'ok', 'Joignable (0.5 ms)', 'Serveur DNS', '192.168.1.53', 'bc:24:11:00:02:00', ''),
+      _dev('Imprimante', 'ok', 'Joignable (6.1 ms)', 'Imprimante', '192.168.1.60', '00:1b:a9:00:00:60', 'Brother'),
+      _dev(
+        'Poste de Marc',
+        'ok',
+        'Joignable (1.1 ms)',
+        'Poste de travail',
+        '192.168.1.70',
+        '00:d8:61:00:00:70',
+        'Micro-Star',
+      ),
+      _dev('Téléphone de Julie', 'critical', 'Injoignable (ping)', 'Téléphone / tablette', '192.168.1.81', '', 'Apple'),
+      _host('srv-docker', '192.168.1.20', 'bc:24:11:00:01:00', 'KVM'),
       _r('resources', 'cpu', 'ok', 'CPU à 3 %', 'srv-docker'),
       _r('resources', 'ram', 'ok', 'RAM utilisée à 44 %', 'srv-docker'),
       _r('docker', 'plex', 'ok', 'En marche (Up 6 days (healthy))', 'srv-docker'),
       _r('docker', 'homeassistant', 'ok', 'En marche (Up 6 days)', 'srv-docker'),
       _r('docker', 'nextcloud', 'critical', 'Redémarre en boucle (Restarting (1) 12 seconds ago)', 'srv-docker'),
       _r('agent', 'agent srv-docker', 'ok', 'Agent joignable (5 mesures)', 'srv-docker'),
+      _host('srv-ad', '192.168.1.21', 'bc:24:11:00:01:01', 'KVM'),
       _r('resources', 'cpu', 'ok', 'CPU à 18 %', 'srv-ad'),
       _r('resources', 'ram', 'ok', 'RAM utilisée à 71 %', 'srv-ad'),
       _r('services', 'services Windows', 'ok', '112 / 112 services automatiques en marche', 'srv-ad'),

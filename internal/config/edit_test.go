@@ -60,3 +60,29 @@ func TestEdits(t *testing.T) {
 		t.Error("une cible inconnue doit être refusée")
 	}
 }
+
+func TestSetUplink(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/vigix.yaml"
+	os.WriteFile(path, []byte("# ma conf\nsite: Maison\napi:\n  token: \"0123456789abcdef0123456789\"\n"), 0o600)
+	if err := SetUplink(path, "Imprimante", "Switch bureau"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetUplink(path, "NAS", "Switch bureau"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetUplink(path, "Imprimante", ""); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Map.Uplinks) != 1 || cfg.Map.Uplinks["NAS"] != "Switch bureau" {
+		t.Fatalf("liens : %v", cfg.Map.Uplinks)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), "# ma conf") {
+		t.Fatal("commentaire perdu")
+	}
+}

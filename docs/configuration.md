@@ -175,6 +175,20 @@ Sans `ports` ni `urls`, la cible est vérifiée par **ping**.
 
 Une page qui demande un mot de passe (401 / 403) compte comme **en service** ; une erreur 5xx ou une absence de réponse, comme **en panne**.
 
+### Carte du réseau
+
+Liens de la vue physique : sur quel équipement chaque appareil est branché. Se règle depuis l'appli (onglet **Carte** → un équipement → **Branché sur…**), qui l'écrit ici, sur le hub. Les noms sont ceux affichés dans l'appli (nom de la cible, nom de la machine).
+
+```yaml
+map:
+  uplinks:
+    "NAS Synology": "Switch bureau"
+    "Poste de Marc": "Switch bureau"
+    "Switch bureau": "Box internet"
+```
+
+Sans lien, un équipement est rattaché à la box. Un lien vers un nom inconnu, ou qui ferait une boucle, est ignoré.
+
 ## Exemples courants
 
 **Ajouter un appareil**

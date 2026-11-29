@@ -1,10 +1,11 @@
-Première version complète de Vigix : agent Linux et Windows, hub, alertes et appli mobile.
+**Pré-version de test** (0.x) : la sortie officielle sera la 1.0.0. Agent Linux et Windows, hub, alertes et appli mobile.
 
 ## Télécharger
 
 | Fichier | Pour |
 | --- | --- |
-| `vigix-android.apk` | Appli Android (autoriser les sources inconnues) |
+| `vigix-android.apk` | Appli Android, téléphones récents 64 bits (autoriser les sources inconnues) |
+| `vigix-android-armv7.apk` | Appli Android, anciens téléphones 32 bits |
 | `vigix-linux-amd64.tar.gz` | Agent Linux (PC, serveurs, Proxmox, VM) |
 | `vigix-linux-arm64.tar.gz` | Agent Linux ARM (Raspberry Pi 4/5…) |
 | `vigix-windows-amd64.zip` | Agent Windows (serveurs et postes) |
@@ -34,6 +35,7 @@ La configuration guidée s'occupe du reste : rôle de hub, Proxmox, scan du rés
 - API locale HTTPS (certificat épinglé, jeton)
 - Appli Flutter : vue d'ensemble, agents, multi-sites, appairage par QR code
 - Notifications chiffrées dans l'appli (sans appli ntfy)
+- **Carte du réseau** : vue logique (agents, VM, conteneurs, appareils par type) et vue physique (qui est branché où, réglable depuis l'appli)
 - **Accès à distance sans VPN ni port ouvert** : connexion directe pair-à-pair (WebRTC) au hub quand tu n'es pas chez toi
 
 ## Limites connues

@@ -1,0 +1,402 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../models.dart';
+import '../site_controller.dart';
+import '../topology.dart';
+import '../widgets/common.dart';
+import '../widgets/item_sheet.dart';
+import 'machines.dart';
+
+/// Onglet Carte : vue logique (qui fait quoi) et vue physique (qui est branché où).
+class MapView extends StatefulWidget {
+  final SiteController ctrl;
+  const MapView({super.key, required this.ctrl});
+
+  @override
+  State<MapView> createState() => _MapViewState();
+}
+
+class _MapViewState extends State<MapView> {
+  bool _physical = false;
+  Map<String, String> _uplinks = {};
+  final Set<String> _collapsed = {};
+  bool _uplinksLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUplinks();
+  }
+
+  Future<void> _loadUplinks() async {
+    try {
+      final u = await widget.ctrl.api.uplinks();
+      if (mounted) {
+        setState(() {
+          _uplinks = u;
+          _uplinksLoaded = true;
+        });
+      }
+    } catch (_) {
+      // hub injoignable : la vue physique se contente des liens par défaut
+    }
+  }
+
+  Future<void> _setUplink(MapNode node, String parent) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.ctrl.api.setUplink(node.id, parent);
+      setState(() {
+        if (parent.isEmpty) {
+          _uplinks.remove(node.id);
+        } else {
+          _uplinks[node.id] = parent;
+        }
+      });
+    } on VigixException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.ctrl,
+    builder: (context, _) {
+      final ctrl = widget.ctrl;
+      final wait = loadingOrError(ctrl.loading, ctrl.status, ctrl.error, ctrl.refresh);
+      if (wait != null) return wait;
+      final topo = Topology.from(ctrl.status!);
+      final root = _physical ? topo.physical(_uplinks) : topo.logical();
+      final rows = <_Row>[];
+      _flatten(root, 0, const [], rows);
+      final t = Theme.of(context).textTheme;
+
+      return RefreshIndicator(
+        onRefresh: () async {
+          await Future.wait([ctrl.refresh(), _loadUplinks()]);
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+          children: [
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, icon: Icon(Icons.account_tree_outlined), label: Text('Logique')),
+                ButtonSegment(value: true, icon: Icon(Icons.cable), label: Text('Physique')),
+              ],
+              selected: {_physical},
+              onSelectionChanged: (s) => setState(() => _physical = s.first),
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                _physical
+                    ? 'Qui est branché où. Les switchs ne le disent pas : touche un équipement → « Branché sur ». '
+                          'Les liens en italique sont supposés.'
+                    : 'Qui fait quoi : agents, VM, conteneurs et appareils du réseau par type.',
+                style: t.bodySmall,
+              ),
+            ),
+            if (_physical && !_uplinksLoaded)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, left: 4),
+                child: Text(
+                  'Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).',
+                  style: t.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 8),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [for (final r in rows) _tile(context, r, topo)]),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  void _flatten(MapNode n, int depth, List<bool> lastFlags, List<_Row> out) {
+    out.add(_Row(n, depth, lastFlags));
+    if (_collapsed.contains(_key(n))) return;
+    for (var i = 0; i < n.children.length; i++) {
+      _flatten(n.children[i], depth + 1, [...lastFlags, i == n.children.length - 1], out);
+    }
+  }
+
+  String _key(MapNode n) => '${_physical ? 'p' : 'l'}|${n.kind.name}|${n.id}';
+
+  Widget _tile(BuildContext context, _Row row, Topology topo) {
+    final n = row.node;
+    final scheme = Theme.of(context).colorScheme;
+    final hasKids = n.children.isNotEmpty;
+    final collapsed = _collapsed.contains(_key(n));
+    final w = n.worst;
+    final subtitle = [
+      n.subtitle,
+      if (collapsed && hasKids) '${n.size} élément(s)',
+      if (n.guessed) 'lien supposé',
+    ].where((s) => s.isNotEmpty).join(' · ');
+
+    return InkWell(
+      onTap: n.kind == NodeKind.site || n.kind == NodeKind.group ? null : () => _details(context, n, topo),
+      child: SizedBox(
+        height: subtitle.isEmpty ? 48 : 58,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 8.0 + row.depth * 20,
+              height: double.infinity,
+              child: CustomPaint(painter: _Guides(row.depth, row.lastFlags, scheme.outlineVariant, n.guessed)),
+            ),
+            Icon(_icon(n), size: 22, color: n.muted ? scheme.outline : scheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    n.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: n.kind == NodeKind.group || n.kind == NodeKind.site ? FontWeight.w600 : null,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(fontStyle: n.guessed ? FontStyle.italic : null, color: scheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+            if (n.muted) Icon(Icons.notifications_off_outlined, size: 16, color: scheme.outline),
+            if (n.kind != NodeKind.group && n.kind != NodeKind.site || w != Status.ok)
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: StatusDot(w)),
+            if (hasKids)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: collapsed ? 'Déplier' : 'Replier',
+                icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more),
+                onPressed: () => setState(() {
+                  if (!_collapsed.remove(_key(n))) _collapsed.add(_key(n));
+                }),
+              )
+            else
+              const SizedBox(width: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static IconData _icon(MapNode n) => switch (n.kind) {
+    NodeKind.site => Icons.public,
+    NodeKind.gateway => Icons.router,
+    NodeKind.network => n.role.startsWith('Borne') ? Icons.wifi : Icons.settings_ethernet,
+    NodeKind.machine => n.virt.isNotEmpty ? Icons.computer_outlined : Icons.dns,
+    NodeKind.vm => Icons.desktop_windows_outlined,
+    NodeKind.lxc => Icons.inventory_2_outlined,
+    NodeKind.container => Icons.view_in_ar_outlined,
+    NodeKind.group => Icons.folder_outlined,
+    NodeKind.device => _deviceIcon(n.role),
+  };
+
+  static IconData _deviceIcon(String role) {
+    if (role.startsWith('Téléphone')) return Icons.smartphone;
+    if (role.startsWith('Poste')) return Icons.computer;
+    if (role.startsWith('Imprimante')) return Icons.print_outlined;
+    if (role.startsWith('Caméra')) return Icons.videocam_outlined;
+    if (role.startsWith('NAS')) return Icons.storage;
+    if (role.startsWith('Carte de gestion')) return Icons.memory;
+    if (role.startsWith('Serveur') || role.startsWith('Contrôleur')) return Icons.dns_outlined;
+    return Icons.devices_other;
+  }
+
+  Future<void> _details(BuildContext context, MapNode n, Topology topo) {
+    final ctrl = widget.ctrl;
+    final current = _uplinks[n.id];
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final t = Theme.of(ctx).textTheme;
+        Widget line(String k, String v) => v.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 96, child: Text(k, style: t.bodySmall)),
+                    Expanded(child: SelectableText(v)),
+                  ],
+                ),
+              );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(_icon(n)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(n.label, style: t.titleMedium)),
+                    StatusDot(n.worst, size: 12),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                line('Type', n.role),
+                line('Adresse IP', n.ip),
+                line('Adresse MAC', n.mac),
+                line('Fabricant', n.vendor),
+                line('Virtualisé', n.virt),
+                line('État', n.result?.message ?? n.machine?.link?.message ?? ''),
+                if (n.physical)
+                  line('Branché sur', current ?? (n.guessed ? 'supposé : borne Wi-Fi' : 'box (par défaut)')),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (n.machine != null)
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.insights_outlined),
+                        label: const Text('Ouvrir la machine'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => MachineScreen(machine: n.machine!, ctrl: ctrl),
+                            ),
+                          );
+                        },
+                      ),
+                    if (n.result != null)
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.notifications_outlined),
+                        label: const Text('Alertes et épingle'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          showItemSheet(context, ctrl, n.result!);
+                        },
+                      ),
+                    if (n.physical && n.kind != NodeKind.gateway)
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.cable),
+                        label: const Text('Branché sur…'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _pickUplink(context, n, topo);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickUplink(BuildContext context, MapNode n, Topology topo) async {
+    // Équipements réseau en premier : c'est presque toujours sur eux qu'on branche.
+    final options = topo.equipment.where((e) => e.id != n.id).toList()
+      ..sort((a, b) {
+        int rank(MapNode x) => x.kind == NodeKind.gateway ? 0 : (x.kind == NodeKind.network ? 1 : 2);
+        return rank(a) != rank(b) ? rank(a) - rank(b) : a.label.compareTo(b.label);
+      });
+    final current = _uplinks[n.id] ?? '';
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('« ${n.label} » est branché sur', style: Theme.of(ctx).textTheme.titleMedium),
+            ),
+            RadioGroup<String>(
+              groupValue: current,
+              onChanged: (v) => Navigator.pop(ctx, v),
+              child: Column(
+                children: [
+                  const RadioListTile(value: '', title: Text('Par défaut (la box)')),
+                  for (final o in options)
+                    RadioListTile(
+                      value: o.id,
+                      title: Text(o.label),
+                      subtitle: o.subtitle.isEmpty ? null : Text(o.subtitle, maxLines: 1),
+                      secondary: Icon(_icon(o)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice != null && choice != current) await _setUplink(n, choice);
+  }
+}
+
+class _Row {
+  final MapNode node;
+  final int depth;
+  final List<bool> lastFlags; // pour chaque niveau : dernier enfant de son parent ?
+  const _Row(this.node, this.depth, this.lastFlags);
+}
+
+/// Traits de l'arborescence (├ └ │).
+class _Guides extends CustomPainter {
+  final int depth;
+  final List<bool> last;
+  final Color color;
+  final bool dashed;
+  _Guides(this.depth, this.last, this.color, this.dashed);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (depth == 0) return;
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    final mid = size.height / 2;
+    for (var level = 1; level <= depth; level++) {
+      final x = 8.0 + (level - 1) * 20 + 11; // sous le centre de l'icône parente
+      final isSelf = level == depth;
+      final isLast = last[level - 1];
+      if (isSelf) {
+        canvas.drawLine(Offset(x, 0), Offset(x, isLast ? mid : size.height), p);
+        if (dashed) {
+          for (var dx = x; dx < x + 7; dx += 4) {
+            canvas.drawLine(Offset(dx, mid), Offset(dx + 2, mid), p);
+          }
+        } else {
+          canvas.drawLine(Offset(x, mid), Offset(x + 7, mid), p);
+        }
+      } else if (!isLast) {
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Guides o) => o.depth != depth || o.color != color || o.dashed != dashed || o.last != last;
+}

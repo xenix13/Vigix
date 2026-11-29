@@ -14,8 +14,21 @@ Supervision simple d'installation, gérable depuis smartphone et PC.
 | `smart` | Santé des disques : test SMART, secteurs réalloués, usure NVMe, température (toutes les 30 min, sans réveiller les disques en veille) | Si `smartctl` est installé (fait par `install.sh` sur une machine physique) |
 | `mises à jour` | Mises à jour en attente, dont sécurité, et redémarrage nécessaire (apt / dnf, toutes les 6 h, simulation uniquement) | Automatique |
 | `cible` | Appareils de `vigix.yaml` : ports, pages web, ping | Si des cibles sont configurées |
+| `host` | Identité de la machine (IP, MAC, physique ou virtuelle) pour la carte du réseau ; jamais d'alerte | Automatique |
 
-Aucune dépendance externe : uniquement la bibliothèque standard Go.
+Dépendances limitées : YAML, `x/sys` (Windows) et Pion (accès distant WebRTC).
+
+## Carte du réseau
+
+Onglet **Carte** de l'appli, deux vues :
+
+- **Logique** : qui fait quoi. La box, puis les agents Vigix avec leurs VM, LXC et conteneurs, puis les appareils rangés par type (serveurs, postes, téléphones, imprimantes…). Un agent installé dans une VM se range tout seul sous elle (même adresse MAC), et un appareil scanné qui est en fait une VM n'apparaît pas en double.
+- **Physique** : qui est branché où. Les switchs grand public ne disent pas qui est branché sur quel port : touche un équipement → **Branché sur…** et choisis le switch ou la borne. Le lien est enregistré sur le hub (`map.uplinks` dans `vigix.yaml`). Sans lien renseigné, l'équipement est rattaché à la box ; s'il n'y a qu'une borne Wi-Fi, les téléphones et tablettes y sont rattachés (lien « supposé », en italique).
+
+## Numérotation des versions
+
+- **0.x.y** : pré-versions de test.
+- **1.0.0** : sortie officielle. La publication refuse une version 1.0.0 ou plus tant que la case « sortie_officielle » n'est pas cochée.
 
 ## Télécharger
 

@@ -110,7 +110,7 @@ void main() {
     expect(find.text('nextcloud'), findsOneWidget);
     expect(find.text('srv-docker'), findsOneWidget);
     expect(find.text('Appareils'), findsOneWidget);
-    expect(find.text('3/5'), findsOneWidget); // appareils en ligne
+    expect(find.text('7/9'), findsOneWidget); // appareils en ligne
   });
 
   testWidgets('fiche machine : graphiques et onglet État', (tester) async {

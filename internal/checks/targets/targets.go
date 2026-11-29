@@ -68,8 +68,10 @@ func (t *Targets) Run(ctx context.Context) ([]check.Result, error) {
 func probe(ctx context.Context, tg config.Target) check.Result {
 	r := check.Result{Check: "cible", Target: tg.Name, Time: time.Now(),
 		Labels: map[string]string{"address": tg.Address}}
-	if tg.Role != "" {
-		r.Labels["role"] = tg.Role
+	for k, v := range map[string]string{"role": tg.Role, "mac": strings.ToLower(tg.MAC), "vendor": tg.Vendor} {
+		if v != "" {
+			r.Labels[k] = v
+		}
 	}
 	if !tg.Alerts() {
 		r.Labels[check.LabelNoAlert] = "true"

@@ -228,7 +228,8 @@ class SiteStatus {
 
   /// Nombre de mesures dans un état ; les éléments sans alerte ne comptent
   /// que comme « ok » s'ils fonctionnent, jamais comme problèmes.
-  int count(Status s) => results.where((r) => r.status == s && (s == Status.ok || !r.muted)).length;
+  int count(Status s) =>
+      results.where((r) => r.check != 'host' && r.status == s && (s == Status.ok || !r.muted)).length;
 
   /// Pire état parmi les éléments qui alertent.
   Status get worst =>
@@ -311,6 +312,7 @@ class Machine {
   final bool isHub;
   final List<Result> results = [];
   Result? link; // liaison hub → agent
+  Result? identity; // adresses IP / MAC, physique ou virtuelle (module « host »)
   Machine(this.host, {required this.isHub});
 
   Status get worst {
@@ -353,6 +355,8 @@ class Machine {
       final m = map.putIfAbsent(host, () => Machine(host, isHub: host == s.host));
       if (r.check == 'agent') {
         m.link = r;
+      } else if (r.check == 'host') {
+        m.identity = r;
       } else {
         m.results.add(r);
       }

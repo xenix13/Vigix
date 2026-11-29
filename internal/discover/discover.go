@@ -41,7 +41,7 @@ type Options struct {
 }
 
 // interfaces virtuelles ignorées (vmbr est gardé : c'est le pont Proxmox).
-var skipIfaces = []string{"docker", "br-", "veth", "virbr", "tailscale", "wg", "cni", "flannel", "lxcbr", "tun", "tap"}
+var skipIfaces = []string{"docker", "br-", "veth", "virbr", "tailscale", "wg", "wt", "cni", "flannel", "lxcbr", "tun", "tap", "fwbr", "fwln", "fwpr", "zt"}
 
 // LocalSubnets renvoie les réseaux IPv4 des cartes physiques de l'hôte.
 // Un réseau plus grand qu'un /22 est ramené au /24 de l'hôte.
@@ -70,6 +70,9 @@ func LocalSubnets() ([]*net.IPNet, error) {
 	}
 	return out, nil
 }
+
+// VirtualIface indique une interface virtuelle (Docker, VPN, ponts de VM…).
+func VirtualIface(name string) bool { return skipped(name) }
 
 func skipped(name string) bool {
 	for _, p := range skipIfaces {

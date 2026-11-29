@@ -108,6 +108,21 @@ class VigixApi {
   Future<void> setAlert(Result r, bool alert) =>
       _call('PUT', '/api/alerts', payload: {'check': r.check, 'target': r.target, 'alert': alert});
 
+  /// Liens « branché sur » de la vue physique ; vide si l'agent est trop ancien.
+  Future<Map<String, String>> uplinks() async {
+    try {
+      final j = await _call('GET', '/api/map') as Map<String, dynamic>?;
+      return ((j?['uplinks'] as Map<String, dynamic>?) ?? {}).map((k, v) => MapEntry(k, '$v'));
+    } on VigixException catch (e) {
+      if (e.unreachable) rethrow;
+      return {};
+    }
+  }
+
+  /// Indique sur quel équipement « node » est branché (parent vide : retire le lien).
+  Future<void> setUplink(String node, String parent) =>
+      _call('PUT', '/api/map/uplink', payload: {'node': node, 'parent': parent});
+
   Future<void> accept(String id) => _call('POST', '/api/agents/$id/accept');
 
   Future<void> remove(String id) => _call('DELETE', '/api/agents/$id');

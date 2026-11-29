@@ -9,6 +9,7 @@ import 'agents.dart';
 import 'dashboard.dart';
 import 'devices.dart';
 import 'machines.dart';
+import 'map.dart';
 import '../push/service.dart';
 import '../site_controller.dart';
 import '../widgets/item_sheet.dart';
@@ -148,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
               DashboardView(ctrl: ctrl, onOpenTab: (i) => setState(() => _tab = i)),
               MachinesView(ctrl: ctrl),
               DevicesView(ctrl: ctrl),
+              MapView(key: ValueKey('map-${site.id}'), ctrl: ctrl),
               AgentsView(key: ValueKey('agents-${site.id}'), site: site),
             ],
           ),
@@ -166,6 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedIcon: Icon(Icons.router),
                 label: 'Appareils',
               ),
+              NavigationDestination(icon: Icon(Icons.hub_outlined), selectedIcon: Icon(Icons.hub), label: 'Carte'),
               NavigationDestination(
                 icon: Icon(Icons.verified_user_outlined),
                 selectedIcon: Icon(Icons.verified_user),

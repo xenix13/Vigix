@@ -83,5 +83,12 @@ targets:
     address: 192.168.1.60
     alert: false
 
-  # Les champs mac, role et vendor sont remplis par le scan : informatifs,
-  # ils servent à la future cartographie et peuvent être supprimés.
+  # Les champs mac, role et vendor sont remplis par le scan : ils servent à la
+  # carte du réseau (type d'appareil, VM reconnues par leur adresse MAC).
+
+# --- Carte du réseau (vue physique) --------------------------------------------
+# Sur quel équipement chaque appareil est branché. Réglable depuis l'appli
+# (Carte → équipement → « Branché sur… »). Sans lien : rattaché à la box.
+# map:
+#   uplinks:
+#     "NAS": "Switch bureau"

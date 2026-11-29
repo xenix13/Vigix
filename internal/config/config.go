@@ -26,11 +26,20 @@ type Config struct {
 	Hub        Hub        `yaml:"hub"`
 	Federation Federation `yaml:"federation"`
 	Targets    []Target   `yaml:"targets"`
+	Map        Map        `yaml:"map"`
 }
 
 // Hub : cet agent rassemble les autres agents du site et envoie les alertes pour tous.
 type Hub struct {
 	Enabled bool `yaml:"enabled"`
+}
+
+// Map complète la carte du réseau dessinée par l'appli.
+type Map struct {
+	// Uplinks : « appareil: équipement sur lequel il est branché » (vue physique).
+	// Les switchs ne disent pas qui est branché où : c'est toi qui l'indiques,
+	// depuis l'appli ou ici. Les noms sont ceux affichés dans l'appli.
+	Uplinks map[string]string `yaml:"uplinks,omitempty"`
 }
 
 // Federation règle l'adhésion de cet agent à un hub.

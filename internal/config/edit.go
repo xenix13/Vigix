@@ -153,3 +153,47 @@ func EnsureAppPush(path string, topic, key string) (created bool, err error) {
 	})
 	return created, err
 }
+
+// SetUplink enregistre l'équipement sur lequel « node » est branché
+// (vue physique de la carte) ; parent vide : retire le lien.
+func SetUplink(path, node, parent string) error {
+	if node == "" || node == parent {
+		return fmt.Errorf("lien invalide")
+	}
+	return editFile(path, func(root *yaml.Node) error {
+		m, _ := mapValue(root, "map")
+		if m == nil {
+			if parent == "" {
+				return nil
+			}
+			m = &yaml.Node{Kind: yaml.MappingNode}
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "map"}, m)
+		}
+		if m.Kind != yaml.MappingNode { // « map: » vide
+			m.Kind, m.Tag, m.Value = yaml.MappingNode, "", ""
+		}
+		up, _ := mapValue(m, "uplinks")
+		if up == nil {
+			if parent == "" {
+				return nil
+			}
+			up = &yaml.Node{Kind: yaml.MappingNode}
+			m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "uplinks"}, up)
+		}
+		if up.Kind != yaml.MappingNode {
+			up.Kind, up.Tag, up.Value = yaml.MappingNode, "", ""
+		}
+		v, i := mapValue(up, node)
+		switch {
+		case parent == "" && v != nil:
+			up.Content = append(up.Content[:i], up.Content[i+2:]...)
+		case v != nil:
+			v.Value, v.Tag, v.Style = parent, "!!str", 0
+		case parent != "":
+			up.Content = append(up.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Value: node, Tag: "!!str"},
+				&yaml.Node{Kind: yaml.ScalarNode, Value: parent, Tag: "!!str"})
+		}
+		return nil
+	})
+}

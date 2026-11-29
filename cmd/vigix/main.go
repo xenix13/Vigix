@@ -20,6 +20,7 @@ import (
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/checks/docker"
+	"github.com/xenix13/vigix/internal/checks/hostinfo"
 	"github.com/xenix13/vigix/internal/checks/proxmox"
 	"github.com/xenix13/vigix/internal/checks/resources"
 	"github.com/xenix13/vigix/internal/checks/smart"
@@ -31,7 +32,7 @@ import (
 	"github.com/xenix13/vigix/internal/history"
 )
 
-var version = "0.1.0-dev"
+var version = "0.0.0-dev" // fixé à la compilation (make dist VERSION=…) ; 1.0.0 = sortie officielle
 
 // defaultConfig : /etc/vigix/vigix.yaml sous Linux, C:\ProgramData\Vigix\vigix.yaml sous Windows.
 var defaultConfig = func() string {
@@ -111,6 +112,7 @@ func runAgent(ctx context.Context, args []string) {
 		updates.New(),
 		winsvc.New(cfg.Windows.IgnoreServices),
 		targetsMod,
+		hostinfo.New(),
 	}
 	var active []check.Check
 	for _, c := range all {
@@ -145,6 +147,7 @@ func runAgent(ctx context.Context, args []string) {
 			opts.SetAlert = func(chk, target string, alert bool) error {
 				return setAlert(*cfgPath, targetsMod, muted, chk, target, alert)
 			}
+			opts.Uplinks, opts.SetUplink = uplinkStore(*cfgPath, cfg.Map.Uplinks)
 			startAPI(ctx, cfg, cert, fp, active, store, opts)
 		}
 	} else {
