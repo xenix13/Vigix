@@ -17,7 +17,16 @@ type Config struct {
 	Telegram   Telegram  `yaml:"telegram"`
 	Webhooks   []Webhook `yaml:"webhooks"`
 	AlertAfter int       `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
+	Proxmox    Proxmox   `yaml:"proxmox"`
 	Targets    []Target  `yaml:"targets"`
+}
+
+// Proxmox décrit l'accès à l'API Proxmox VE (jeton en lecture seule).
+type Proxmox struct {
+	URL         string `yaml:"url"`          // ex. https://192.168.1.10:8006
+	TokenID     string `yaml:"token_id"`     // ex. vigix@pve!monitoring
+	TokenSecret string `yaml:"token_secret"` // UUID affiché à la création du jeton
+	InsecureTLS bool   `yaml:"insecure_tls"` // accepter le certificat auto-signé de Proxmox
 }
 
 // Email décrit le serveur SMTP du client.
@@ -95,6 +104,9 @@ func Load(path string) (*Config, error) {
 		if len(c.Email.To) == 0 || c.Email.From == "" {
 			return nil, fmt.Errorf("%s : email nécessite « from » (ou « username ») et au moins un destinataire « to »", path)
 		}
+	}
+	if c.Proxmox.URL != "" && (c.Proxmox.TokenID == "" || c.Proxmox.TokenSecret == "") {
+		return nil, fmt.Errorf("%s : proxmox nécessite « token_id » et « token_secret »", path)
 	}
 	if (c.Telegram.Token == "") != (c.Telegram.ChatID == "") {
 		return nil, fmt.Errorf("%s : telegram nécessite « token » et « chat_id »", path)

@@ -17,6 +17,7 @@ import (
 	"github.com/xenix13/vigix/internal/alert"
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/checks/docker"
+	"github.com/xenix13/vigix/internal/checks/proxmox"
 	"github.com/xenix13/vigix/internal/checks/resources"
 	"github.com/xenix13/vigix/internal/checks/targets"
 	"github.com/xenix13/vigix/internal/config"
@@ -57,6 +58,7 @@ func main() {
 	all := []check.Check{
 		resources.New("/"),
 		docker.New(*dockerSock),
+		proxmox.New(cfg.Proxmox),
 		targets.New(cfg.Targets),
 	}
 	var active []check.Check

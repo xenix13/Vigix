@@ -102,6 +102,36 @@ Règles d'alerte : la première collecte sert de référence (rien n'est envoyé
 
 Le sujet ntfy.sh public est lisible par quiconque en connaît le nom : choisir un nom long et imprévisible, ou héberger son propre serveur ntfy.
 
+## Proxmox VE
+
+Vigix lit l'API Proxmox avec un jeton **en lecture seule** : état des nœuds, de chaque VM et conteneur LXC (CPU, RAM, verrou de sauvegarde, adresses MAC) et remplissage des stockages.
+
+Créer l'utilisateur et le jeton, sur un nœud Proxmox :
+
+```bash
+pveum user add vigix@pve --comment "Supervision Vigix"
+pveum acl modify / --users vigix@pve --roles PVEAuditor
+pveum user token add vigix@pve monitoring --privsep 0   # note le secret affiché
+```
+
+Puis dans `vigix.yaml` :
+
+```yaml
+proxmox:
+  url: https://192.168.1.10:8006
+  token_id: "vigix@pve!monitoring"
+  token_secret: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  insecure_tls: true   # certificat auto-signé
+```
+
+| Élément | 🟢 | 🟠 | 🔴 |
+| --- | --- | --- | --- |
+| Nœud | En ligne | RAM ≥ 90 % | Hors ligne ou RAM ≥ 97 % |
+| VM / LXC | En marche | Arrêtée, en pause, RAM ≥ 95 % | RAM ≥ 99 % |
+| Stockage | < 85 % | ≥ 85 % | ≥ 95 % ou inactif |
+
+Une VM déjà arrêtée au démarrage de l'agent sert de référence et ne déclenche pas d'alerte ; une VM qui s'arrête ensuite, oui.
+
 ## Options de l'agent
 
 | Option | Défaut | Rôle |
@@ -133,4 +163,6 @@ Créer `internal/checks/<nom>/`, implémenter l'interface `check.Check` (`Name`,
 - [x] Surveillance des cibles de `vigix.yaml` (ping / HTTP / TCP)
 - [x] Alertes ntfy sur changement d'état
 - [ ] API locale HTTP exposant les derniers résultats
-- [ ] API Proxmox (VM, LXC), SMART, mises à jour de l'hôte
+- [x] API Proxmox (nœuds, VM, LXC, stockages)
+- [ ] SMART, mises à jour de l'hôte
+- [ ] Agent Windows

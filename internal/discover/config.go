@@ -14,6 +14,13 @@ const alertTemplate = `# Nom du site ou du client, affiché au début de chaque 
 
 # alert_after: 3   # échecs consécutifs avant d'alerter
 
+# Proxmox VE : jeton d'API en lecture seule (voir README).
+# proxmox:
+#   url: https://192.168.1.10:8006
+#   token_id: "vigix@pve!monitoring"
+#   token_secret: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+#   insecure_tls: true   # certificat auto-signé par défaut sur Proxmox
+
 # --- Canaux d'alerte : décommente ceux que tu veux (plusieurs possibles) ---
 
 # Appli ntfy (Android / iOS) : choisis un nom de sujet long et secret.
