@@ -60,6 +60,8 @@ jobs:
           go-version-file: go.mod
       - name: Tests
         run: go test ./...
+      - name: Vulnérabilités connues (Go et dépendances)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Paquets
         run: make dist VERSION=${{ inputs.version }}
       - uses: actions/upload-artifact@v4
