@@ -69,14 +69,14 @@ func main() {
 		}
 	}
 
-	var notifier alert.Notifier
-	if cfg.Ntfy.URL != "" {
-		notifier = &alert.Ntfy{URL: cfg.Ntfy.URL, Token: cfg.Ntfy.Token}
-		log.Printf("alertes ntfy actives (après %d échecs consécutifs)", cfg.AlertAfter)
+	notifier := alert.FromConfig(cfg)
+	if len(notifier) > 0 {
+		log.Printf("alertes actives via %v (après %d échecs consécutifs)", notifier.Names(), cfg.AlertAfter)
 	} else {
-		log.Printf("alertes désactivées : aucune section ntfy dans la configuration")
+		log.Printf("alertes désactivées : aucun canal (ntfy, email, telegram, webhooks) dans la configuration")
 	}
 	tracker := alert.NewTracker(cfg.AlertAfter)
+	tracker.Site = cfg.Site
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -86,10 +86,8 @@ func main() {
 		print(results, *asJSON)
 		for _, n := range tracker.Update(results) {
 			log.Printf("alerte : %s — %s", n.Title, n.Message)
-			if notifier != nil {
-				if err := notifier.Notify(ctx, n); err != nil {
-					log.Printf("envoi de l'alerte impossible : %v", err)
-				}
+			if err := notifier.Notify(ctx, n); err != nil {
+				log.Printf("envoi de l'alerte impossible : %v", err)
 			}
 		}
 	}
@@ -160,20 +158,31 @@ func runTestAlert(args []string) int {
 		fmt.Fprintln(os.Stderr, "configuration :", err)
 		return 1
 	}
-	if cfg.Ntfy.URL == "" {
-		fmt.Fprintln(os.Stderr, "aucune URL ntfy dans", *cfgPath)
+	channels := alert.FromConfig(cfg)
+	if len(channels) == 0 {
+		fmt.Fprintln(os.Stderr, "aucun canal d'alerte (ntfy, email, telegram, webhooks) dans", *cfgPath)
 		return 1
 	}
-	n := &alert.Ntfy{URL: cfg.Ntfy.URL, Token: cfg.Ntfy.Token}
-	err = n.Notify(context.Background(), alert.Notification{
-		Title: "🔔 Vigix fonctionne", Status: check.OK, Recovery: true,
-		Message: "Ceci est une notification de test. Les alertes arriveront ici.",
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "échec :", err)
+	title := "🔔 Vigix fonctionne"
+	if cfg.Site != "" {
+		title = "[" + cfg.Site + "] " + title
+	}
+	failed := 0
+	for i, c := range channels {
+		err := c.Notify(context.Background(), alert.Notification{
+			Site: cfg.Site, Target: "test", Title: title, Status: check.OK, Recovery: true,
+			Message: "Ceci est une notification de test. Les alertes arriveront ici.",
+		})
+		if err != nil {
+			failed++
+			fmt.Printf("✘ %-9s échec : %v\n", channels.Names()[i], err)
+		} else {
+			fmt.Printf("✔ %-9s envoyé\n", channels.Names()[i])
+		}
+	}
+	if failed > 0 {
 		return 1
 	}
-	fmt.Println("Notification envoyée à", cfg.Ntfy.URL)
 	return 0
 }
 

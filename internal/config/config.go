@@ -11,9 +11,35 @@ import (
 
 // Config est le contenu de vigix.yaml.
 type Config struct {
-	Ntfy       Ntfy     `yaml:"ntfy"`
-	AlertAfter int      `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
-	Targets    []Target `yaml:"targets"`
+	Site       string    `yaml:"site"` // nom du site ou du client, préfixe des alertes
+	Ntfy       Ntfy      `yaml:"ntfy"`
+	Email      Email     `yaml:"email"`
+	Telegram   Telegram  `yaml:"telegram"`
+	Webhooks   []Webhook `yaml:"webhooks"`
+	AlertAfter int       `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
+	Targets    []Target  `yaml:"targets"`
+}
+
+// Email décrit le serveur SMTP du client.
+type Email struct {
+	Host     string   `yaml:"host"`     // ex. smtp.office365.com, smtp.gmail.com
+	Port     int      `yaml:"port"`     // 587 (STARTTLS) par défaut, 465 (TLS direct)
+	Username string   `yaml:"username"` // souvent l'adresse e-mail
+	Password string   `yaml:"password"` // mot de passe d'application de préférence
+	From     string   `yaml:"from"`
+	To       []string `yaml:"to"`
+}
+
+// Telegram décrit un bot Telegram.
+type Telegram struct {
+	Token  string `yaml:"token"`   // fourni par @BotFather
+	ChatID string `yaml:"chat_id"` // conversation ou groupe destinataire
+}
+
+// Webhook décrit un appel HTTP sortant.
+type Webhook struct {
+	URL    string `yaml:"url"`
+	Format string `yaml:"format"` // json (défaut), discord, slack
 }
 
 // Ntfy décrit où envoyer les notifications.
@@ -58,6 +84,27 @@ func Load(path string) (*Config, error) {
 	}
 	if c.AlertAfter <= 0 {
 		c.AlertAfter = 3
+	}
+	if c.Email.Host != "" {
+		if c.Email.Port == 0 {
+			c.Email.Port = 587
+		}
+		if c.Email.From == "" {
+			c.Email.From = c.Email.Username
+		}
+		if len(c.Email.To) == 0 || c.Email.From == "" {
+			return nil, fmt.Errorf("%s : email nécessite « from » (ou « username ») et au moins un destinataire « to »", path)
+		}
+	}
+	if (c.Telegram.Token == "") != (c.Telegram.ChatID == "") {
+		return nil, fmt.Errorf("%s : telegram nécessite « token » et « chat_id »", path)
+	}
+	for i, w := range c.Webhooks {
+		switch w.Format {
+		case "", "json", "discord", "slack":
+		default:
+			return nil, fmt.Errorf("%s : webhook n°%d, format %q inconnu (json, discord, slack)", path, i+1, w.Format)
+		}
 	}
 	for i, t := range c.Targets {
 		if t.Address == "" {

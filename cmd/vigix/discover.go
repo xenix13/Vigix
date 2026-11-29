@@ -81,7 +81,8 @@ func runDiscover(args []string) int {
 	}
 
 	if *output != "" {
-		f, err := os.Create(*output)
+		// 0600 : le fichier contiendra des mots de passe (SMTP, jetons)
+		f, err := os.OpenFile(*output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "écriture impossible :", err)
 			return 1

@@ -69,14 +69,25 @@ Ne scanne que des réseaux qui t'appartiennent ou que tu es autorisé à analyse
    sudo vigix discover --output /etc/vigix/vigix.yaml
    ```
 2. Relire le fichier : supprimer ce qu'on ne veut pas surveiller, renommer, ajouter des pages à tester (`urls:`).
-3. Installer l'appli **ntfy** (Android / iOS), s'abonner à un sujet au nom secret, puis décommenter dans `vigix.yaml` :
+3. Donner un nom au site (`site: "Maison"`, préfixe de chaque alerte) et décommenter un ou plusieurs canaux :
    ```yaml
+   site: "Maison"
    ntfy:
      url: https://ntfy.sh/vigix-mon-sujet-secret
-     # token: tk_...   # si serveur ntfy privé
-   alert_after: 3
+   email:
+     host: smtp.exemple.fr
+     port: 587                # 465 pour TLS direct
+     username: alertes@exemple.fr
+     password: "mot-de-passe-d-application"
+     to: [admin@exemple.fr]
+   telegram:
+     token: "123456:ABC..."   # bot créé avec @BotFather
+     chat_id: "123456789"
+   webhooks:
+     - url: https://discord.com/api/webhooks/...
+       format: discord        # discord, slack ou json
    ```
-4. Tester la notification : `sudo vigix test-alert`
+4. Tester tous les canaux : `sudo vigix test-alert` (affiche ✔ ou ✘ par canal)
 5. Lancer l'agent (ou `sudo systemctl restart vigix` s'il tourne en service).
 
 Chaque cible est vérifiée sur ses ports TCP et ses pages (une page protégée 401/403 compte comme en service, une erreur 5xx comme en panne) ; sans port ni page, par ping.

@@ -8,6 +8,38 @@ import (
 	"time"
 )
 
+// alertTemplate propose tous les canaux d'alerte, commentés.
+const alertTemplate = `# Nom du site ou du client, affiché au début de chaque alerte :
+# site: "Maison"
+
+# alert_after: 3   # échecs consécutifs avant d'alerter
+
+# --- Canaux d'alerte : décommente ceux que tu veux (plusieurs possibles) ---
+
+# Appli ntfy (Android / iOS) : choisis un nom de sujet long et secret.
+# ntfy:
+#   url: https://ntfy.sh/vigix-change-moi-par-un-nom-secret
+
+# E-mail par ton serveur SMTP (587 = STARTTLS, 465 = TLS).
+# email:
+#   host: smtp.exemple.fr
+#   port: 587
+#   username: alertes@exemple.fr
+#   password: "mot-de-passe-d-application"
+#   to: [admin@exemple.fr]
+
+# Telegram : crée un bot avec @BotFather, puis récupère ton chat_id.
+# telegram:
+#   token: "123456:ABC..."
+#   chat_id: "123456789"
+
+# Webhooks : Discord, Slack ou JSON générique (Home Assistant, n8n...).
+# webhooks:
+#   - url: https://discord.com/api/webhooks/...
+#     format: discord
+
+`
+
 // WriteConfig écrit une config vigix.yaml listant les appareils trouvés.
 // Chaque cible est surveillée par ping et, si des ports sont ouverts, par TCP.
 func WriteConfig(w io.Writer, hosts []Host) error {
@@ -16,10 +48,7 @@ func WriteConfig(w io.Writer, hosts []Host) error {
 	b.WriteString("# Supprime les cibles à ne pas surveiller et renomme-les à ta convenance.\n")
 	b.WriteString("# Chaque cible est vérifiée sur ses ports TCP (ou par ping si aucun port),\n")
 	b.WriteString("# et tu peux ajouter des pages à tester : urls: [\"https://192.168.1.10:8006\"]\n\n")
-	b.WriteString("# Alertes sur téléphone : installe l'appli ntfy, abonne-toi au sujet ci-dessous\n")
-	b.WriteString("# (choisis un nom long et difficile à deviner), puis décommente :\n")
-	b.WriteString("# ntfy:\n#   url: https://ntfy.sh/vigix-change-moi-par-un-nom-secret\n")
-	b.WriteString("# alert_after: 3   # échecs consécutifs avant d'alerter\n\n")
+	b.WriteString(alertTemplate)
 	b.WriteString("targets:\n")
 	for _, h := range hosts {
 		name := h.Name

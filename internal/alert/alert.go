@@ -19,6 +19,8 @@ type Notifier interface {
 
 // Notification est un message à envoyer.
 type Notification struct {
+	Site     string
+	Target   string
 	Title    string
 	Message  string
 	Status   check.Status
@@ -33,6 +35,7 @@ type Notification struct {
 //   - Le retour à la normale est notifié dès la première collecte OK.
 type Tracker struct {
 	After int
+	Site  string // préfixe des titres, ex. « [Boulangerie Martin] »
 
 	mu    sync.Mutex
 	seen  bool
@@ -87,13 +90,18 @@ func (t *Tracker) Update(results []check.Result) []Notification {
 			continue
 		}
 		e.notified, e.pending, e.count = r.Status, "", 0
-		out = append(out, build(r, recovery))
+		out = append(out, build(r, recovery, t.Site))
 	}
 	return out
 }
 
-func build(r check.Result, recovery bool) Notification {
-	n := Notification{Status: r.Status, Recovery: recovery, Message: r.Message}
+func build(r check.Result, recovery bool, site string) (n Notification) {
+	n = Notification{Site: site, Target: r.Target, Status: r.Status, Recovery: recovery, Message: r.Message}
+	defer func() {
+		if site != "" {
+			n.Title = "[" + site + "] " + n.Title
+		}
+	}()
 	switch {
 	case recovery:
 		n.Title = "✅ " + r.Target + " est revenu à la normale"
