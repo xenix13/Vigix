@@ -86,3 +86,33 @@ func TestSetUplink(t *testing.T) {
 		t.Fatal("commentaire perdu")
 	}
 }
+
+func TestAlertDefaultsAndExplicitChoice(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		tg   Target
+		want bool
+	}{
+		{Target{Role: "NAS"}, true},
+		{Target{Role: "Borne Wi-Fi"}, true},
+		{Target{Role: "Téléphone / tablette"}, false},
+		{Target{Role: "Imprimante"}, false},
+		{Target{}, true}, // ajoutée à la main : sans doute importante
+		{Target{Role: "Téléphone / tablette", Alert: &yes}, true},
+		{Target{Role: "NAS", Alert: &no}, false},
+	} {
+		if got := c.tg.Alerts(); got != c.want {
+			t.Errorf("%+v : %v, attendu %v", c.tg.Role, got, c.want)
+		}
+	}
+	dir := t.TempDir()
+	path := dir + "/vigix.yaml"
+	os.WriteFile(path, []byte("site: M\ntargets:\n  - name: Imprimante\n    address: 10.0.0.5\n    role: Imprimante\n    alert: false   # pas un hôte\n"), 0o600)
+	if err := SetTargetAlert(path, "Imprimante", true); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil || !cfg.Targets[0].Alerts() {
+		t.Fatalf("activation non prise en compte : %v", err)
+	}
+}

@@ -148,8 +148,8 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               DashboardView(ctrl: ctrl, onOpenTab: (i) => setState(() => _tab = i)),
               MachinesView(ctrl: ctrl),
-              DevicesView(ctrl: ctrl),
               MapView(key: ValueKey('map-${site.id}'), ctrl: ctrl),
+              DevicesView(ctrl: ctrl),
               AgentsView(key: ValueKey('agents-${site.id}'), site: site),
             ],
           ),
@@ -162,13 +162,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedIcon: Icon(Icons.space_dashboard),
                 label: 'Accueil',
               ),
-              NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Machines'),
+              NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Hôtes'),
+              NavigationDestination(icon: Icon(Icons.hub_outlined), selectedIcon: Icon(Icons.hub), label: 'Carte'),
               NavigationDestination(
                 icon: Icon(Icons.router_outlined),
                 selectedIcon: Icon(Icons.router),
                 label: 'Appareils',
               ),
-              NavigationDestination(icon: Icon(Icons.hub_outlined), selectedIcon: Icon(Icons.hub), label: 'Carte'),
               NavigationDestination(
                 icon: Icon(Icons.verified_user_outlined),
                 selectedIcon: Icon(Icons.verified_user),

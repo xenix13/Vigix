@@ -43,7 +43,7 @@ class DashboardView extends StatelessWidget {
                     Expanded(
                       child: _Kpi(
                         icon: Icons.dns_outlined,
-                        label: 'Machines',
+                        label: 'Hôtes',
                         value: '${machines.length}',
                         sub: machines.every((m) => m.worst == Status.ok)
                             ? 'toutes OK'
@@ -58,7 +58,7 @@ class DashboardView extends StatelessWidget {
                         label: 'Appareils',
                         value: devices.isEmpty ? '–' : '$online/${devices.length}',
                         sub: devices.isEmpty ? 'aucun surveillé' : 'en ligne',
-                        onTap: () => onOpenTab(2),
+                        onTap: () => onOpenTab(3),
                       ),
                     ),
                   ],
@@ -110,7 +110,7 @@ class DashboardView extends StatelessWidget {
                   ),
               ],
               if (show('machines')) ...[
-                const SectionTitle('Machines', trailing: 'dernière heure'),
+                const SectionTitle('Hôtes', trailing: 'dernière heure'),
                 for (final m in machines) MachineCard(machine: m, ctrl: ctrl),
               ],
             ],

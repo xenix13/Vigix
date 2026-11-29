@@ -35,6 +35,8 @@ La configuration guidée s'occupe du reste : rôle de hub, Proxmox, scan du rés
 - API locale HTTPS (certificat épinglé, jeton)
 - Appli Flutter : vue d'ensemble, agents, multi-sites, appairage par QR code
 - Notifications chiffrées dans l'appli (sans appli ntfy)
+- **Nouveau thème** sombre graphite et bleu-violet ; carte radiale animée (trafic sur les câbles, Wi-Fi en pointillés roses, pannes qui pulsent)
+- **Alertes réservées aux hôtes** par défaut (box, switch, borne, NAS, serveurs…) ; tout autre appareil s'active individuellement dans l'appli
 - **Carte du réseau** : vue logique (agents, VM, conteneurs, appareils par type) et vue physique (qui est branché où, réglable depuis l'appli)
 - **Accès à distance sans VPN ni port ouvert** : connexion directe pair-à-pair (WebRTC) au hub quand tu n'es pas chez toi
 

@@ -162,7 +162,7 @@ Le nom court d'un service se trouve dans `services.msc` (propriétés → « Nom
 | `ports` | — | Ports TCP qui doivent répondre : `[22, 443]` |
 | `urls` | — | Pages qui doivent répondre : `["https://192.168.1.10:8006"]` |
 | `timeout` | `2s` | Délai d'attente par vérification |
-| `alert` | `true` | `false` : l'appareil reste surveillé et affiché, mais ne déclenche jamais d'alerte |
+| `alert` | selon le rôle | `true` / `false` : alerte ou non quand l'appareil tombe. Sans cette ligne : oui pour les hôtes et équipements réseau (box, switch, borne, NAS, serveurs, Proxmox, iLO…), non pour le reste (téléphones, PC, imprimantes, objets connectés). Réglable appareil par appareil depuis l'appli |
 | `mac`, `role`, `vendor` | — | Remplis par le scan, informatifs |
 
 Sans `ports` ni `urls`, la cible est vérifiée par **ping**.
@@ -209,7 +209,7 @@ targets:
     alert: false
 ```
 
-Le scan met `alert: false` automatiquement sur les téléphones et tablettes, les postes de travail Windows et les appareils non identifiés. Retire la ligne (ou passe-la à `true`) pour être alerté.
+Le scan met `alert: false` sur tout ce qui n'est pas un hôte ou un équipement réseau : téléphones et tablettes, postes de travail, imprimantes, appareils non identifiés. Passe-la à `true` (ou active l'alerte dans l'appli : appareil → **Alertes**) pour être prévenu.
 
 **Couper les alertes de n'importe quel élément** (conteneur arrêté exprès, VM de test, disque…) : depuis l'appli, appuie sur l'élément → « Recevoir des alertes ». Le hub l'ajoute à la liste `muted` :
 

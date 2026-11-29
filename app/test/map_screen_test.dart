@@ -9,6 +9,9 @@ void main() {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
+    // carte animée en continu : animations coupées pour que pumpAndSettle s'arrête
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final ctrl = SiteController(demoSite());
     addTearDown(ctrl.dispose);
     await tester.pumpWidget(
@@ -55,6 +58,9 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
+    // carte animée en continu : animations coupées pour que pumpAndSettle s'arrête
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final ctrl = SiteController(demoSite());
     addTearDown(ctrl.dispose);
     await tester.pumpWidget(

@@ -3,6 +3,8 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'theme/palette.dart';
+
 /// Un site = un hub (ou un agent seul) auquel l'appli se connecte.
 class Site {
   final String id;
@@ -139,10 +141,10 @@ enum Status {
   };
 
   Color get color => switch (this) {
-    ok => const Color(0xFF2E9E5B),
-    warning => const Color(0xFFE0A100),
-    critical => const Color(0xFFD64545),
-    unknown => const Color(0xFF8A8F98),
+    ok => Vx.ok,
+    warning => Vx.warning,
+    critical => Vx.critical,
+    unknown => Vx.unknown,
   };
 
   IconData get icon => switch (this) {

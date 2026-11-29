@@ -16,6 +16,7 @@ class MapNode {
   Status status;
   bool muted = false;
   bool guessed = false; // lien physique supposé (pas renseigné)
+  Status inherited = Status.ok; // pire état de ce qui tourne dessus mais n'est pas affiché (VM, conteneurs)
   Result? result; // mesure principale (appareil, VM…)
   Machine? machine; // agent Vigix installé dessus
   final List<MapNode> children = [];
@@ -25,6 +26,7 @@ class MapNode {
   /// Pire état de l'élément et de tout ce qu'il contient (éléments sans alerte exclus).
   Status get worst {
     var w = muted ? Status.ok : status;
+    if (inherited.severity > w.severity) w = inherited;
     if (machine != null && machine!.worst.severity > w.severity) w = machine!.worst;
     for (final c in children) {
       if (c.worst.severity > w.severity) w = c.worst;
@@ -217,7 +219,8 @@ class Topology {
     for (final e in equipment) {
       // copies : un élément n'apparaît qu'une fois et sans ses VM/conteneurs
       // état : celui de l'équipement et de tout ce qui tourne dessus (VM, conteneurs)
-      final c = MapNode(e.id, e.kind, status: e.worst)
+      final c = MapNode(e.id, e.kind, status: e.status)
+        ..inherited = e.worst
         ..result = e.result
         ..muted = e.muted
         ..role = e.role

@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -122,7 +123,34 @@ type Target struct {
 }
 
 // Alerts indique si la cible doit déclencher des alertes (oui par défaut).
-func (t Target) Alerts() bool { return t.Alert == nil || *t.Alert }
+// Alerts indique si la cible prévient quand elle tombe. Sans choix explicite
+// (alert: true/false, réglable depuis l'appli), seuls les hôtes et les
+// équipements réseau alertent : un téléphone ou un PC qui s'éteint, c'est normal.
+func (t Target) Alerts() bool {
+	if t.Alert != nil {
+		return *t.Alert
+	}
+	return t.Role == "" || HostRole(t.Role)
+}
+
+// hostRoles : débuts de rôles (tels que le scan les nomme) qui désignent un
+// hôte ou un équipement réseau, dont la panne mérite une alerte.
+var hostRoles = []string{
+	"Passerelle", "Routeur", "Switch", "Borne", "NAS", "Proxmox", "Hyperviseur",
+	"Contrôleur", "Carte de gestion", "Serveur", "Partage SMB", "Windows (WinRM)",
+	"Windows (bureau à distance)", "Home Assistant", "Plex", "Jellyfin", "Portainer",
+	"Broker MQTT", "Hôte",
+}
+
+// HostRole indique un rôle d'hôte ou d'équipement réseau (alertes par défaut).
+func HostRole(role string) bool {
+	for _, p := range hostRoles {
+		if strings.HasPrefix(role, p) {
+			return true
+		}
+	}
+	return false
+}
 
 // Duration accepte "2s", "500ms" dans le YAML.
 type Duration struct{ time.Duration }

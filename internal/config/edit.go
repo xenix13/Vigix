@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
@@ -111,16 +112,15 @@ func SetTargetAlert(path, name string, alert bool) error {
 			n, _ := mapValue(item, "name")
 			a, _ := mapValue(item, "address")
 			if (n != nil && n.Value == name) || (n == nil && a != nil && a.Value == name) {
-				v, i := mapValue(item, "alert")
-				switch {
-				case alert && v != nil:
-					item.Content = append(item.Content[:i], item.Content[i+2:]...)
-				case !alert && v != nil:
-					v.Value, v.Tag = "false", "!!bool"
-				case !alert:
+				// Choix explicite, toujours écrit : il l'emporte sur le réglage par défaut du rôle.
+				val := strconv.FormatBool(alert)
+				if v, _ := mapValue(item, "alert"); v != nil {
+					v.Value, v.Tag, v.Style = val, "!!bool", 0
+					v.LineComment = ""
+				} else {
 					item.Content = append(item.Content,
 						&yaml.Node{Kind: yaml.ScalarNode, Value: "alert"},
-						&yaml.Node{Kind: yaml.ScalarNode, Value: "false", Tag: "!!bool"})
+						&yaml.Node{Kind: yaml.ScalarNode, Value: val, Tag: "!!bool"})
 				}
 				return nil
 			}

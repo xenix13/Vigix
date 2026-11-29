@@ -110,8 +110,11 @@ func WriteConfig(w io.Writer, hosts []Host, s Settings) error {
 		if len(h.Hints) > 0 {
 			fmt.Fprintf(&b, "    # indices : %s\n", strings.Join(h.Hints, " · "))
 		}
-		if Nomadic(h) {
+		switch {
+		case Nomadic(h):
 			b.WriteString("    alert: false   # appareil souvent éteint ou absent : surveillé, sans alerte\n")
+		case !config.HostRole(h.Role):
+			b.WriteString("    alert: false   # pas un hôte : surveillé, sans alerte (activable dans l'appli)\n")
 		}
 		if len(h.Ports) > 0 {
 			ps := make([]string, len(h.Ports))

@@ -116,7 +116,7 @@ Future<void> showCustomizeSheet(BuildContext context, SiteController ctrl) {
     'indicateurs': ('Indicateurs', 'Nombre de machines et d\'appareils en ligne'),
     'epingles': ('Épinglés', 'Les éléments que tu as épinglés'),
     'a_traiter': ('À traiter', 'Problèmes qui déclenchent des alertes'),
-    'machines': ('Machines', 'Cartes des machines avec CPU et RAM'),
+    'machines': ('Hôtes', 'Cartes des hôtes avec CPU et RAM'),
   };
   return showModalBottomSheet(
     context: context,
