@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../store.dart';
 import 'listener.dart';
+import '../theme/palette.dart';
 
 /// Notifications de l'appli Vigix, sans appli tierce ni serveur à soi :
 /// un service Android de premier plan écoute les canaux chiffrés des sites
@@ -62,6 +63,10 @@ class PushService {
             serviceTypes: [ForegroundServiceTypes.remoteMessaging],
             notificationTitle: title,
             notificationText: text,
+            notificationIcon: const NotificationIcon(
+              metaDataName: 'fr.vigix.vigix.NOTIFICATION_ICON',
+              backgroundColor: Vx.accent,
+            ),
             callback: pushServiceCallback,
           );
     return r is ServiceRequestSuccess ? null : 'Démarrage du service impossible.';
@@ -102,6 +107,8 @@ class _PushTaskHandler extends TaskHandler {
     importance: Importance.max,
     priority: Priority.high,
     category: AndroidNotificationCategory.alarm,
+    icon: 'ic_stat_vigix',
+    color: Vx.accent,
   );
   static const _recoveries = AndroidNotificationDetails(
     'vigix_retours',
@@ -109,12 +116,14 @@ class _PushTaskHandler extends TaskHandler {
     channelDescription: 'Éléments revenus à la normale',
     importance: Importance.low,
     priority: Priority.low,
+    icon: 'ic_stat_vigix',
+    color: Vx.ok,
   );
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     await _notifs.initialize(
-      settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+      settings: const InitializationSettings(android: AndroidInitializationSettings('@drawable/ic_stat_vigix')),
     );
     _listener = PushListener(
       loadSites: () async {

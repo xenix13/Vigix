@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../main.dart' show brand;
+import '../widgets/logo.dart';
 
 /// Premier lancement : aucun site enregistré.
 class WelcomeScreen extends StatelessWidget {
@@ -22,16 +22,7 @@ class WelcomeScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(20)),
-                      child: const Icon(Icons.visibility_outlined, color: Colors.white, size: 38),
-                    ),
-                  ),
+                  const Align(alignment: Alignment.centerLeft, child: VigixIcon(size: 80)),
                   const SizedBox(height: 28),
                   Text('Vigix', style: t.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),

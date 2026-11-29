@@ -10,6 +10,7 @@ import 'dashboard.dart';
 import 'devices.dart';
 import 'machines.dart';
 import 'map.dart';
+import '../widgets/logo.dart';
 import '../push/service.dart';
 import '../site_controller.dart';
 import '../widgets/item_sheet.dart';
@@ -133,6 +134,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Scaffold(
           appBar: AppBar(
+            leading: const Padding(
+              padding: EdgeInsets.only(left: 12),
+              child: Center(child: VigixMark(size: 30)),
+            ),
+            leadingWidth: 48,
+            titleSpacing: 4,
             title: _SitePicker(store: store, current: site, onAdd: _addSite, onManage: _manageSite),
             actions: [
               if (_tab == 0)

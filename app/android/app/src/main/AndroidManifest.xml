@@ -39,6 +39,10 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- Icône de la notification permanente (service d'écoute des alertes). -->
+        <meta-data
+            android:name="fr.vigix.vigix.NOTIFICATION_ICON"
+            android:resource="@drawable/ic_stat_vigix" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

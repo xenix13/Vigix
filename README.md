@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/brand/vigix-icon-256.png" width="112" alt="Logo Vigix"></p>
+
 # Vigix
 
 Supervision simple d'installation, gérable depuis smartphone et PC.
