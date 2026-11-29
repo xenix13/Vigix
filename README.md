@@ -17,6 +17,10 @@ Supervision simple d'installation, gérable depuis smartphone et PC.
 
 Aucune dépendance externe : uniquement la bibliothèque standard Go.
 
+## Télécharger
+
+Les versions prêtes à installer (agents Linux et Windows, appli Android) sont dans les **Releases** du dépôt. Pour en publier une : onglet **Actions** → **Release** → **Run workflow** → numéro de version.
+
 ## Installation tout-en-un
 
 ```bash
