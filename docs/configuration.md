@@ -107,7 +107,9 @@ Le rôle **PVEAuditor** ne permet que la lecture : Vigix ne peut rien démarrer,
 
 Points d'entrée : `GET /api/health` (sans jeton), `GET /api/info`, `GET /api/status` (en-tête `Authorization: Bearer <jeton>`).
 
-Pour n'autoriser que la machine elle-même : `listen: "127.0.0.1:9100"`. L'installation Windows ouvre le port 9100 dans le pare-feu, uniquement pour les réseaux privés et de domaine.
+Pour n'autoriser que la machine elle-même : `listen: "127.0.0.1:9100"` (l'appli ne pourra alors pas s'y connecter).
+
+**L'appli affiche « connection refused » ?** Le service ne tourne pas ou a démarré avant la création du jeton : `sudo systemctl restart vigix` (`vigix pair` le vérifie désormais). Si le **pare-feu Proxmox** est activé, autorise le port TCP 9100 (et UDP 9101 pour les annonces des agents) dans Datacenter → Firewall. L'installation Windows ouvre le port 9100 dans le pare-feu, uniquement pour les réseaux privés et de domaine.
 
 ### Hub et fédération (plusieurs machines)
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -152,6 +153,7 @@ func runSetup(args []string) int {
 		return 1
 	}
 	fmt.Printf("\n✔ Configuration écrite dans %s\n", *out)
+	restartService()
 
 	if s.NtfyURL != "" {
 		topic := strings.TrimPrefix(s.NtfyURL, "https://ntfy.sh/")
@@ -201,6 +203,29 @@ func findHub(wait time.Duration) (string, bool) {
 		default:
 			return "", false
 		}
+	}
+}
+
+// restartService recharge l'agent s'il tourne déjà en service, pour qu'il
+// prenne la nouvelle configuration (jeton de l'API compris).
+func restartService() {
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		exe, err := os.Executable()
+		if err != nil {
+			return
+		}
+		cmd = exec.Command(exe, "service", "restart")
+	} else if _, err := exec.LookPath("systemctl"); err == nil {
+		if exec.Command("systemctl", "is-active", "--quiet", "vigix").Run() != nil {
+			return // service absent ou arrêté : install.sh le démarrera
+		}
+		cmd = exec.Command("systemctl", "restart", "vigix")
+	} else {
+		return
+	}
+	if cmd.Run() == nil {
+		fmt.Println("✔ Service Vigix redémarré avec la nouvelle configuration.")
 	}
 }
 
