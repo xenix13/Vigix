@@ -16,6 +16,7 @@ type Config struct {
 	Ntfy       Ntfy       `yaml:"ntfy"`
 	Email      Email      `yaml:"email"`
 	Telegram   Telegram   `yaml:"telegram"`
+	AppPush    AppPush    `yaml:"app_push"`
 	Webhooks   []Webhook  `yaml:"webhooks"`
 	AlertAfter int        `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
 	Muted      []string   `yaml:"muted"`       // éléments sans alerte : « module|élément » (réglés depuis l'appli)
@@ -69,6 +70,13 @@ type Email struct {
 	Password string   `yaml:"password"` // mot de passe d'application de préférence
 	From     string   `yaml:"from"`
 	To       []string `yaml:"to"`
+}
+
+// AppPush : notifications chiffrées vers l'appli Vigix (créé par « vigix setup » ou « vigix pair »).
+type AppPush struct {
+	Server string `yaml:"server"` // serveur ntfy servant de boîte aux lettres (défaut https://ntfy.sh)
+	Topic  string `yaml:"topic"`  // canal secret
+	Key    string `yaml:"key"`    // clé AES-256 en base64url, partagée avec l'appli par le QR code
 }
 
 // Telegram décrit un bot Telegram.
@@ -155,6 +163,12 @@ func Load(path string) (*Config, error) {
 	}
 	if c.Proxmox.URL != "" && (c.Proxmox.TokenID == "" || c.Proxmox.TokenSecret == "") {
 		return nil, fmt.Errorf("%s : proxmox nécessite « token_id » et « token_secret »", path)
+	}
+	if c.AppPush.Topic != "" && c.AppPush.Server == "" {
+		c.AppPush.Server = "https://ntfy.sh"
+	}
+	if (c.AppPush.Topic == "") != (c.AppPush.Key == "") {
+		return nil, fmt.Errorf("%s : app_push nécessite « topic » et « key »", path)
 	}
 	if (c.Telegram.Token == "") != (c.Telegram.ChatID == "") {
 		return nil, fmt.Errorf("%s : telegram nécessite « token » et « chat_id »", path)

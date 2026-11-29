@@ -92,6 +92,15 @@ vigix pair      # affiche un QR code à scanner avec l'appli (ou un code à coll
 
 L'appli vérifie l'empreinte du certificat du hub : un faux serveur sur le réseau est refusé.
 
+### Notifications dans l'appli (Android)
+
+Pas d'appli tierce ni de serveur à louer : le hub publie chaque alerte **chiffrée de bout en bout** (AES-256-GCM) sur un canal secret de ntfy.sh, qui ne sert que de boîte aux lettres et ne voit que des données illisibles. L'appli Vigix écoute ce canal en arrière-plan et affiche l'alerte, chez toi comme dehors.
+
+1. Sur le hub : `vigix pair` (crée le canal chiffré s'il manque, puis affiche le QR code).
+2. Dans l'appli : scanne le QR code, puis active **Notifications** (menu du site). Android affiche une petite notification permanente « Vigix veille ».
+
+Section `app_push` de `vigix.yaml` (créée automatiquement) : `server`, `topic`, `key`. Pour ne dépendre d'aucun service tiers, remplace `server` par ton propre serveur ntfy. Sur iPhone, les notifications passeront par le service d'Apple (publication sur l'App Store).
+
 ### Accès depuis l'extérieur
 
 Aucun port n'est à ouvrir sur la box : on passe par un VPN maillé (NetBird, Tailscale…).

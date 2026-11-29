@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vigix/api.dart';
 import 'package:vigix/models.dart';
+import 'package:vigix/push/crypto.dart';
 import 'package:vigix/net/pinned_io.dart' show certFingerprint;
 import 'package:vigix/screens/agents.dart';
 import 'package:vigix/screens/dashboard.dart';
@@ -46,6 +47,30 @@ void main() {
         certFingerprint([1, 2, 3]),
         '03:90:58:C6:F2:C0:CB:49:2C:53:3B:0A:4D:14:EF:77:CC:0F:78:AB:CC:CE:D5:28:7D:84:A1:A2:01:1C:FB:81',
       );
+    });
+  });
+
+  group('notifications chiffrées', () {
+    test('un message chiffré par le hub (Go) se déchiffre dans l\'appli', () async {
+      const key = 'N9oDw5mGhUjroifka7dS999BGFwRxvMf4e00Z3TBK0c';
+      const sealed =
+          'lx_ebk9k2-91gTzS1U-xmDMQPySYgwLnlRnjah7w5IrbfRdOQQQ4d1c_OrzYD7IHJ7PiOobQHAI1U5WvFq6cWM_1uCpw1Hth8j3seHgdQJ1iyd__LeZvxytvqQ7eJgtl0GxClzLiAlhWiJh0TAHy9nH_s7BGmW_uLPqvUk2ulvZ0rIaldA_Bn5F9wis2yg5AnMMfm3czhcLOGiLIDTsH8XeUh10ojgJ5vMKff75u7U4Ou5CX0fs';
+      final m = await openSealed(key, sealed);
+      expect(m, isNotNull);
+      expect(m!['target'], 'NAS');
+      expect(m['status'], 'critical');
+      expect(m['title'], '[Maison] 🔴 NAS : problème critique');
+      expect(await openSealed('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', sealed), isNull, reason: 'autre clé');
+      expect(await openSealed(key, 'pas-un-message'), isNull);
+    });
+    test('canal de notifications lu dans le QR code', () {
+      final s = Site.fromPairingCode(
+        'vigix://pair?u=https%3A%2F%2F192.168.1.10%3A9100&t=abcdefghijklmnopqrstuvwxyz0123'
+        '&f=${Uri.encodeComponent(fp)}&ps=https%3A%2F%2Fntfy.sh&pt=vgx-abc&pk=N9oDw5mGhUjroifka7dS999BGFwRxvMf4e00Z3TBK0c',
+      )!;
+      expect(s.hasPush, isTrue);
+      expect(s.pushServer, 'https://ntfy.sh');
+      expect(Site.fromJson(s.toJson()).pushKey, s.pushKey);
     });
   });
 

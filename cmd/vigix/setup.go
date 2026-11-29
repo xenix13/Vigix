@@ -127,8 +127,9 @@ func runSetup(args []string) int {
 		}
 	}
 
-	// 5. Notifications sur téléphone (ntfy, sujet secret généré)
-	if yesNo("\nRecevoir les alertes sur ton téléphone avec l'appli ntfy (gratuite)", true) {
+	// 5. Notifications : dans l'appli Vigix (canal chiffré), et en option dans l'appli ntfy
+	s.AppPushTopic, s.AppPushKey = alert.RandomTopic(), alert.RandomKey()
+	if yesNo("\nEnvoyer aussi les alertes vers l'appli ntfy (en plus de l'appli Vigix)", false) {
 		s.NtfyURL = "https://ntfy.sh/vigix-" + randomTopic()
 	}
 

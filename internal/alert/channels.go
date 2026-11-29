@@ -29,6 +29,11 @@ func FromConfig(c *config.Config) Multi {
 	if c.Email.Host != "" {
 		m = append(m, &Email{Cfg: c.Email})
 	}
+	if c.AppPush.Topic != "" {
+		if key, err := DecodeKey(c.AppPush.Key); err == nil {
+			m = append(m, &AppPush{Server: c.AppPush.Server, Topic: c.AppPush.Topic, Key: key})
+		}
+	}
 	if c.Telegram.Token != "" {
 		m = append(m, &Telegram{Token: c.Telegram.Token, ChatID: c.Telegram.ChatID})
 	}
@@ -64,6 +69,8 @@ func channelName(n Notifier) string {
 	switch n.(type) {
 	case *Ntfy:
 		return "ntfy"
+	case *AppPush:
+		return "appli Vigix"
 	case *Email:
 		return "e-mail"
 	case *Telegram:

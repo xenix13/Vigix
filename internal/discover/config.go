@@ -52,11 +52,12 @@ const alertTemplate = `# Nom du site ou du client, affiché au début de chaque 
 // Settings sont les réglages déjà connus (fournis par « vigix setup »).
 // Ce qui est vide reste proposé en commentaire.
 type Settings struct {
-	Site     string
-	NtfyURL  string
-	Proxmox  *config.Proxmox
-	APIToken string
-	Hub      bool // cet agent devient le hub du site
+	Site                     string
+	NtfyURL                  string
+	Proxmox                  *config.Proxmox
+	APIToken                 string
+	AppPushTopic, AppPushKey string // notifications chiffrées vers l'appli
+	Hub                      bool   // cet agent devient le hub du site
 }
 
 // WriteConfig écrit une config vigix.yaml listant les appareils trouvés.
@@ -80,10 +81,14 @@ func WriteConfig(w io.Writer, hosts []Host, s Settings) error {
 	if s.APIToken != "" {
 		fmt.Fprintf(&b, "api:\n  listen: \"0.0.0.0:9100\"\n  token: %s   # accès de l'appli Vigix : garde-le secret\n", strconv.Quote(s.APIToken))
 	}
+	if s.AppPushTopic != "" {
+		fmt.Fprintf(&b, "app_push:   # notifications chiffrées vers l'appli Vigix\n  server: \"https://ntfy.sh\"\n  topic: %s\n  key: %s\n",
+			strconv.Quote(s.AppPushTopic), strconv.Quote(s.AppPushKey))
+	}
 	if s.Hub {
 		b.WriteString("hub:\n  enabled: true   # cet agent rassemble les autres agents du site\n")
 	}
-	if s.Site != "" || s.NtfyURL != "" || s.Proxmox != nil || s.APIToken != "" || s.Hub {
+	if s.Site != "" || s.NtfyURL != "" || s.Proxmox != nil || s.APIToken != "" || s.Hub || s.AppPushTopic != "" {
 		b.WriteString("\n")
 	}
 	b.WriteString(alertTemplate)

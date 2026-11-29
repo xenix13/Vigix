@@ -1,12 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
+import 'push/service.dart';
 import 'screens/home.dart';
 import 'store.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = SiteStore()..load();
-  runApp(VigixApp(store: store));
+  PushService.init();
+  final store = SiteStore();
+  store.load().then((_) => PushService.resume(store.sites.where((s) => s.hasPush && !s.demo).length));
+  runApp(WithForegroundTask(child: VigixApp(store: store)));
 }
 
 /// Couleur de la marque : un bleu nuit, celui de la vigie qui veille.

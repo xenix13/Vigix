@@ -4,10 +4,12 @@ import '../models.dart';
 import '../store.dart';
 import 'add_site.dart';
 import 'addresses.dart';
+import 'notifications.dart';
 import 'agents.dart';
 import 'dashboard.dart';
 import 'devices.dart';
 import 'machines.dart';
+import '../push/service.dart';
 import '../site_controller.dart';
 import '../widgets/item_sheet.dart';
 import 'welcome.dart';
@@ -42,7 +44,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _addSite() async {
     final site = await Navigator.of(context).push<Site>(MaterialPageRoute(builder: (_) => const AddSiteScreen()));
-    if (site != null) await widget.store.add(site);
+    if (site == null) return;
+    await widget.store.add(site);
+    if (site.hasPush && mounted) {
+      await PushService.resume(widget.store.sites.where((s) => s.hasPush && !s.demo).length);
+      final running = await PushService.isRunning();
+      if (!mounted || running) return;
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(store: widget.store)));
+    }
   }
 
   Future<void> _manageSite(Site site) async {
@@ -196,6 +205,8 @@ class _SitePicker extends StatelessWidget {
       onSelected: (v) {
         if (v == 'add') {
           onAdd();
+        } else if (v == 'notifs') {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(store: store)));
         } else if (v == 'manage') {
           onManage(current);
         } else if (v is Site) {
@@ -222,6 +233,12 @@ class _SitePicker extends StatelessWidget {
         const PopupMenuItem(
           value: 'add',
           child: Row(children: [Icon(Icons.add, size: 18), SizedBox(width: 12), Text('Ajouter un site')]),
+        ),
+        const PopupMenuItem(
+          value: 'notifs',
+          child: Row(
+            children: [Icon(Icons.notifications_outlined, size: 18), SizedBox(width: 12), Text('Notifications')],
+          ),
         ),
         const PopupMenuItem(
           value: 'manage',

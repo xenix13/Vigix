@@ -128,3 +128,28 @@ func SetTargetAlert(path, name string, alert bool) error {
 		return fmt.Errorf("aucune cible %q", name)
 	})
 }
+
+// EnsureAppPush ajoute une section app_push (canal et clé neufs) si elle manque,
+// et renvoie la configuration résultante. created indique un ajout.
+func EnsureAppPush(path string, topic, key string) (created bool, err error) {
+	err = editFile(path, func(root *yaml.Node) error {
+		if v, _ := mapValue(root, "app_push"); v != nil {
+			return nil
+		}
+		created = true
+		str := func(s string) *yaml.Node {
+			return &yaml.Node{Kind: yaml.ScalarNode, Value: s, Style: yaml.DoubleQuotedStyle}
+		}
+		key2 := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: s} }
+		root.Content = append(root.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Value: "app_push",
+				HeadComment: "Notifications chiffrées vers l'appli Vigix (canal et clé transmis par le QR code de « vigix pair »)"},
+			&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+				key2("server"), str("https://ntfy.sh"),
+				key2("topic"), str(topic),
+				key2("key"), str(key),
+			}})
+		return nil
+	})
+	return created, err
+}

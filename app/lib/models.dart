@@ -12,6 +12,10 @@ class Site {
   final String fingerprint; // empreinte SHA-256 du certificat, AB:CD:...
   final bool demo;
   final List<String> altUrls; // adresses de secours (VPN, autre réseau), essayées si url ne répond pas
+  // Canal de notifications chiffrées (transmis par le QR code de « vigix pair »).
+  final String pushServer;
+  final String pushTopic;
+  final String pushKey;
 
   const Site({
     required this.id,
@@ -21,7 +25,12 @@ class Site {
     required this.fingerprint,
     this.demo = false,
     this.altUrls = const [],
+    this.pushServer = '',
+    this.pushTopic = '',
+    this.pushKey = '',
   });
+
+  bool get hasPush => pushTopic.isNotEmpty && pushKey.isNotEmpty;
 
   /// Toutes les adresses connues, principale en premier.
   List<String> get urls => [url, ...altUrls.where((u) => u != url)];
@@ -34,6 +43,9 @@ class Site {
     fingerprint: j['fingerprint'] as String,
     demo: j['demo'] as bool? ?? false,
     altUrls: (j['alt_urls'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
+    pushServer: j['push_server'] as String? ?? '',
+    pushTopic: j['push_topic'] as String? ?? '',
+    pushKey: j['push_key'] as String? ?? '',
   );
 
   Map<String, dynamic> toJson() => {
@@ -44,6 +56,9 @@ class Site {
     'fingerprint': fingerprint,
     'demo': demo,
     'alt_urls': altUrls,
+    'push_server': pushServer,
+    'push_topic': pushTopic,
+    'push_key': pushKey,
   };
 
   Site copyWith({String? name, List<String>? altUrls}) => Site(
@@ -54,6 +69,9 @@ class Site {
     fingerprint: fingerprint,
     demo: demo,
     altUrls: altUrls ?? this.altUrls,
+    pushServer: pushServer,
+    pushTopic: pushTopic,
+    pushKey: pushKey,
   );
 
   /// Lit le contenu du QR code affiché par « vigix pair » :
@@ -74,6 +92,9 @@ class Site {
       token: token,
       fingerprint: fp,
       altUrls: alts,
+      pushServer: (q['ps'] ?? '').startsWith('https://') ? q['ps']! : '',
+      pushTopic: q['pt'] ?? '',
+      pushKey: q['pk'] ?? '',
     );
   }
 }

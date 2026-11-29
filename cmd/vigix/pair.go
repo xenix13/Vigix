@@ -12,6 +12,7 @@ import (
 
 	"rsc.io/qr"
 
+	"github.com/xenix13/vigix/internal/alert"
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/federation"
@@ -38,6 +39,24 @@ func runPair(args []string) int {
 		fmt.Println("✘ certificat :", err)
 		return 1
 	}
+	// Canal de notifications chiffrées vers l'appli : créé au premier appairage s'il manque.
+	if cfg.AppPush.Topic == "" {
+		created, err := config.EnsureAppPush(*path, alert.RandomTopic(), alert.RandomKey())
+		if err != nil {
+			fmt.Println("✘ Activation des notifications de l'appli impossible :", err)
+			return 1
+		}
+		if created {
+			fmt.Println("✔ Notifications vers l'appli Vigix activées (canal chiffré).")
+			restartService()
+			time.Sleep(3 * time.Second) // laisse l'API redémarrer avant la vérification
+		}
+		if cfg, err = config.Load(*path); err != nil {
+			fmt.Println("✘", err)
+			return 1
+		}
+	}
+
 	host, port, _ := net.SplitHostPort(cfg.API.Listen)
 	if host == "127.0.0.1" || host == "localhost" || host == "::1" {
 		fmt.Printf("✘ L'API n'écoute que sur cette machine (api.listen: %s) : le téléphone ne pourra pas la joindre.\n", cfg.API.Listen)
@@ -91,6 +110,9 @@ func runPair(args []string) int {
 	if len(alts) > 0 {
 		q.Set("a", strings.Join(alts, ","))
 	}
+	q.Set("ps", cfg.AppPush.Server)
+	q.Set("pt", cfg.AppPush.Topic)
+	q.Set("pk", cfg.AppPush.Key)
 	code := "vigix://pair?" + q.Encode()
 
 	c, err := qr.Encode(code, qr.M)
