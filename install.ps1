@@ -23,6 +23,7 @@ function Warn($m) { Write-Host " !  $m" -ForegroundColor Yellow }
 if ($Uninstall) {
     if (Test-Path $Exe) { & $Exe service uninstall }
     Remove-NetFirewallRule -Name 'Vigix-API' -ErrorAction SilentlyContinue
+    Remove-NetFirewallRule -Name 'Vigix-Annonces' -ErrorAction SilentlyContinue
     Remove-Item $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
     $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     [Environment]::SetEnvironmentVariable('Path', (($path -split ';') -ne $InstallDir) -join ';', 'Machine')
@@ -64,6 +65,11 @@ if (-not (Get-NetFirewallRule -Name 'Vigix-API' -ErrorAction SilentlyContinue)) 
     New-NetFirewallRule -Name 'Vigix-API' -DisplayName 'Vigix - API locale (TCP 9100)' -Direction Inbound `
         -Protocol TCP -LocalPort 9100 -Action Allow -Profile Domain,Private | Out-Null
     Ok "Pare-feu : port 9100 ouvert sur les réseaux privés et de domaine"
+}
+if (-not (Get-NetFirewallRule -Name 'Vigix-Annonces' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name 'Vigix-Annonces' -DisplayName 'Vigix - annonces des agents (UDP 9101)' -Direction Inbound `
+        -Protocol UDP -LocalPort 9101 -Action Allow -Profile Domain,Private | Out-Null
+    Ok "Pare-feu : annonces Vigix (UDP 9101) autorisées sur les réseaux privés et de domaine"
 }
 
 # 5. Service Windows

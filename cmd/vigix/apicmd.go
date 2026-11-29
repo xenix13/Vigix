@@ -17,12 +17,7 @@ import (
 )
 
 // startAPI lance le serveur HTTPS de l'API en arrière-plan.
-func startAPI(cfg *config.Config, cfgPath string, active []check.Check, store *api.Store) {
-	cert, fp, err := api.EnsureCert(filepath.Dir(cfgPath))
-	if err != nil {
-		log.Printf("API locale désactivée : certificat impossible à créer : %v", err)
-		return
-	}
+func startAPI(cfg *config.Config, cert tls.Certificate, fp string, active []check.Check, store *api.Store, opts api.Options) {
 	var modules []string
 	for _, c := range active {
 		modules = append(modules, c.Name())
@@ -31,7 +26,7 @@ func startAPI(cfg *config.Config, cfgPath string, active []check.Check, store *a
 		Modules: modules, Started: time.Now().Format(time.RFC3339)}
 	srv := &http.Server{
 		Addr:              cfg.API.Listen,
-		Handler:           api.Handler(cfg.API.Token, info, store),
+		Handler:           api.Handler(cfg.API.Token, info, store, opts),
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 10 * time.Second,
 	}

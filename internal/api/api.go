@@ -5,6 +5,7 @@ package api
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/federation"
 )
 
 // Store garde la dernière collecte, partagée entre l'agent et le serveur.
@@ -19,6 +21,21 @@ type Store struct {
 	mu      sync.RWMutex
 	results []check.Result
 	at      time.Time
+	hubSeen time.Time // dernière interrogation par le hub
+}
+
+// MarkHub note que le hub vient d'interroger l'agent.
+func (s *Store) MarkHub() {
+	s.mu.Lock()
+	s.hubSeen = time.Now()
+	s.mu.Unlock()
+}
+
+// Managed indique si le hub a interrogé l'agent depuis moins de « within ».
+func (s *Store) Managed(within time.Duration) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return !s.hubSeen.IsZero() && time.Since(s.hubSeen) < within
 }
 
 func (s *Store) Set(r []check.Result) {
@@ -43,20 +60,35 @@ type Info struct {
 	Started string   `json:"started"`
 }
 
+// Options complète l'API pour la fédération.
+type Options struct {
+	ID     string                         // identifiant de l'agent
+	Hub    *federation.Hub                // non nil si cet agent est le hub
+	OnJoin func(m federation.JoinRequest) // nouvelle demande d'adhésion à valider
+}
+
 // Handler renvoie les routes de l'API :
 //
-//	GET /api/health   sans jeton : {"ok":true}, pour vérifier que l'agent répond
-//	GET /api/info     version, site, hôte, modules actifs
-//	GET /api/status   dernière collecte complète + compteurs par état
-func Handler(token string, info Info, store *Store) http.Handler {
+//	GET    /api/health              sans jeton : {"ok":true,"id":…,"hub":…}
+//	GET    /api/info                version, site, hôte, modules actifs
+//	GET    /api/status              dernière collecte complète + compteurs par état
+//
+// Sur le hub uniquement :
+//
+//	POST   /api/join                sans jeton : demande d'adhésion d'un agent (en attente)
+//	GET    /api/agents              agents connus (validés et en attente)
+//	POST   /api/agents/{id}/accept  valider un agent
+//	DELETE /api/agents/{id}         refuser une demande ou retirer un agent
+func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	mux := http.NewServeMux()
+	auth := func(next http.Handler) http.Handler { return authorize(token, store, next) }
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]bool{"ok": true})
+		writeJSON(w, map[string]any{"ok": true, "id": opt.ID, "hub": opt.Hub != nil})
 	})
-	mux.Handle("GET /api/info", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET /api/info", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, info)
 	})))
-	mux.Handle("GET /api/status", auth(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET /api/status", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		results, at := store.Get()
 		counts := map[check.Status]int{}
 		for _, res := range results {
@@ -67,17 +99,62 @@ func Handler(token string, info Info, store *Store) http.Handler {
 			"summary": counts, "results": results,
 		})
 	})))
+
+	if h := opt.Hub; h != nil {
+		mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
+			var req federation.JoinRequest
+			if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req); err != nil {
+				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				return
+			}
+			pending, err := h.Join(req)
+			if err != nil {
+				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
+				return
+			}
+			if pending && opt.OnJoin != nil {
+				opt.OnJoin(req)
+			}
+			w.WriteHeader(http.StatusAccepted)
+			writeJSON(w, map[string]string{"status": "en attente de validation"})
+		})
+		mux.Handle("GET /api/agents", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, h.List())
+		})))
+		mux.Handle("POST /api/agents/{id}/accept", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			m, err := h.Accept(r.PathValue("id"))
+			if err != nil {
+				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusNotFound)
+				return
+			}
+			m.Token = ""
+			writeJSON(w, m)
+		})))
+		mux.Handle("DELETE /api/agents/{id}", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			m, err := h.Remove(r.PathValue("id"))
+			if err != nil {
+				http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusNotFound)
+				return
+			}
+			m.Token = ""
+			writeJSON(w, m)
+		})))
+	}
 	return mux
 }
 
-// auth exige « Authorization: Bearer <jeton> » (comparaison à temps constant).
-func auth(token string, next http.Handler) http.Handler {
+// authorize exige « Authorization: Bearer <jeton> » (comparaison à temps constant)
+// et note les interrogations du hub (en-tête X-Vigix-Hub).
+func authorize(token string, store *Store, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="vigix"`)
 			http.Error(w, `{"error":"jeton manquant ou invalide"}`, http.StatusUnauthorized)
 			return
+		}
+		if r.Header.Get(federation.HeaderHub) != "" && store != nil {
+			store.MarkHub()
 		}
 		next.ServeHTTP(w, r)
 	})

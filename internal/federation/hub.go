@@ -1,0 +1,286 @@
+package federation
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/xenix13/vigix/internal/check"
+)
+
+// Member est un agent connu du hub.
+type Member struct {
+	ID          string    `json:"id"`
+	Host        string    `json:"host"`
+	Site        string    `json:"site,omitempty"`
+	URL         string    `json:"url"` // https://ip:port
+	Fingerprint string    `json:"fingerprint"`
+	Token       string    `json:"token"`
+	Accepted    bool      `json:"accepted"`
+	Requested   time.Time `json:"requested"`
+	LastSeen    time.Time `json:"last_seen,omitempty"`
+	LastError   string    `json:"last_error,omitempty"`
+}
+
+// JoinRequest est envoyée par un agent qui veut rejoindre le hub.
+type JoinRequest struct {
+	ID          string `json:"id"`
+	Host        string `json:"host"`
+	Site        string `json:"site,omitempty"`
+	URL         string `json:"url"`
+	Fingerprint string `json:"fingerprint"`
+	Token       string `json:"token"`
+}
+
+// Hub garde la liste des agents (hub.json) et les interroge.
+type Hub struct {
+	ID   string
+	path string
+
+	mu      sync.Mutex
+	members map[string]*Member
+}
+
+const maxPending = 50
+
+// OpenHub charge hub.json depuis dir.
+func OpenHub(dir, id string) *Hub {
+	h := &Hub{ID: id, path: filepath.Join(dir, "hub.json"), members: map[string]*Member{}}
+	if b, err := os.ReadFile(h.path); err == nil {
+		var list []*Member
+		if json.Unmarshal(b, &list) == nil {
+			for _, m := range list {
+				h.members[m.ID] = m
+			}
+		}
+	}
+	return h
+}
+
+func (h *Hub) save() error {
+	list := h.listLocked()
+	b, _ := json.MarshalIndent(list, "", "  ")
+	tmp := h.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil { // contient les jetons des agents
+		return err
+	}
+	return os.Rename(tmp, h.path)
+}
+
+func (h *Hub) listLocked() []*Member {
+	list := make([]*Member, 0, len(h.members))
+	for _, m := range h.members {
+		list = append(list, m)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Host < list[j].Host })
+	return list
+}
+
+// List renvoie une copie des agents, sans leurs jetons.
+func (h *Hub) List() []Member {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Member
+	for _, m := range h.listLocked() {
+		c := *m
+		c.Token = ""
+		out = append(out, c)
+	}
+	return out
+}
+
+// Join enregistre une demande d'adhésion, en attente de validation.
+// Un agent déjà accepté qui renvoie la même identité reste accepté ;
+// si son certificat ou son jeton changent, il repasse en attente.
+// pending est vrai quand la demande attend une validation nouvelle.
+func (h *Hub) Join(r JoinRequest) (pending bool, err error) {
+	if len(r.ID) < 8 || !strings.HasPrefix(r.URL, "https://") || len(r.Fingerprint) != 95 || len(r.Token) < 24 {
+		return false, errors.New("demande d'adhésion invalide")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if m, ok := h.members[r.ID]; ok {
+		same := m.Fingerprint == r.Fingerprint && m.Token == r.Token
+		m.URL, m.Host, m.Site = r.URL, r.Host, r.Site
+		if !same {
+			m.Fingerprint, m.Token, m.Accepted, m.Requested = r.Fingerprint, r.Token, false, time.Now()
+		}
+		return !same, h.save()
+	}
+	waiting := 0
+	for _, m := range h.members {
+		if !m.Accepted {
+			waiting++
+		}
+	}
+	if waiting >= maxPending {
+		return false, errors.New("trop de demandes en attente")
+	}
+	h.members[r.ID] = &Member{ID: r.ID, Host: r.Host, Site: r.Site, URL: r.URL,
+		Fingerprint: r.Fingerprint, Token: r.Token, Requested: time.Now()}
+	return true, h.save()
+}
+
+// find accepte un identifiant complet, un début d'identifiant ou un nom d'hôte.
+func (h *Hub) find(key string) (*Member, error) {
+	var found []*Member
+	for _, m := range h.members {
+		if m.ID == key || m.Host == key || (len(key) >= 4 && strings.HasPrefix(m.ID, key)) {
+			found = append(found, m)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return nil, fmt.Errorf("aucun agent %q", key)
+	case 1:
+		return found[0], nil
+	default:
+		return nil, fmt.Errorf("%q désigne plusieurs agents : précise l'identifiant", key)
+	}
+}
+
+// Accept valide un agent : le hub commencera à l'interroger.
+func (h *Hub) Accept(key string) (Member, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	m, err := h.find(key)
+	if err != nil {
+		return Member{}, err
+	}
+	m.Accepted = true
+	return *m, h.save()
+}
+
+// Remove refuse une demande ou retire un agent.
+func (h *Hub) Remove(key string) (Member, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	m, err := h.find(key)
+	if err != nil {
+		return Member{}, err
+	}
+	delete(h.members, m.ID)
+	return *m, h.save()
+}
+
+// Poll interroge tous les agents acceptés et renvoie leurs résultats, préfixés
+// par leur nom, plus un résultat par agent indiquant s'il répond.
+func (h *Hub) Poll(ctx context.Context) []check.Result {
+	h.mu.Lock()
+	var accepted []Member
+	for _, m := range h.members {
+		if m.Accepted {
+			accepted = append(accepted, *m)
+		}
+	}
+	h.mu.Unlock()
+
+	type res struct {
+		id      string
+		results []check.Result
+		err     error
+	}
+	ch := make(chan res, len(accepted))
+	for _, m := range accepted {
+		go func(m Member) {
+			r, err := h.fetch(ctx, m)
+			ch <- res{m.ID, r, err}
+		}(m)
+	}
+
+	now := time.Now()
+	var out []check.Result
+	for range accepted {
+		r := <-ch
+		h.mu.Lock()
+		m := h.members[r.id]
+		if m == nil {
+			h.mu.Unlock()
+			continue
+		}
+		status := check.Result{Check: "agent", Target: "agent " + m.Host, Time: now,
+			Labels: map[string]string{"agent": m.Host, "agent_id": m.ID}}
+		if r.err != nil {
+			m.LastError = r.err.Error()
+			status.Status, status.Message = check.Critical, "Agent injoignable : "+r.err.Error()
+		} else {
+			m.LastSeen, m.LastError = now, ""
+			status.Status, status.Message = check.OK, fmt.Sprintf("Agent joignable (%d mesures)", len(r.results))
+			for _, x := range r.results {
+				x.Target = "[" + m.Host + "] " + x.Target
+				if x.Labels == nil {
+					x.Labels = map[string]string{}
+				}
+				x.Labels["agent"] = m.Host
+				out = append(out, x)
+			}
+		}
+		h.mu.Unlock()
+		out = append(out, status)
+	}
+	return out
+}
+
+// HeaderHub signale à un agent qu'il est interrogé par son hub :
+// il cesse alors d'envoyer ses propres alertes, le hub s'en charge.
+const HeaderHub = "X-Vigix-Hub"
+
+// fetch lit /api/status d'un agent en vérifiant l'empreinte de son certificat.
+func (h *Hub) fetch(ctx context.Context, m Member) ([]check.Result, error) {
+	client := PinnedClient(m.Fingerprint, 10*time.Second)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.URL+"/api/status", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+m.Token)
+	req.Header.Set(HeaderHub, h.ID)
+	resp, err := client.Do(req)
+	if err != nil {
+		if strings.Contains(err.Error(), "empreinte") {
+			return nil, errors.New("certificat de l'agent différent de celui validé : retire-le puis valide-le à nouveau")
+		}
+		return nil, errors.New("pas de réponse")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var body struct {
+		Results []check.Result `json:"results"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&body); err != nil {
+		return nil, err
+	}
+	return body.Results, nil
+}
+
+// PinnedClient fait confiance à un seul certificat, identifié par son empreinte.
+func PinnedClient(fingerprint string, timeout time.Duration) *http.Client {
+	want := strings.ToUpper(strings.ReplaceAll(fingerprint, ":", ""))
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		InsecureSkipVerify: true, // remplacé par la vérification de l'empreinte ci-dessous
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("aucun certificat")
+			}
+			sum := sha256.Sum256(raw[0])
+			if strings.ToUpper(hex.EncodeToString(sum[:])) != want {
+				return errors.New("empreinte du certificat inattendue")
+			}
+			return nil
+		},
+	}}}
+}

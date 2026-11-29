@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/discover"
+	"github.com/xenix13/vigix/internal/federation"
 )
 
 // runSetup implémente « vigix setup » : configuration guidée, sans rien éditer à la main.
@@ -71,7 +73,18 @@ func runSetup(args []string) int {
 		s.Site = ask("Nom du site ou du client (affiché dans les alertes)", host)
 	}
 
-	// 2. Proxmox local : création automatique d'un jeton en lecture seule
+	// 2. Rôle dans le site : rejoindre un hub existant, ou devenir le hub
+	fmt.Println("\n→ Recherche d'un hub Vigix sur le réseau (5 s)…")
+	if hubHost, ok := findHub(5 * time.Second); ok {
+		fmt.Printf("  ✔ Hub trouvé : %s. Cet agent lui demandera à le rejoindre au démarrage.\n", hubHost)
+		fmt.Println("    Valide-le ensuite sur le hub : vigix hub list, puis vigix hub accept <agent>")
+	} else {
+		fmt.Println("  Aucun hub trouvé : cet agent devient le hub du site.")
+		fmt.Println("  Les prochains agents installés sur le réseau viendront s'y présenter.")
+		s.Hub = true
+	}
+
+	// 3. Proxmox local : création automatique d'un jeton en lecture seule
 	if isProxmoxHost() {
 		fmt.Println("\n→ Proxmox VE détecté sur cette machine.")
 		if yesNo("Créer automatiquement un accès en lecture seule pour Vigix", true) {
@@ -86,7 +99,7 @@ func runSetup(args []string) int {
 		}
 	}
 
-	// 3. Découverte du réseau
+	// 4. Découverte du réseau
 	var hosts []discover.Host
 	if yesNo("\nScanner le réseau local pour trouver les appareils à surveiller", true) {
 		nets, err := discover.LocalSubnets()
@@ -113,15 +126,15 @@ func runSetup(args []string) int {
 		}
 	}
 
-	// 4. Notifications sur téléphone (ntfy, sujet secret généré)
+	// 5. Notifications sur téléphone (ntfy, sujet secret généré)
 	if yesNo("\nRecevoir les alertes sur ton téléphone avec l'appli ntfy (gratuite)", true) {
 		s.NtfyURL = "https://ntfy.sh/vigix-" + randomTopic()
 	}
 
-	// 5. Jeton de l'API locale (accès de l'appli Vigix)
+	// 6. Jeton de l'API locale (accès de l'appli Vigix)
 	s.APIToken = randomToken()
 
-	// 6. Écriture
+	// 7. Écriture
 	os.MkdirAll(filepath.Dir(*out), 0o755)
 	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -162,6 +175,33 @@ func runSetup(args []string) int {
 	fmt.Println("\nAccès de l'appli Vigix : « vigix api » affiche l'adresse, le jeton et l'empreinte.")
 	fmt.Println("\nPour ajouter l'e-mail, Telegram ou un webhook : modèles commentés dans", *out)
 	return 0
+}
+
+// findHub écoute les annonces quelques secondes et renvoie le nom du premier hub entendu.
+func findHub(wait time.Duration) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	found := make(chan string, 1)
+	go federation.Listen(ctx, "", func(a federation.Announce, from net.IP) {
+		if a.Hub {
+			select {
+			case found <- a.Host + " (" + from.String() + ")":
+				cancel()
+			default:
+			}
+		}
+	})
+	select {
+	case h := <-found:
+		return h, true
+	case <-ctx.Done():
+		select {
+		case h := <-found:
+			return h, true
+		default:
+			return "", false
+		}
+	}
 }
 
 func isProxmoxHost() bool {

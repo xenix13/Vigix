@@ -56,6 +56,7 @@ type Settings struct {
 	NtfyURL  string
 	Proxmox  *config.Proxmox
 	APIToken string
+	Hub      bool // cet agent devient le hub du site
 }
 
 // WriteConfig écrit une config vigix.yaml listant les appareils trouvés.
@@ -79,7 +80,10 @@ func WriteConfig(w io.Writer, hosts []Host, s Settings) error {
 	if s.APIToken != "" {
 		fmt.Fprintf(&b, "api:\n  listen: \"0.0.0.0:9100\"\n  token: %s   # accès de l'appli Vigix : garde-le secret\n", strconv.Quote(s.APIToken))
 	}
-	if s.Site != "" || s.NtfyURL != "" || s.Proxmox != nil || s.APIToken != "" {
+	if s.Hub {
+		b.WriteString("hub:\n  enabled: true   # cet agent rassemble les autres agents du site\n")
+	}
+	if s.Site != "" || s.NtfyURL != "" || s.Proxmox != nil || s.APIToken != "" || s.Hub {
 		b.WriteString("\n")
 	}
 	b.WriteString(alertTemplate)

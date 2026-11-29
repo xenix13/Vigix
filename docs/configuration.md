@@ -109,6 +109,30 @@ Points d'entrée : `GET /api/health` (sans jeton), `GET /api/info`, `GET /api/st
 
 Pour n'autoriser que la machine elle-même : `listen: "127.0.0.1:9100"`. L'installation Windows ouvre le port 9100 dans le pare-feu, uniquement pour les réseaux privés et de domaine.
 
+### Hub et fédération (plusieurs machines)
+
+Sur un site, **un agent est le hub** : il rassemble les mesures de tous les agents, construit la vue d'ensemble et **envoie seul les alertes**. Les autres agents s'y rattachent.
+
+- `vigix setup` cherche un hub sur le réseau : s'il n'en trouve pas, cet agent devient le hub ; sinon, il le rejoindra.
+- Chaque agent s'annonce toutes les 30 s (UDP 9101, réseau local). Un nouvel agent envoie une **demande d'adhésion** au hub, qui la signale (journal + alerte « Nouvel agent à valider »).
+- Sur le hub, **rien n'est accepté sans toi** :
+  ```bash
+  vigix hub list                 # agents validés et demandes en attente
+  vigix hub accept srv-docker    # valider (nom de machine ou identifiant)
+  vigix hub remove srv-docker    # refuser ou retirer
+  ```
+- Le hub interroge chaque agent validé par son API en vérifiant l'empreinte de son certificat. Un agent qui ne répond plus → alerte 🔴 « Agent injoignable ».
+- **Résilience** : un agent interrogé par son hub n'envoie pas ses propres alertes (pas de doublon) ; si le hub ne l'interroge plus pendant 3 cycles, il reprend ses alertes lui-même.
+
+| Clé | Défaut | Rôle |
+| --- | --- | --- |
+| `hub.enabled` | `false` | Cet agent est le hub du site |
+| `federation.hub` | — | Adresse du hub (`192.168.20.5:9100`) quand il est dans un autre VLAN : les annonces ne traversent pas les routeurs |
+| `federation.silent` | `false` | `true` : aucune annonce sur le réseau (hub joint uniquement par `federation.hub`) |
+| `federation.disabled` | `false` | `true` : agent autonome, ni annonce ni adhésion |
+
+Un agent retient le premier hub qui accepte sa demande (`joined-hub.json`) et ignore ensuite tout autre « hub » apparu sur le réseau. Pour le rattacher à un autre hub, supprime ce fichier et redémarre l'agent. La demande d'adhésion transmet au hub le jeton d'API de l'agent (lecture seule).
+
 ### Windows
 
 | Clé | Rôle |

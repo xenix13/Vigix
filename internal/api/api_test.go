@@ -13,7 +13,7 @@ import (
 func TestAPI(t *testing.T) {
 	store := &Store{}
 	store.Set([]check.Result{{Check: "cible", Target: "NAS", Status: check.Critical}, {Check: "resources", Target: "cpu", Status: check.OK}})
-	srv := httptest.NewServer(Handler("s3cret", Info{Version: "test", Site: "Maison"}, store))
+	srv := httptest.NewServer(Handler("s3cret", Info{Version: "test", Site: "Maison"}, store, Options{}))
 	defer srv.Close()
 
 	get := func(path, token string) *http.Response {
@@ -53,7 +53,7 @@ func TestAPI(t *testing.T) {
 }
 
 func TestEmptyTokenRefusesAll(t *testing.T) {
-	srv := httptest.NewServer(Handler("", Info{}, &Store{}))
+	srv := httptest.NewServer(Handler("", Info{}, &Store{}, Options{}))
 	defer srv.Close()
 	resp, _ := http.Get(srv.URL + "/api/info")
 	if resp.StatusCode != 401 {

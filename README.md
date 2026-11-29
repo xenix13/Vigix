@@ -67,6 +67,17 @@ Commandes utiles : `vigix service status|restart|stop|start`, `vigix check-confi
 
 L'exécutable n'est pas encore signé : Windows SmartScreen peut afficher un avertissement au premier lancement.
 
+## Plusieurs machines : le hub
+
+Installe Vigix sur chaque machine. La première devient le **hub** du site ; les suivantes s'y présentent toutes seules. Valide-les sur le hub :
+
+```bash
+vigix hub list
+vigix hub accept <machine>
+```
+
+Le hub rassemble tout, envoie les alertes pour tout le site et signale un agent qui ne répond plus. Détails : [docs/configuration.md](docs/configuration.md#hub-et-fédération-plusieurs-machines).
+
 ## Modifier la configuration
 
 Tout est dans `/etc/vigix/vigix.yaml`, modifiable à la main :

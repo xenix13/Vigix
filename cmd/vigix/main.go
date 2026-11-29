@@ -27,6 +27,7 @@ import (
 	"github.com/xenix13/vigix/internal/checks/updates"
 	"github.com/xenix13/vigix/internal/checks/winsvc"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/federation"
 )
 
 var version = "0.1.0-dev"
@@ -57,6 +58,8 @@ func main() {
 			os.Exit(runCheckConfig(os.Args[2:]))
 		case "api":
 			os.Exit(runAPIInfo(os.Args[2:]))
+		case "hub":
+			os.Exit(runHubCmd(os.Args[2:]))
 		case "service":
 			os.Exit(runServiceCmd(os.Args[2:]))
 		}
@@ -124,17 +127,35 @@ func runAgent(ctx context.Context, args []string) {
 	tracker.Site = cfg.Site
 
 	store := &api.Store{}
+	var hub *federation.Hub
 	if cfg.API.Token != "" {
-		startAPI(cfg, *cfgPath, active, store)
+		cert, fp, err := api.EnsureCert(filepath.Dir(*cfgPath))
+		if err != nil {
+			log.Printf("API locale désactivée : certificat impossible à créer : %v", err)
+		} else {
+			var opts api.Options
+			hub, opts = setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
+			startAPI(cfg, cert, fp, active, store, opts)
+		}
 	} else {
-		log.Printf("API locale désactivée (aucun jeton api.token)")
+		log.Printf("API locale et fédération désactivées (aucun jeton api.token)")
 	}
 
 	cycle := func() {
 		results := collect(ctx, active)
+		if hub != nil { // le hub ajoute les mesures de tous ses agents
+			results = append(results, hub.Poll(ctx)...)
+		}
 		store.Set(results)
 		print(results, *asJSON)
+		// Interrogé par son hub, l'agent laisse le hub alerter (pas de doublon).
+		// Si le hub disparaît, l'agent reprend ses propres alertes.
+		managed := hub == nil && store.Managed(3**interval)
 		for _, n := range tracker.Update(results) {
+			if managed {
+				log.Printf("alerte (envoyée par le hub) : %s — %s", n.Title, n.Message)
+				continue
+			}
 			log.Printf("alerte : %s — %s", n.Title, n.Message)
 			if err := notifier.Notify(ctx, n); err != nil {
 				log.Printf("envoi de l'alerte impossible : %v", err)

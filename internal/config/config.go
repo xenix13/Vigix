@@ -11,17 +11,31 @@ import (
 
 // Config est le contenu de vigix.yaml.
 type Config struct {
-	Site       string    `yaml:"site"`     // nom du site ou du client, préfixe des alertes
-	Interval   Duration  `yaml:"interval"` // intervalle entre deux collectes (défaut 30s)
-	Ntfy       Ntfy      `yaml:"ntfy"`
-	Email      Email     `yaml:"email"`
-	Telegram   Telegram  `yaml:"telegram"`
-	Webhooks   []Webhook `yaml:"webhooks"`
-	AlertAfter int       `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
-	Proxmox    Proxmox   `yaml:"proxmox"`
-	Windows    Windows   `yaml:"windows"`
-	API        API       `yaml:"api"`
-	Targets    []Target  `yaml:"targets"`
+	Site       string     `yaml:"site"`     // nom du site ou du client, préfixe des alertes
+	Interval   Duration   `yaml:"interval"` // intervalle entre deux collectes (défaut 30s)
+	Ntfy       Ntfy       `yaml:"ntfy"`
+	Email      Email      `yaml:"email"`
+	Telegram   Telegram   `yaml:"telegram"`
+	Webhooks   []Webhook  `yaml:"webhooks"`
+	AlertAfter int        `yaml:"alert_after"` // échecs consécutifs avant alerte (défaut 3)
+	Proxmox    Proxmox    `yaml:"proxmox"`
+	Windows    Windows    `yaml:"windows"`
+	API        API        `yaml:"api"`
+	Hub        Hub        `yaml:"hub"`
+	Federation Federation `yaml:"federation"`
+	Targets    []Target   `yaml:"targets"`
+}
+
+// Hub : cet agent rassemble les autres agents du site et envoie les alertes pour tous.
+type Hub struct {
+	Enabled bool `yaml:"enabled"`
+}
+
+// Federation règle l'adhésion de cet agent à un hub.
+type Federation struct {
+	Disabled bool   `yaml:"disabled"` // true : agent autonome, ni annonce ni adhésion
+	Hub      string `yaml:"hub"`      // adresse du hub (ip:port) s'il est dans un autre réseau
+	Silent   bool   `yaml:"silent"`   // true : pas d'annonces UDP sur le réseau (hub joint par son adresse)
 }
 
 // API expose l'état de l'agent à l'appli Vigix (HTTPS + jeton).
