@@ -27,6 +27,12 @@ Onglet **Carte** de l'appli : un schéma façon UniFi qui se lit de gauche à dr
 - **Logique** : qui fait quoi. La box, puis les agents Vigix avec leurs VM, LXC et conteneurs, puis les appareils rangés par type (serveurs, postes, téléphones, imprimantes…). Un agent installé dans une VM se range tout seul sous elle (même adresse MAC), et un appareil scanné qui est en fait une VM n'apparaît pas en double.
 - **Physique** : qui est branché où. Les switchs grand public ne disent pas qui est branché sur quel port : touche un équipement → **Branché sur…** et choisis le switch ou la borne. Le lien est enregistré sur le hub (`map.uplinks` dans `vigix.yaml`). Sans lien renseigné, l'équipement est rattaché à la box ; s'il n'y a qu'une borne Wi-Fi, les téléphones et tablettes y sont rattachés (lien « supposé », en italique).
 
+## Mises à jour
+
+- **Agents** : appli → onglet **Pile** → **Mettre à jour la pile**. Le hub met à jour les agents de secours un par un (chacun télécharge, vérifie, redémarre et doit revenir avec la nouvelle version), puis lui-même en dernier. En ligne de commande : `vigix update` (ou `vigix update --check`).
+- **Appli Android** : menu du site → **Mises à jour** → **Installer** ; Android demande confirmation.
+- Les versions sont publiées dans le dépôt public [xenix13/vigix-releases](https://github.com/xenix13/vigix-releases) (fichiers compilés seulement, le code reste privé). Chaque version publie `SHA256SUMS` signé (Ed25519) : agents et appli refusent tout fichier dont l'empreinte ne figure pas dans une liste correctement signée. L'ancienne version de l'agent est gardée à côté (`vigix.previous`).
+
 ## Numérotation des versions
 
 - **0.x.y** : pré-versions de test.

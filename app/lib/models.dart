@@ -441,3 +441,59 @@ class StackInfo {
         .toList(),
   );
 }
+
+/// Versions des agents de la pile et mise à jour en cours.
+class AgentUpdates {
+  final String current;
+  final String? latest, checkError, url;
+  final bool available, canUpdate, running;
+  final String? target, error;
+  final List<({String host, String version, bool online, bool self})> agents;
+  final List<({String host, String from, String state, String? error})> steps;
+  const AgentUpdates({
+    required this.current,
+    this.latest,
+    this.checkError,
+    this.url,
+    this.available = false,
+    this.canUpdate = false,
+    this.running = false,
+    this.target,
+    this.error,
+    this.agents = const [],
+    this.steps = const [],
+  });
+
+  factory AgentUpdates.fromJson(Map<String, dynamic> j) {
+    final up = (j['update'] as Map<String, dynamic>?) ?? {};
+    return AgentUpdates(
+      current: j['current'] as String? ?? '',
+      latest: j['latest'] as String?,
+      checkError: j['check_error'] as String?,
+      url: j['url'] as String?,
+      available: j['available'] as bool? ?? false,
+      canUpdate: j['can_update'] as bool? ?? false,
+      running: up['running'] as bool? ?? false,
+      target: up['target'] as String?,
+      error: up['error'] as String?,
+      agents: [
+        for (final a in (j['agents'] as List? ?? []).cast<Map<String, dynamic>>())
+          (
+            host: a['host'] as String? ?? '',
+            version: a['version'] as String? ?? '',
+            online: a['online'] as bool? ?? false,
+            self: a['self'] as bool? ?? false,
+          ),
+      ],
+      steps: [
+        for (final st in (up['steps'] as List? ?? []).cast<Map<String, dynamic>>())
+          (
+            host: st['host'] as String? ?? '',
+            from: st['from'] as String? ?? '',
+            state: st['state'] as String? ?? 'waiting',
+            error: st['error'] as String?,
+          ),
+      ],
+    );
+  }
+}

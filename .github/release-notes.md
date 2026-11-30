@@ -35,6 +35,7 @@ La configuration guidée s'occupe du reste : rôle de hub, Proxmox, scan du rés
 - API locale HTTPS (certificat épinglé, jeton)
 - Appli Flutter : vue d'ensemble, agents, multi-sites, appairage par QR code
 - Notifications chiffrées dans l'appli (sans appli ntfy)
+- **Mises à jour depuis l'appli** : la pile d'agents (secours d'abord, maître en dernier) et l'appli Android ; versions signées, vérifiées avant installation
 - **Pile maître / secours** (comme un stack de switchs) : si le hub tombe, un autre agent prend le relais en 30 s (alertes, appli, accès distant) et lui rend la main à son retour ; onglet **Pile** dans l'appli (priorités, bascule de test)
 - **Carte** : vue logique = topologie de tes hôtes (VM / LXC en cercle, conteneurs repliés qui s'ouvrent en éventail), vue physique en étoile autour de la box
 - Historique des graphiques sauvegardé sur disque

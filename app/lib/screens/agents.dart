@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -16,6 +18,8 @@ class AgentsView extends StatefulWidget {
 class _AgentsViewState extends State<AgentsView> {
   List<Member>? _agents;
   StackInfo? _stack;
+  AgentUpdates? _updates;
+  Timer? _follow; // suivi d'une mise à jour en cours
   Object? _error;
 
   VigixApi get _api => VigixApi(widget.site);
@@ -29,6 +33,7 @@ class _AgentsViewState extends State<AgentsView> {
   Future<void> _load() async {
     try {
       final st = await _api.stack();
+      final up = await _api.updates();
       List<Member> a;
       try {
         a = await _api.agents();
@@ -40,6 +45,7 @@ class _AgentsViewState extends State<AgentsView> {
       setState(() {
         _agents = a;
         _stack = st;
+        _updates = up;
         _error = null;
       });
     } catch (e) {
@@ -98,6 +104,7 @@ class _AgentsViewState extends State<AgentsView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          if (_updates != null) ..._updateSection(context, _updates!),
           if (_stack != null) ..._stackSection(context, _stack!),
           if (pending.isNotEmpty) ...[
             Padding(
@@ -298,5 +305,142 @@ class _AgentsViewState extends State<AgentsView> {
       ),
     );
     if (ok == true) await _do(() => _api.setPriority(m.id, value.round()), 'Priorité enregistrée');
+  }
+
+  @override
+  void dispose() {
+    _follow?.cancel();
+    super.dispose();
+  }
+
+  List<Widget> _updateSection(BuildContext context, AgentUpdates u) {
+    final t = Theme.of(context).textTheme;
+    final latest = u.latest;
+    Widget stepIcon(String state) => switch (state) {
+      'done' => const Icon(Icons.check_circle, color: Vx.ok, size: 20),
+      'failed' => const Icon(Icons.error, color: Vx.critical, size: 20),
+      'skipped' => const Icon(Icons.remove_circle_outline, color: Vx.dim, size: 20),
+      'updating' => const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+      _ => const Icon(Icons.schedule, color: Vx.muted, size: 20),
+    };
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+        child: Text('Mises à jour', style: t.titleMedium),
+      ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                latest == null
+                    ? 'Impossible de vérifier les versions : ${u.checkError ?? 'pas de réponse'}'
+                    : (u.available ? 'Version $latest disponible' : 'Tous les agents sont à jour ($latest)'),
+                style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              if (u.running || u.steps.isNotEmpty)
+                for (final st in u.steps)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        stepIcon(st.state),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(st.host)),
+                        Text(
+                          st.error ?? (st.state == 'done' ? (u.target ?? '') : st.from),
+                          style: t.bodySmall?.copyWith(color: st.error != null ? Vx.critical : Vx.muted),
+                        ),
+                      ],
+                    ),
+                  )
+              else
+                for (final a in u.agents)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Icon(
+                          !a.online
+                              ? Icons.cloud_off
+                              : (latest != null && a.version != latest ? Icons.arrow_circle_up : Icons.check_circle),
+                          size: 18,
+                          color: !a.online ? Vx.dim : (latest != null && a.version != latest ? Vx.warning : Vx.ok),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(a.host)),
+                        Text(a.online ? a.version : 'hors ligne', style: t.bodySmall?.copyWith(color: Vx.muted)),
+                      ],
+                    ),
+                  ),
+              if (u.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(u.error!, style: t.bodySmall?.copyWith(color: Vx.critical)),
+                ),
+              if (u.running)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Les secours se mettent à jour un par un, le maître en dernier : la surveillance continue.',
+                    style: t.bodySmall?.copyWith(color: Vx.muted),
+                  ),
+                )
+              else if (u.available && u.canUpdate)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.system_update_alt),
+                    label: Text('Mettre à jour la pile en $latest'),
+                    onPressed: _confirmUpdate,
+                  ),
+                )
+              else if (u.available)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'La mise à jour se lance quand le hub est maître.',
+                    style: t.bodySmall?.copyWith(color: Vx.muted),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _confirmUpdate() async {
+    final u = _updates!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Mettre à jour en ${u.latest} ?'),
+        content: const Text(
+          'Chaque agent télécharge la nouvelle version, vérifie sa signature, puis redémarre. Les agents de secours '
+          'passent d\'abord, un par un ; le maître en dernier, pendant qu\'un secours à jour prend le relais.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mettre à jour')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _do(_api.startUpdate, 'Mise à jour lancée');
+    _follow?.cancel();
+    _follow = Timer.periodic(const Duration(seconds: 4), (timer) async {
+      try {
+        final up = await _api.updates();
+        if (!mounted) return;
+        setState(() => _updates = up);
+        if (up == null || !up.running) timer.cancel();
+      } catch (_) {
+        // le maître redémarre : on réessaie au prochain passage
+      }
+    });
   }
 }

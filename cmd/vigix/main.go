@@ -60,6 +60,9 @@ func main() {
 			os.Exit(runCheckConfig(os.Args[2:]))
 		case "api":
 			os.Exit(runAPIInfo(os.Args[2:]))
+		case "update":
+			runUpdate(os.Args[2:])
+			return
 		case "pair":
 			os.Exit(runPair(os.Args[2:]))
 		case "hub":
@@ -164,6 +167,7 @@ func runAgent(ctx context.Context, args []string) {
 			}
 			opts.ExtraToken = pl.token
 			opts.Stack = pl
+			opts.Update = &updater{pile: pl}
 			handler := startAPI(cfg, cert, fp, active, store, opts)
 			pl.remote = &remote{ctx: ctx, handler: handler, off: cfg.API.NoRemote}
 			// Accès distant : canal propre à l'agent ; un membre qui prend le relais

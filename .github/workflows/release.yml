@@ -63,7 +63,7 @@ jobs:
       - name: Vulnérabilités connues (Go et dépendances)
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Paquets
-        run: make dist VERSION=${{ inputs.version }}
+        run: make dist VERSION=${{ inputs.version }} VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: agents
@@ -96,7 +96,8 @@ jobs:
       - name: "APK (un par type de processeur, plus léger)"
         run: |
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm \
-            --build-name=${{ inputs.version }} --build-number=${{ github.run_number }}
+            --build-name=${{ inputs.version }} --build-number=${{ github.run_number }} \
+            --dart-define=VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY }}
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../vigix-android.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../vigix-android-armv7.apk
       - uses: actions/upload-artifact@v4
@@ -116,6 +117,19 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Empreintes et signature (SHA256SUMS, SHA256SUMS.sig)
+        env:
+          VIGIX_SIGNING_KEY: ${{ secrets.VIGIX_SIGNING_KEY }}
+        run: |
+          (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          if [ -z "$VIGIX_SIGNING_KEY" ]; then
+            echo "::warning::Secret VIGIX_SIGNING_KEY absent : version non signée, les mises à jour depuis l'appli la refuseront"
+          else
+            go run ./tools/sign out/SHA256SUMS > out/SHA256SUMS.sig
+          fi
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}
@@ -129,3 +143,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit v${{ inputs.version }} --repo ${{ github.repository }} --draft=false --prerelease=${{ inputs.prerelease }}
+      - name: Copie vers le dépôt public des versions (xenix13/vigix-releases)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          V: ${{ inputs.version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Secret RELEASES_TOKEN absent : version non copiée dans vigix-releases (pas de mise à jour depuis l'appli)"
+            exit 0
+          fi
+          pre=""; [ "${{ inputs.prerelease }}" = "true" ] && pre="--prerelease"
+          gh release create "v$V" out/* --repo xenix13/vigix-releases --title "Vigix $V" \
+            --notes-file .github/release-notes.md --draft $pre
+          gh release edit "v$V" --repo xenix13/vigix-releases --draft=false $pre

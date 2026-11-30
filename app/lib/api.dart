@@ -134,6 +134,20 @@ class VigixApi {
     }
   }
 
+  /// Versions des agents et dernière version publiée ; null si l'agent est trop ancien.
+  Future<AgentUpdates?> updates() async {
+    try {
+      final j = await _call('GET', '/api/update') as Map<String, dynamic>?;
+      return j == null ? null : AgentUpdates.fromJson(j);
+    } on VigixException catch (e) {
+      if (e.unreachable) rethrow;
+      return null;
+    }
+  }
+
+  /// Met la pile à jour : les secours un par un, le maître en dernier.
+  Future<void> startUpdate() => _call('POST', '/api/update');
+
   /// Le maître cède sa place (10 minutes) : pour tester la relève.
   Future<void> switchover() => _call('POST', '/api/stack/switchover');
 

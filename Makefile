@@ -1,5 +1,6 @@
 VERSION ?= 0.0.0-dev
-LDFLAGS := -s -w -X main.version=$(VERSION)
+VIGIX_PUBLIC_KEY ?=
+LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/xenix13/vigix/internal/update.PublicKey=$(VIGIX_PUBLIC_KEY)
 
 .PHONY: build run test clean release windows dist
 

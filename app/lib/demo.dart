@@ -6,6 +6,32 @@ class Demo {
   static final _accepted = <String>{};
   static final _muted = <String>{'cible|Téléphone de Julie', 'cible|Poste de Marc'};
   static bool _switched = false;
+  static bool _updated = false;
+
+  static Map<String, dynamic> _update() {
+    final v = _updated ? '0.14.0' : '0.13.2';
+    return {
+      'current': v,
+      'latest': '0.14.0',
+      'available': !_updated,
+      'can_update': true,
+      'agents': [
+        {'host': 'pve', 'version': v, 'online': true, 'self': true},
+        {'host': 'srv-docker', 'version': v, 'online': true},
+        {'host': 'srv-ad', 'version': v, 'online': true},
+      ],
+      'update': {
+        'running': false,
+        if (_updated) 'target': '0.14.0',
+        if (_updated)
+          'steps': [
+            {'host': 'srv-ad', 'from': '0.13.2', 'state': 'done'},
+            {'host': 'srv-docker', 'from': '0.13.2', 'state': 'done'},
+            {'host': 'pve', 'from': '0.13.2', 'state': 'done'},
+          ],
+      },
+    };
+  }
 
   static Map<String, dynamic> _stack() {
     Map<String, dynamic> m(String id, String host, String role, int prio, String ip) => {
@@ -41,6 +67,10 @@ class Demo {
     if (path == '/api/status') return _status();
     if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
     if (path == '/api/stack') return _stack();
+    if (path == '/api/update') {
+      if (method == 'POST') _updated = true;
+      return _update();
+    }
     if (path == '/api/stack/switchover') {
       _switched = !_switched;
       return {'ok': true};

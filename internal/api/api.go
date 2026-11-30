@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"io"
@@ -87,6 +88,15 @@ type Options struct {
 	ExtraToken func() string
 	// Stack : fonctionnement en pile (maître / secours).
 	Stack Stack
+	// Update : mises à jour des agents depuis l'appli.
+	Update Updater
+}
+
+// Updater met à jour la pile d'agents.
+type Updater interface {
+	View(ctx context.Context) any
+	Start(ctx context.Context) error
+	Self(ctx context.Context, version string) error
 }
 
 // Stack est le rôle de l'agent dans la pile.
@@ -259,6 +269,34 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 				return
 			}
 			writeJSON(w, req)
+		})))
+	}
+
+	// Mises à jour :
+	//	GET  /api/update        versions de la pile et dernière version publiée
+	//	POST /api/update        met la pile à jour (secours d'abord, maître en dernier)
+	//	POST /api/update/self   cet agent se met à jour (demandé par le maître, jeton propre)
+	if up := opt.Update; up != nil {
+		mux.Handle("GET /api/update", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, up.View(r.Context()))
+		})))
+		mux.Handle("POST /api/update", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := up.Start(r.Context()); err != nil {
+				writeError(w, http.StatusConflict, err)
+				return
+			}
+			writeJSON(w, up.View(r.Context()))
+		})))
+		mux.Handle("POST /api/update/self", authorize(token, nil, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				Version string `json:"version"`
+			}
+			_ = json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req)
+			if err := up.Self(r.Context(), req.Version); err != nil {
+				writeError(w, http.StatusConflict, err)
+				return
+			}
+			writeJSON(w, map[string]bool{"ok": true})
 		})))
 	}
 

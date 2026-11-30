@@ -10,6 +10,7 @@ import 'dashboard.dart';
 import 'devices.dart';
 import 'machines.dart';
 import 'map.dart';
+import 'about.dart';
 import '../widgets/logo.dart';
 import '../push/service.dart';
 import '../site_controller.dart';
@@ -213,6 +214,8 @@ class _SitePicker extends StatelessWidget {
           onAdd();
         } else if (v == 'notifs') {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(store: store)));
+        } else if (v == 'about') {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AboutScreen()));
         } else if (v == 'manage') {
           onManage(current);
         } else if (v is Site) {
@@ -244,6 +247,12 @@ class _SitePicker extends StatelessWidget {
           value: 'notifs',
           child: Row(
             children: [Icon(Icons.notifications_outlined, size: 18), SizedBox(width: 12), Text('Notifications')],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'about',
+          child: Row(
+            children: [Icon(Icons.system_update_outlined, size: 18), SizedBox(width: 12), Text('Mises à jour')],
           ),
         ),
         const PopupMenuItem(

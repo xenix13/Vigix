@@ -2,6 +2,8 @@
     <!-- Connexion aux agents Vigix du réseau local -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Mises à jour de l'appli : installer l'APK téléchargé (l'utilisateur confirme). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Scan du QR code d'appairage -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Notifications de Vigix : écoute des alertes en arrière-plan -->
@@ -39,6 +41,16 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- Mises à jour de l'appli (APK téléchargé, signé, vérifié avant installation). -->
+        <provider
+            android:name="sk.fourq.otaupdate.OtaUpdateFileProvider"
+            android:authorities="${applicationId}.ota_update_provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/filepaths" />
+        </provider>
         <!-- Icône de la notification permanente (service d'écoute des alertes). -->
         <meta-data
             android:name="fr.vigix.vigix.NOTIFICATION_ICON"
