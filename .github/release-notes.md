@@ -38,6 +38,7 @@ La configuration guidée s'occupe du reste : rôle de hub, Proxmox, scan du rés
 - **Pile maître / secours** (comme un stack de switchs) : si le hub tombe, un autre agent prend le relais en 30 s (alertes, appli, accès distant) et lui rend la main à son retour ; onglet **Pile** dans l'appli (priorités, bascule de test)
 - **Carte** : vue logique = topologie de tes hôtes (VM / LXC en cercle, conteneurs repliés qui s'ouvrent en éventail), vue physique en étoile autour de la box
 - Historique des graphiques sauvegardé sur disque
+- **SMART derrière un contrôleur RAID** (HPE Smart Array, Dell PERC, LSI) : les disques physiques sont lus à travers le contrôleur ; sinon, un message explique pourquoi
 - **Logo « la vigie »** : icône de l'appli (Android, iOS, web), icône des notifications
 - **Nouveau thème** sombre graphite et bleu-violet ; carte radiale animée (trafic sur les câbles, Wi-Fi en pointillés roses, pannes qui pulsent)
 - **Alertes réservées aux hôtes** par défaut (box, switch, borne, NAS, serveurs…) ; tout autre appareil s'active individuellement dans l'appli

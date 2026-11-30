@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,15 +55,83 @@ func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
 	}
 
 	var res []check.Result
+	seen := map[string]bool{} // numéros de série : un disque vu deux fois n'est compté qu'une fois
+	add := func(r check.Result) {
+		if sn := r.Labels["serial"]; sn != "" {
+			if seen[sn] {
+				return
+			}
+			seen[sn] = true
+		}
+		res = append(res, r)
+	}
 	for _, d := range scan.Devices {
-		// -n standby : ne pas réveiller un disque en veille (code de sortie 2 dans ce cas)
-		raw, _ := exec.CommandContext(ctx, "smartctl", "-a", "-j", "-n", "standby", "-d", d.Type, d.Name).Output()
+		raw := read(ctx, d.Name, d.Type)
 		if r, ok := Evaluate(d.Name, raw); ok {
-			res = append(res, r)
+			add(r)
+			continue
+		}
+		// Pas de SMART : souvent un volume logique présenté par un contrôleur RAID
+		// matériel. On interroge alors les disques physiques derrière lui.
+		ctrl, kind := Controller(raw)
+		if kind == "" {
+			continue // disque virtuel (VM), clé USB… : rien à surveiller
+		}
+		found := 0
+		misses := 0
+		for n := 0; n < 32 && misses < 4; n++ {
+			dt := fmt.Sprintf("%s,%d", kind, n)
+			if r, ok := Evaluate(fmt.Sprintf("%s [%s]", d.Name, dt), read(ctx, d.Name, dt)); ok {
+				r.Labels["controller"] = ctrl
+				add(r)
+				found++
+				misses = 0
+			} else {
+				misses++
+			}
+		}
+		if found == 0 {
+			res = append(res, check.Result{Check: "smart", Target: ctrl + " (" + d.Name + ")", Time: time.Now(),
+				Status: check.Unknown, Labels: map[string]string{"device": d.Name, "controller": ctrl},
+				Message: "Disques cachés derrière le contrôleur RAID " + ctrl + " : SMART illisible. " +
+					"Passe le contrôleur en mode HBA, ou surveille les disques depuis son interface (iLO, iDRAC)."})
 		}
 	}
 	s.cache, s.last = res, time.Now()
 	return res, nil
+}
+
+// read lance smartctl sur un disque ; -n standby : ne pas réveiller un disque
+// en veille (code de sortie 2 dans ce cas).
+func read(ctx context.Context, dev, typ string) []byte {
+	raw, _ := exec.CommandContext(ctx, "smartctl", "-a", "-j", "-n", "standby", "-d", typ, dev).Output()
+	return raw
+}
+
+// Controller reconnaît un volume logique de contrôleur RAID matériel dans la
+// réponse de smartctl et renvoie son nom et le type smartctl pour joindre les
+// disques physiques (cciss : HPE Smart Array ; megaraid : Dell PERC, LSI, Broadcom).
+func Controller(raw []byte) (name, kind string) {
+	var r struct {
+		ModelName string `json:"model_name"`
+		Vendor    string `json:"scsi_vendor"`
+		Product   string `json:"scsi_product"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return "", ""
+	}
+	v, p := strings.ToUpper(r.Vendor), strings.ToUpper(r.Product+" "+r.ModelName)
+	switch {
+	case (v == "HP" || v == "HPE" || v == "COMPAQ") && strings.Contains(p, "LOGICAL VOLUME"):
+		return "HPE Smart Array", "cciss"
+	case strings.Contains(p, "PERC") || v == "DELL" && strings.Contains(p, "VIRTUAL"):
+		return "Dell PERC", "megaraid"
+	case v == "LSI" || v == "AVAGO" || v == "BROADCOM" || strings.Contains(p, "MR9") || strings.Contains(p, "MEGARAID"):
+		return "LSI / Broadcom MegaRAID", "megaraid"
+	case strings.Contains(p, "LOGICAL VOLUME") || strings.Contains(p, "VIRTUAL DISK") && v != "QEMU" && v != "VMWARE":
+		return strings.TrimSpace(r.Vendor + " " + r.Product), "megaraid"
+	}
+	return "", ""
 }
 
 // report est la partie utile de « smartctl -a -j ».

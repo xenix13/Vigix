@@ -30,3 +30,17 @@ func TestEvaluate(t *testing.T) {
 		}
 	}
 }
+
+func TestController(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"scsi_vendor":"HP","scsi_product":"LOGICAL VOLUME"}`:    "cciss",
+		`{"scsi_vendor":"DELL","scsi_product":"PERC H730P Mini"}`: "megaraid",
+		`{"scsi_vendor":"AVAGO","scsi_product":"MR9361-8i"}`:      "megaraid",
+		`{"scsi_vendor":"QEMU","scsi_product":"QEMU HARDDISK"}`:   "",
+		`{"model_name":"Samsung SSD 870 EVO 1TB"}`:                "",
+	} {
+		if _, got := Controller([]byte(raw)); got != want {
+			t.Errorf("%s : %q, attendu %q", raw, got, want)
+		}
+	}
+}
