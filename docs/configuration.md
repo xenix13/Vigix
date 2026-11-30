@@ -175,6 +175,23 @@ Sans `ports` ni `urls`, la cible est vérifiée par **ping**.
 
 Une page qui demande un mot de passe (401 / 403) compte comme **en service** ; une erreur 5xx ou une absence de réponse, comme **en panne**.
 
+### Pile (maître et secours)
+
+```yaml
+stack:
+  no_preempt: false   # true : après une panne, le maître reste en attente au lieu de reprendre la main
+```
+
+Fichiers créés à côté de `vigix.yaml` (droits restreints, ils contiennent des jetons) :
+
+| Fichier | Où | Contenu |
+|---|---|---|
+| `stack.json` | agents de secours | état copié par le maître : canaux d'alerte, clés de l'appli, appareils, agents de la pile et leurs jetons |
+| `stack-priorities.json` | hub | priorités réglées depuis l'appli |
+| `history.json` | tous | historique des graphiques (24 h), sauvegardé toutes les 5 minutes et à l'arrêt |
+
+Retirer un agent de la pile : `vigix hub remove <machine>` sur le hub, puis supprimer son `stack.json`.
+
 ### Carte du réseau
 
 Liens de la vue physique : sur quel équipement chaque appareil est branché. Se règle depuis l'appli (onglet **Carte** → un équipement → **Branché sur…**), qui l'écrit ici, sur le hub. Les noms sont ceux affichés dans l'appli (nom de la cible, nom de la machine).

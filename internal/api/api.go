@@ -16,6 +16,7 @@ import (
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/federation"
 	"github.com/xenix13/vigix/internal/history"
+	"github.com/xenix13/vigix/internal/stack"
 )
 
 // Mutate modifie la dernière collecte sur place (ex. une alerte coupée depuis l'appli
@@ -81,6 +82,20 @@ type Options struct {
 	// Carte : liens « branché sur » (vue physique), lus et modifiés par l'appli.
 	Uplinks   func() map[string]string
 	SetUplink func(node, parent string) error
+	// ExtraToken : jeton supplémentaire accepté (celui de la pile, pour l'appli
+	// et les autres agents quand cet agent prend le relais).
+	ExtraToken func() string
+	// Stack : fonctionnement en pile (maître / secours).
+	Stack Stack
+}
+
+// Stack est le rôle de l'agent dans la pile.
+type Stack interface {
+	Status() stack.Status
+	View() any
+	Sync(*stack.State) error
+	Switchover() error
+	SetPriority(id string, priority int) error
 }
 
 // Handler renvoie les routes de l'API :
@@ -97,7 +112,7 @@ type Options struct {
 //	DELETE /api/agents/{id}         refuser une demande ou retirer un agent
 func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	mux := http.NewServeMux()
-	auth := func(next http.Handler) http.Handler { return authorize(token, store, next) }
+	auth := func(next http.Handler) http.Handler { return authorize(token, opt.ExtraToken, store, next) }
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "id": opt.ID, "hub": opt.Hub != nil})
 	})
@@ -198,6 +213,55 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		})))
 	}
 
+	// Pile :
+	//	GET  /api/stack/status   rôle de cet agent (interrogé par les autres agents)
+	//	GET  /api/stack          agents de la pile, maître et secours (pour l'appli)
+	//	POST /api/stack/sync     état copié par le maître (jeton propre de l'agent)
+	//	POST /api/stack/switchover  le maître cède sa place (test de bascule)
+	//	PUT  /api/stack/priority {"id":…,"priority":…}
+	if st := opt.Stack; st != nil {
+		mux.Handle("GET /api/stack/status", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, st.Status())
+		})))
+		mux.Handle("GET /api/stack", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, st.View())
+		})))
+		mux.Handle("POST /api/stack/sync", authorize(token, nil, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var in stack.State
+			if err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&in); err != nil {
+				http.Error(w, `{"error":"état illisible"}`, http.StatusBadRequest)
+				return
+			}
+			if err := st.Sync(&in); err != nil {
+				writeError(w, http.StatusConflict, err)
+				return
+			}
+			writeJSON(w, map[string]bool{"ok": true})
+		})))
+		mux.Handle("POST /api/stack/switchover", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := st.Switchover(); err != nil {
+				writeError(w, http.StatusConflict, err)
+				return
+			}
+			writeJSON(w, map[string]bool{"ok": true})
+		})))
+		mux.Handle("PUT /api/stack/priority", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				ID       string `json:"id"`
+				Priority int    `json:"priority"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil || req.ID == "" {
+				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				return
+			}
+			if err := st.SetPriority(req.ID, req.Priority); err != nil {
+				writeError(w, http.StatusConflict, err)
+				return
+			}
+			writeJSON(w, req)
+		})))
+	}
+
 	if h := opt.Hub; h != nil {
 		mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
 			var req federation.JoinRequest
@@ -243,10 +307,16 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 
 // authorize exige « Authorization: Bearer <jeton> » (comparaison à temps constant)
 // et note les interrogations du hub (en-tête X-Vigix-Hub).
-func authorize(token string, store *Store, next http.Handler) http.Handler {
+func authorize(token string, extra func() string, store *Store, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+		ok := token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1
+		if !ok && extra != nil {
+			if e := extra(); len(e) >= 24 {
+				ok = subtle.ConstantTimeCompare([]byte(got), []byte(e)) == 1
+			}
+		}
+		if !ok {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="vigix"`)
 			http.Error(w, `{"error":"jeton manquant ou invalide"}`, http.StatusUnauthorized)
 			return
@@ -256,6 +326,12 @@ func authorize(token string, store *Store, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func writeError(w http.ResponseWriter, code int, err error) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

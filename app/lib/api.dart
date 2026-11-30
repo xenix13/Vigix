@@ -52,7 +52,7 @@ class VigixApi {
           method,
           Uri.parse('$base$path'),
           token: site.token,
-          fingerprint: site.fingerprint,
+          fingerprints: site.fingerprints,
           payload: body,
         );
         _working[site.id] = base;
@@ -122,6 +122,23 @@ class VigixApi {
   /// Indique sur quel équipement « node » est branché (parent vide : retire le lien).
   Future<void> setUplink(String node, String parent) =>
       _call('PUT', '/api/map/uplink', payload: {'node': node, 'parent': parent});
+
+  /// La pile d'agents (maître et secours) ; null si l'agent est trop ancien.
+  Future<StackInfo?> stack() async {
+    try {
+      final j = await _call('GET', '/api/stack') as Map<String, dynamic>?;
+      return j == null ? null : StackInfo.fromJson(j);
+    } on VigixException catch (e) {
+      if (e.unreachable) rethrow;
+      return null;
+    }
+  }
+
+  /// Le maître cède sa place (10 minutes) : pour tester la relève.
+  Future<void> switchover() => _call('POST', '/api/stack/switchover');
+
+  Future<void> setPriority(String id, int priority) =>
+      _call('PUT', '/api/stack/priority', payload: {'id': id, 'priority': priority});
 
   Future<void> accept(String id) => _call('POST', '/api/agents/$id/accept');
 

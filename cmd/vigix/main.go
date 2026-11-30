@@ -135,33 +135,61 @@ func runAgent(ctx context.Context, args []string) {
 
 	store := &api.Store{}
 	hist := history.New()
-	var hub *federation.Hub
+	histPath := filepath.Join(filepath.Dir(*cfgPath), "history.json")
+	if err := hist.Load(histPath); err != nil {
+		log.Printf("historique sur disque illisible, on repart de zéro : %v", err)
+	}
+	var pl *pile
 	if cfg.API.Token != "" {
 		cert, fp, err := api.EnsureCert(filepath.Dir(*cfgPath))
 		if err != nil {
 			log.Printf("API locale désactivée : certificat impossible à créer : %v", err)
 		} else {
-			var opts api.Options
-			hub, opts = setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
+			hub, opts := setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
+			upGet, upSet := uplinkStore(*cfgPath, cfg.Map.Uplinks)
+			pl = newPile(cfg, *cfgPath, opts.ID, fp, store, hist, tracker, hub, notifier, muted, upGet)
 			opts.History = hist
 			opts.SetAlert = func(chk, target string, alert bool) error {
+				if err := pl.readOnly(); err != nil {
+					return err
+				}
 				return setAlert(*cfgPath, targetsMod, muted, chk, target, alert)
 			}
-			opts.Uplinks, opts.SetUplink = uplinkStore(*cfgPath, cfg.Map.Uplinks)
-			startAPI(ctx, cfg, cert, fp, active, store, opts)
+			opts.Uplinks = pl.relayUplinks(upGet)
+			opts.SetUplink = func(node, parent string) error {
+				if err := pl.readOnly(); err != nil {
+					return err
+				}
+				return upSet(node, parent)
+			}
+			opts.ExtraToken = pl.token
+			opts.Stack = pl
+			handler := startAPI(cfg, cert, fp, active, store, opts)
+			pl.remote = &remote{ctx: ctx, handler: handler, off: cfg.API.NoRemote}
+			// Accès distant : canal propre à l'agent ; un membre qui prend le relais
+			// passe sur celui de la pile.
+			pl.remote.Start(cfg.AppPush)
+			go pl.Run(ctx)
 		}
 	} else {
 		log.Printf("API locale et fédération désactivées (aucun jeton api.token)")
 	}
 
 	cycle := func() {
-		results := collect(ctx, active)
-		if hub != nil { // le hub ajoute les mesures de tous ses agents
+		hub, notifier, mutedNow, extra := (*federation.Hub)(nil), notifier, muted, []check.Check(nil)
+		if pl != nil {
+			hub, notifier, mutedNow, extra = pl.Current()
+		}
+		results := collect(ctx, append(active, extra...))
+		if hub != nil { // le maître ajoute les mesures de tous les agents
 			results = append(results, hub.Poll(ctx)...)
 		}
-		muted.apply(results)
+		mutedNow.apply(results)
 		store.Set(results)
 		hist.Add(results, time.Now())
+		if pl != nil {
+			pl.Push(ctx) // copie de l'état sur les agents en attente
+		}
 		print(results, *asJSON)
 		// Interrogé par son hub, l'agent laisse le hub alerter (pas de doublon).
 		// Si le hub disparaît, l'agent reprend ses propres alertes.
@@ -184,13 +212,21 @@ func runAgent(ctx context.Context, args []string) {
 	}
 	t := time.NewTicker(*interval)
 	defer t.Stop()
+	lastSave := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			log.Println("arrêt de l'agent")
+			_ = hist.Save(histPath)
 			return
 		case <-t.C:
 			cycle()
+			if time.Since(lastSave) > 5*time.Minute {
+				if err := hist.Save(histPath); err != nil {
+					log.Printf("sauvegarde de l'historique impossible : %v", err)
+				}
+				lastSave = time.Now()
+			}
 		}
 	}
 }

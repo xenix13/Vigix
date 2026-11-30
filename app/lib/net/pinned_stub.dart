@@ -4,7 +4,7 @@ Future<(int, String)> pinnedRequest(
   String method,
   Uri url, {
   required String token,
-  required String fingerprint,
+  required List<String> fingerprints,
   String? payload,
 }) async =>
     throw const VigixException('Connexion directe indisponible dans le navigateur : utilise l\'appli mobile ou PC.');

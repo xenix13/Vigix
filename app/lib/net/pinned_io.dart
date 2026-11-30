@@ -16,13 +16,13 @@ Future<(int, String)> pinnedRequest(
   String method,
   Uri url, {
   required String token,
-  required String fingerprint,
+  required List<String> fingerprints,
   String? payload,
 }) async {
-  final want = normalizeFingerprint(fingerprint);
+  final want = fingerprints.map(normalizeFingerprint).toSet();
   final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
     ..connectionTimeout = const Duration(seconds: 4)
-    ..badCertificateCallback = (cert, host, port) => certFingerprint(cert.der) == want;
+    ..badCertificateCallback = (cert, host, port) => want.contains(certFingerprint(cert.der));
   try {
     final req = await client.openUrl(method, url).timeout(const Duration(seconds: 15));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');

@@ -9,10 +9,10 @@ import 'store.dart';
 /// Données d'un site, partagées par tous les onglets : état (toutes les 30 s)
 /// et historique de la dernière heure pour les mini-courbes.
 class SiteController extends ChangeNotifier {
-  final Site site;
+  Site site; // mis à jour quand la pile du site change (adresses de secours)
   final SiteStore? store; // préférences d'affichage (épinglés, sections) ; absent dans les tests
   SiteController(this.site, [this.store]) {
-    store?.addListener(notifyListeners);
+    store?.addListener(_onStore);
     refresh();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
   }
@@ -84,6 +84,7 @@ class SiteController extends ChangeNotifier {
       if (_disposed) return;
       status = s;
       recent = h;
+      _learnStack();
       error = null;
       fetchedAt = DateTime.now();
     } catch (e) {
@@ -94,9 +95,27 @@ class SiteController extends ChangeNotifier {
     notifyListeners();
   }
 
+  DateTime? _stackAt;
+
+  /// Toutes les 5 minutes : adresses et certificats des agents de secours.
+  void _learnStack() {
+    if (store == null || site.demo) return;
+    if (_stackAt != null && DateTime.now().difference(_stackAt!) < const Duration(minutes: 5)) return;
+    _stackAt = DateTime.now();
+    api.stack().then((info) {
+      if (info != null && !_disposed) store!.learnStack(site, info);
+    }, onError: (_) {});
+  }
+
+  void _onStore() {
+    final fresh = store?.sites.where((s) => s.id == site.id).firstOrNull;
+    if (fresh != null) site = fresh;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
-    store?.removeListener(notifyListeners);
+    store?.removeListener(_onStore);
     _disposed = true;
     _timer?.cancel();
     super.dispose();

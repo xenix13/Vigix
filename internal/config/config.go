@@ -28,6 +28,14 @@ type Config struct {
 	Federation Federation `yaml:"federation"`
 	Targets    []Target   `yaml:"targets"`
 	Map        Map        `yaml:"map"`
+	Stack      Stack      `yaml:"stack"`
+}
+
+// Stack règle la pile d'agents (maître et secours, comme un stack de switchs).
+type Stack struct {
+	// NoPreempt : quand le maître revient après une panne, il reste en attente
+	// au lieu de reprendre la main (défaut : il la reprend).
+	NoPreempt bool `yaml:"no_preempt"`
 }
 
 // Hub : cet agent rassemble les autres agents du site et envoie les alertes pour tous.

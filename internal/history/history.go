@@ -1,9 +1,14 @@
 // Package history garde en mémoire 24 h de valeurs chiffrées (CPU, RAM,
 // disques, latence, température...), à raison d'un point par minute, pour
-// les graphiques de l'appli. L'historique repart de zéro au redémarrage.
+// les graphiques de l'appli. Il est sauvegardé sur disque (Save / Load) et
+// copié sur l'agent de secours de la pile (Export / Import).
 package history
 
 import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -157,3 +162,76 @@ func natural(target string) string {
 }
 
 func round(v float64) float64 { return float64(int64(v*10+0.5)) / 10 }
+
+// Export copie les points postérieurs à since (Unix), pour la copie vers
+// l'agent de secours de la pile.
+func (s *Store) Export(since int64) []Series {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []Series
+	for _, se := range s.series {
+		i := sort.Search(len(se.Points), func(i int) bool { return se.Points[i].T >= since })
+		if i == len(se.Points) {
+			continue
+		}
+		c := Series{Check: se.Check, Target: se.Target, Agent: se.Agent, Unit: se.Unit}
+		c.Points = append([]Point(nil), se.Points[i:]...)
+		out = append(out, c)
+	}
+	return out
+}
+
+// Import fusionne des séries reçues (points plus récents ajoutés, les autres ignorés).
+func (s *Store) Import(list []Series) {
+	cutoff := time.Now().Add(-Retention).Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, in := range list {
+		key := in.Check + "|" + in.Target
+		se := s.series[key]
+		if se == nil {
+			se = &Series{Check: in.Check, Target: in.Target, Agent: in.Agent, Unit: in.Unit}
+			s.series[key] = se
+		}
+		for _, p := range in.Points {
+			n := len(se.Points)
+			switch {
+			case p.T < cutoff:
+			case n == 0 || p.T > se.Points[n-1].T:
+				se.Points = append(se.Points, p)
+			case p.T == se.Points[n-1].T:
+				se.Points[n-1].V = p.V
+			}
+		}
+	}
+}
+
+// Save écrit l'historique sur disque (fichier remplacé d'un coup).
+func (s *Store) Save(path string) error {
+	b, err := json.Marshal(s.Export(0))
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Load recharge l'historique sauvegardé (fichier absent : rien à faire).
+func (s *Store) Load(path string) error {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var list []Series
+	if err := json.Unmarshal(b, &list); err != nil {
+		return err
+	}
+	s.Import(list)
+	return nil
+}

@@ -5,6 +5,31 @@ class Demo {
   static final _pending = <String>{'7c1e9a20b4d35f88'};
   static final _accepted = <String>{};
   static final _muted = <String>{'cible|Téléphone de Julie', 'cible|Poste de Marc'};
+  static bool _switched = false;
+
+  static Map<String, dynamic> _stack() {
+    Map<String, dynamic> m(String id, String host, String role, int prio, String ip) => {
+      'id': id,
+      'host': host,
+      'url': 'https://$ip:9100',
+      'fingerprint': '',
+      'role': role,
+      'priority': prio,
+      'self': role == 'master',
+    };
+    return {
+      'master': _switched ? 'b' : 'a',
+      'self': _switched ? 'b' : 'a',
+      'preempt': true,
+      'editable': !_switched,
+      'members': [
+        m('a', 'pve', _switched ? 'standby' : 'master', 200, '192.168.1.10'),
+        m('b', 'srv-docker', _switched ? 'master' : 'standby', 100, '192.168.1.20'),
+        m('c', 'srv-ad', 'standby', 100, '192.168.1.21'),
+      ],
+    };
+  }
+
   static final _uplinks = <String, String>{'NAS Synology': 'Switch bureau', 'Poste de Marc': 'Switch bureau'};
 
   static dynamic call(String method, String path, [Map<String, dynamic>? body]) {
@@ -15,6 +40,11 @@ class Demo {
     }
     if (path == '/api/status') return _status();
     if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
+    if (path == '/api/stack') return _stack();
+    if (path == '/api/stack/switchover') {
+      _switched = !_switched;
+      return {'ok': true};
+    }
     if (path == '/api/map/uplink' && body != null) {
       final parent = body['parent'] as String? ?? '';
       parent.isEmpty ? _uplinks.remove(body['node']) : _uplinks[body['node'] as String] = parent;

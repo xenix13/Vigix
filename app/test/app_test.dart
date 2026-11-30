@@ -201,4 +201,27 @@ void main() {
     expect(find.text('Demandes à valider'), findsNothing);
     expect(find.text('srv-rds'), findsOneWidget);
   });
+
+  testWidgets('pile en démo : maître, secours, bascule', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AgentsView(site: demoSite())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pile'), findsOneWidget);
+    expect(find.textContaining('Maître · priorité 200'), findsOneWidget);
+    expect(find.textContaining('Secours · priorité 100'), findsNWidgets(2));
+    await tester.tap(find.text('Basculer maintenant'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Basculer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Relève en cours'), findsOneWidget);
+    expect(find.text('srv-docker  · répond à l\'appli'), findsOneWidget);
+    // remise en état pour les autres tests
+    await VigixApi(demoSite()).switchover();
+  });
 }

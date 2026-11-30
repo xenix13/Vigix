@@ -1,7 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'models.dart';
 
@@ -104,6 +105,20 @@ class SiteStore extends ChangeNotifier {
     final i = _sites.indexWhere((s) => s.id == site.id);
     if (i < 0) return;
     _sites[i] = _sites[i].copyWith(altUrls: urls);
+    notifyListeners();
+    await _save();
+  }
+
+  /// Mémorise les agents de la pile : si le maître tombe, l'appli bascule sur eux.
+  Future<void> learnStack(Site site, StackInfo info) async {
+    final i = _sites.indexWhere((s) => s.id == site.id);
+    if (i < 0) return;
+    final others = info.members.where((m) => m.url.isNotEmpty && m.fingerprint.isNotEmpty && m.url != site.url);
+    final urls = others.map((m) => m.url).toList()..sort();
+    final fps = others.map((m) => normalizeFingerprint(m.fingerprint)).toSet().toList()..sort();
+    final cur = _sites[i];
+    if (listEquals(urls, cur.stackUrls) && listEquals(fps, cur.stackFingerprints)) return;
+    _sites[i] = cur.copyWith(stackUrls: urls, stackFingerprints: fps);
     notifyListeners();
     await _save();
   }

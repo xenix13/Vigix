@@ -176,11 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedIcon: Icon(Icons.router),
                 label: 'Appareils',
               ),
-              NavigationDestination(
-                icon: Icon(Icons.verified_user_outlined),
-                selectedIcon: Icon(Icons.verified_user),
-                label: 'Agents',
-              ),
+              NavigationDestination(icon: Icon(Icons.layers_outlined), selectedIcon: Icon(Icons.layers), label: 'Pile'),
             ],
           ),
         );

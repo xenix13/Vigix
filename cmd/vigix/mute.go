@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sort"
 	"strings"
 	"sync"
 
@@ -68,4 +69,16 @@ func setAlert(cfgPath string, tg *targets.Targets, muted *muteSet, chk, target s
 	}
 	muted.set(key, !alert)
 	return nil
+}
+
+// list renvoie les clés, triées (copie vers l'agent de secours de la pile).
+func (m *muteSet) list() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]string, 0, len(m.keys))
+	for k := range m.keys {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }

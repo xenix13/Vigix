@@ -97,6 +97,19 @@ vigix hub accept <machine>
 
 Le hub rassemble tout, envoie les alertes pour tout le site et signale un agent qui ne répond plus. Détails : [docs/configuration.md](docs/configuration.md#hub-et-fédération-plusieurs-machines).
 
+### La pile : un maître, des agents de secours
+
+Les agents fonctionnent comme un **stack de switchs**. Le hub est le **maître** ; chaque agent validé devient un agent de **secours** :
+
+- Le maître copie en continu sur les secours ce qu'il faut pour le remplacer : appareils surveillés, alertes coupées, liens de la carte, canaux d'alerte, clés de l'appli et historique des graphiques.
+- Les agents se surveillent entre eux toutes les 10 s. Si le maître ne répond plus pendant **30 s**, le secours le mieux classé **prend le relais** : il surveille les appareils du réseau, envoie les alertes, répond à l'appli et à l'accès distant. Une notification te prévient (« srv-docker a pris le relais »).
+- L'appli connaît les adresses et les certificats des secours : elle **bascule toute seule**, sans rien rescanner.
+- Quand le maître revient, il **reprend la main** (préemption) et te le dit. Pour qu'il reste en attente à la place : `stack: { no_preempt: true }` dans le `vigix.yaml` du hub.
+- Classement : la **priorité** la plus haute (hub 200, autres 100, réglable dans l'appli, onglet **Pile**), puis le plus ancien dans la pile.
+- **Basculer maintenant** (onglet Pile) : le maître cède sa place 10 minutes, pour vérifier que la relève fonctionne.
+
+Limites : pendant la relève, ce que seul le maître voyait de l'intérieur (API Proxmox, disques, conteneurs de sa machine) n'est plus mesuré, mais sa panne est signalée ; les réglages (alertes coupées, liens de la carte) se modifient au retour du maître. Les agents doivent se joindre sur le réseau local (port de l'API, 9100 par défaut).
+
 ## Appli mobile et PC
 
 L'appli Vigix ([app/](app/README.md)) se connecte au hub. Sur le hub :

@@ -71,6 +71,9 @@ func OpenHub(dir, id string) *Hub {
 }
 
 func (h *Hub) save() error {
+	if h.path == "" { // hub de relève, en mémoire
+		return nil
+	}
 	list := h.listLocked()
 	b, _ := json.MarshalIndent(list, "", "  ")
 	tmp := h.path + ".tmp"
@@ -220,6 +223,9 @@ func (h *Hub) Poll(ctx context.Context) []check.Result {
 			m.LastSeen, m.LastError = now, ""
 			status.Status, status.Message = check.OK, fmt.Sprintf("Agent joignable (%d mesures)", len(r.results))
 			for _, x := range r.results {
+				if x.Check == "agent" { // liaisons vues par un agent qui assurait la relève : sans objet ici
+					continue
+				}
 				x.Target = "[" + m.Host + "] " + x.Target
 				if x.Labels == nil {
 					x.Labels = map[string]string{}
@@ -284,3 +290,30 @@ func PinnedClient(fingerprint string, timeout time.Duration) *http.Client {
 		},
 	}}}
 }
+
+// Accepted renvoie les agents validés, avec leurs jetons (usage interne : pile).
+func (h *Hub) Accepted() []Member {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Member
+	for _, m := range h.listLocked() {
+		if m.Accepted {
+			out = append(out, *m)
+		}
+	}
+	return out
+}
+
+// NewStatic crée un hub en mémoire, sans fichier, pour l'agent qui prend le
+// relais du maître : il interroge les agents de la pile déjà validés.
+func NewStatic(id string, members []Member) *Hub {
+	h := &Hub{ID: id, members: map[string]*Member{}}
+	for _, m := range members {
+		m.Accepted = true
+		h.members[m.ID] = &m
+	}
+	return h
+}
+
+// LocalIPToward renvoie l'adresse IP locale utilisée pour joindre url.
+func LocalIPToward(url string) string { return localIPToward(url) }

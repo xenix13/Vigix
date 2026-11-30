@@ -14,6 +14,9 @@ class Site {
   final String fingerprint; // empreinte SHA-256 du certificat, AB:CD:...
   final bool demo;
   final List<String> altUrls; // adresses de secours (VPN, autre réseau), essayées si url ne répond pas
+  // Pile : adresses et certificats des agents qui peuvent prendre le relais du maître.
+  final List<String> stackUrls;
+  final List<String> stackFingerprints;
   // Canal de notifications chiffrées (transmis par le QR code de « vigix pair »).
   final String pushServer;
   final String pushTopic;
@@ -27,6 +30,8 @@ class Site {
     required this.fingerprint,
     this.demo = false,
     this.altUrls = const [],
+    this.stackUrls = const [],
+    this.stackFingerprints = const [],
     this.pushServer = '',
     this.pushTopic = '',
     this.pushKey = '',
@@ -35,7 +40,14 @@ class Site {
   bool get hasPush => pushTopic.isNotEmpty && pushKey.isNotEmpty;
 
   /// Toutes les adresses connues, principale en premier.
-  List<String> get urls => [url, ...altUrls.where((u) => u != url)];
+  /// Toutes les adresses connues : principale, secours saisis, puis agents de la pile.
+  List<String> get urls => [
+    url,
+    ...{...altUrls, ...stackUrls}.where((u) => u != url),
+  ];
+
+  /// Certificats acceptés : celui du hub appairé et ceux des agents de sa pile.
+  List<String> get fingerprints => [fingerprint, ...stackFingerprints];
 
   factory Site.fromJson(Map<String, dynamic> j) => Site(
     id: j['id'] as String,
@@ -45,6 +57,8 @@ class Site {
     fingerprint: j['fingerprint'] as String,
     demo: j['demo'] as bool? ?? false,
     altUrls: (j['alt_urls'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
+    stackUrls: (j['stack_urls'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
+    stackFingerprints: (j['stack_fps'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
     pushServer: j['push_server'] as String? ?? '',
     pushTopic: j['push_topic'] as String? ?? '',
     pushKey: j['push_key'] as String? ?? '',
@@ -58,23 +72,28 @@ class Site {
     'fingerprint': fingerprint,
     'demo': demo,
     'alt_urls': altUrls,
+    'stack_urls': stackUrls,
+    'stack_fps': stackFingerprints,
     'push_server': pushServer,
     'push_topic': pushTopic,
     'push_key': pushKey,
   };
 
-  Site copyWith({String? name, List<String>? altUrls}) => Site(
-    id: id,
-    name: name ?? this.name,
-    url: url,
-    token: token,
-    fingerprint: fingerprint,
-    demo: demo,
-    altUrls: altUrls ?? this.altUrls,
-    pushServer: pushServer,
-    pushTopic: pushTopic,
-    pushKey: pushKey,
-  );
+  Site copyWith({String? name, List<String>? altUrls, List<String>? stackUrls, List<String>? stackFingerprints}) =>
+      Site(
+        id: id,
+        name: name ?? this.name,
+        url: url,
+        token: token,
+        fingerprint: fingerprint,
+        demo: demo,
+        altUrls: altUrls ?? this.altUrls,
+        stackUrls: stackUrls ?? this.stackUrls,
+        stackFingerprints: stackFingerprints ?? this.stackFingerprints,
+        pushServer: pushServer,
+        pushTopic: pushTopic,
+        pushKey: pushKey,
+      );
 
   /// Lit le contenu du QR code affiché par « vigix pair » :
   /// `vigix://pair?u=URL&t=JETON&f=EMPREINTE&n=NOM&a=URL2,URL3`
@@ -365,4 +384,60 @@ class Machine {
     }
     return map.values.toList()..sort((a, b) => a.isHub != b.isHub ? (a.isHub ? -1 : 1) : a.host.compareTo(b.host));
   }
+}
+
+/// Agent de la pile (maître ou secours).
+class StackMember {
+  final String id, host, url, fingerprint, role; // role : master | standby | offline
+  final int priority;
+  final bool self;
+  const StackMember({
+    required this.id,
+    required this.host,
+    required this.url,
+    required this.fingerprint,
+    required this.role,
+    required this.priority,
+    this.self = false,
+  });
+
+  bool get isMaster => role == 'master';
+  bool get offline => role == 'offline';
+
+  factory StackMember.fromJson(Map<String, dynamic> j) => StackMember(
+    id: j['id'] as String,
+    host: j['host'] as String? ?? '',
+    url: j['url'] as String? ?? '',
+    fingerprint: j['fingerprint'] as String? ?? '',
+    role: j['role'] as String? ?? 'standby',
+    priority: (j['priority'] as num?)?.toInt() ?? 100,
+    self: j['self'] as bool? ?? false,
+  );
+}
+
+/// La pile d'agents du site : un maître, des agents de secours.
+class StackInfo {
+  final String master, self;
+  final bool preempt, editable;
+  final List<StackMember> members;
+  const StackInfo({
+    required this.master,
+    required this.self,
+    required this.members,
+    this.preempt = true,
+    this.editable = false,
+  });
+
+  /// L'agent qui répond est-il en train d'assurer la relève ?
+  bool get relay => master == self && members.any((m) => m.self && m.isMaster) && !editable;
+
+  factory StackInfo.fromJson(Map<String, dynamic> j) => StackInfo(
+    master: j['master'] as String? ?? '',
+    self: j['self'] as String? ?? '',
+    preempt: j['preempt'] as bool? ?? true,
+    editable: j['editable'] as bool? ?? false,
+    members: ((j['members'] as List<dynamic>?) ?? [])
+        .map((e) => StackMember.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
 }

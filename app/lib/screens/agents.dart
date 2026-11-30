@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../theme/palette.dart';
 
 /// Agents rattachés au hub : validation des nouvelles demandes, retrait.
 class AgentsView extends StatefulWidget {
@@ -14,6 +15,7 @@ class AgentsView extends StatefulWidget {
 
 class _AgentsViewState extends State<AgentsView> {
   List<Member>? _agents;
+  StackInfo? _stack;
   Object? _error;
 
   VigixApi get _api => VigixApi(widget.site);
@@ -26,10 +28,18 @@ class _AgentsViewState extends State<AgentsView> {
 
   Future<void> _load() async {
     try {
-      final a = await _api.agents();
+      final st = await _api.stack();
+      List<Member> a;
+      try {
+        a = await _api.agents();
+      } on VigixException catch (e) {
+        if (e.unreachable) rethrow;
+        a = []; // agent de secours en relève : pas de liste d'adhésions
+      }
       if (!mounted) return;
       setState(() {
         _agents = a;
+        _stack = st;
         _error = null;
       });
     } catch (e) {
@@ -88,6 +98,7 @@ class _AgentsViewState extends State<AgentsView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          if (_stack != null) ..._stackSection(context, _stack!),
           if (pending.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
@@ -135,7 +146,9 @@ class _AgentsViewState extends State<AgentsView> {
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
             child: Text('Agents du site', style: t.titleMedium),
           ),
-          if (accepted.isEmpty)
+          if (accepted.isEmpty && (_stack?.members.length ?? 0) > 1)
+            const SizedBox.shrink()
+          else if (accepted.isEmpty)
             const Card(
               child: ListTile(
                 leading: Icon(Icons.info_outline),
@@ -167,5 +180,123 @@ class _AgentsViewState extends State<AgentsView> {
         ],
       ),
     );
+  }
+
+  List<Widget> _stackSection(BuildContext context, StackInfo st) {
+    final t = Theme.of(context).textTheme;
+    final members = [...st.members]
+      ..sort((a, b) => a.isMaster != b.isMaster ? (a.isMaster ? -1 : 1) : b.priority.compareTo(a.priority));
+    final canSwitch = members.length > 1 && members.where((m) => !m.offline).length > 1;
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+        child: Text('Pile', style: t.titleMedium),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: Text(
+          members.length > 1
+              ? 'Comme un stack de switchs : le maître surveille tout et copie son état sur les agents de secours. '
+                    'S\'il ne répond plus pendant 30 s, le mieux classé prend le relais.'
+              : 'Un seul agent : installe Vigix sur une deuxième machine pour qu\'elle prenne le relais si celle-ci tombe.',
+          style: t.bodySmall?.copyWith(color: Vx.muted),
+        ),
+      ),
+      if (st.relay)
+        Card(
+          color: const Color(0xFF231B0B),
+          child: ListTile(
+            leading: const Icon(Icons.swap_horiz, color: Vx.warning),
+            title: const Text('Relève en cours'),
+            subtitle: Text(
+              '${members.firstWhere((m) => m.self, orElse: () => members.first).host} remplace le maître. '
+              'Les réglages se modifient à son retour.',
+            ),
+          ),
+        ),
+      Card(
+        child: Column(
+          children: [
+            for (final m in members)
+              ListTile(
+                leading: _roleIcon(m),
+                title: Text(m.host + (m.self ? '  · répond à l\'appli' : '')),
+                subtitle: Text('${_roleLabel(m)} · priorité ${m.priority}'),
+                trailing: st.editable
+                    ? IconButton(
+                        tooltip: 'Changer la priorité',
+                        icon: const Icon(Icons.tune),
+                        onPressed: () => _editPriority(m),
+                      )
+                    : null,
+              ),
+          ],
+        ),
+      ),
+      if (canSwitch && !st.relay)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.swap_horiz),
+            label: const Text('Basculer maintenant'),
+            onPressed: _confirmSwitchover,
+          ),
+        ),
+    ];
+  }
+
+  static Widget _roleIcon(StackMember m) => switch (m.role) {
+    'master' => const Icon(Icons.star_rounded, color: Vx.accent),
+    'offline' => const Icon(Icons.cloud_off, color: Vx.critical),
+    _ => const Icon(Icons.shield_outlined, color: Vx.muted),
+  };
+
+  static String _roleLabel(StackMember m) => switch (m.role) {
+    'master' => 'Maître',
+    'offline' => 'Hors ligne',
+    _ => 'Secours',
+  };
+
+  Future<void> _confirmSwitchover() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Basculer sur un agent de secours ?'),
+        content: const Text(
+          'Le maître cède sa place pendant 10 minutes : le mieux classé des agents de secours prend la main '
+          '(alertes, appli, accès distant). Pratique pour vérifier que la relève fonctionne.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Basculer')),
+        ],
+      ),
+    );
+    if (ok == true) await _do(_api.switchover, 'Bascule demandée : le secours prend la main d\'ici 30 s');
+  }
+
+  Future<void> _editPriority(StackMember m) async {
+    var value = m.priority.toDouble();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('Priorité de ${m.host}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${value.round()}', style: Theme.of(ctx).textTheme.headlineMedium),
+              Slider(value: value, min: 1, max: 255, divisions: 254, onChanged: (v) => set(() => value = v)),
+              const Text('La plus haute priorité est maître ; à égalité, le plus ancien dans la pile.'),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Enregistrer')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) await _do(() => _api.setPriority(m.id, value.round()), 'Priorité enregistrée');
   }
 }
