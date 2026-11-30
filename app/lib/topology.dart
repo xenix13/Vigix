@@ -52,14 +52,6 @@ class MapNode {
   ].join(' · ');
 }
 
-/// Catégories d'appareils de la vue logique, dans l'ordre d'affichage.
-const _groups = [
-  ('Serveurs et services', ['NAS', 'Serveur', 'Contrôleur', 'Interface web', 'Carte de gestion', 'Proxmox']),
-  ('Postes de travail', ['Poste']),
-  ('Téléphones et tablettes', ['Téléphone', 'Tablette']),
-  ('Imprimantes et caméras', ['Imprimante', 'Caméra']),
-];
-
 bool _isGateway(String role) => role.startsWith('Passerelle') || role.startsWith('Routeur');
 bool _isNetwork(String role) => role.startsWith('Switch') || role.startsWith('Borne') || role.startsWith('Routeur');
 bool _isWireless(String role) => role.startsWith('Téléphone') || role.startsWith('Tablette');
@@ -189,22 +181,17 @@ class Topology {
     ..vendor = d.vendor;
 
   /// Vue logique : qui fait quoi sur le réseau (agents, VM, conteneurs, appareils par type).
+  /// Vue logique : les hôtes seulement (machines avec agent, NAS, serveurs),
+  /// chacun avec ses VM, LXC et conteneurs. Le réseau est dans la vue physique.
   MapNode logical() {
     final root = MapNode(site, NodeKind.site);
-    final lan = gateway ?? (MapNode('Réseau local', NodeKind.group));
-    root.children.add(lan);
-    lan.children.addAll(devices.where((d) => d.kind == NodeKind.network));
-    lan.children.addAll(machines);
-    final rest = devices.where((d) => d.kind != NodeKind.network).toList();
-    for (final (title, prefixes) in _groups) {
-      final mine = rest.where((d) => prefixes.any(d.role.startsWith)).toList();
-      if (mine.isEmpty) continue;
-      rest.removeWhere(mine.contains);
-      lan.children.add(MapNode(title, NodeKind.group)..children.addAll(mine));
-    }
-    if (rest.isNotEmpty) lan.children.add(MapNode('Autres appareils', NodeKind.group)..children.addAll(rest));
+    root.children.addAll(machines);
+    root.children.addAll(devices.where((d) => d.kind == NodeKind.device && _isHostDevice(d.role)));
     return root;
   }
+
+  static bool _isHostDevice(String role) =>
+      const ['NAS', 'Serveur', 'Contrôleur', 'Proxmox', 'Hyperviseur', 'Partage SMB'].any(role.startsWith);
 
   /// Équipements physiques, candidats pour « branché sur ».
   List<MapNode> get equipment => [?gateway, ...devices, ...machines.where((m) => m.physical)];

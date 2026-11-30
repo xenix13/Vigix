@@ -6,6 +6,7 @@ import '../site_controller.dart';
 import '../topology.dart';
 import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
+import '../widgets/hosts_diagram.dart';
 import '../widgets/topology_graph.dart';
 import 'machines.dart';
 
@@ -100,13 +101,13 @@ class _MapViewState extends State<MapView> {
             const SizedBox(height: 6),
             Text(
               _physical
-                  ? 'Qui est branché où. Touche un équipement → « Branché sur ». Pointillés verts : Wi-Fi.'
-                  : 'Qui fait quoi : agents, VM, conteneurs et appareils par type.',
+                  ? 'Qui est branché où. Touche un équipement → « Branché sur ». Pointillés roses : Wi-Fi.'
+                  : 'Tes hôtes, avec leurs VM, LXC et conteneurs.',
               style: t.bodySmall,
             ),
             if (_physical && !_uplinksLoaded)
               Text('Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).', style: t.bodySmall),
-            if (!_list)
+            if (!_list && _physical)
               Text('Glisse pour te déplacer, pince pour zoomer, appui long pour replier.', style: t.bodySmall),
           ],
         ),
@@ -117,16 +118,18 @@ class _MapViewState extends State<MapView> {
           children: [
             toolbar,
             Expanded(
-              child: ClipRect(
-                child: TopologyGraph(
-                  key: ValueKey(_physical),
-                  root: root,
-                  isCollapsed: (n) => _collapsed.contains(_key(n)),
-                  onToggle: _toggle,
-                  onTap: (n) => _details(context, n, topo),
-                  iconFor: _icon,
-                ),
-              ),
+              child: !_physical
+                  ? HostsDiagram(root: root, onTap: (n) => _details(context, n, topo), iconFor: _icon)
+                  : ClipRect(
+                      child: TopologyGraph(
+                        key: ValueKey(_physical),
+                        root: root,
+                        isCollapsed: (n) => _collapsed.contains(_key(n)),
+                        onToggle: _toggle,
+                        onTap: (n) => _details(context, n, topo),
+                        iconFor: _icon,
+                      ),
+                    ),
             ),
           ],
         );

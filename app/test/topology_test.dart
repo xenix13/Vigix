@@ -16,24 +16,23 @@ void main() {
   final status = SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>);
   final topo = Topology.from(status);
 
-  test('vue logique : box, agents, VM imbriquées, appareils groupés', () {
+  test('vue logique : les hôtes seulement, VM et conteneurs imbriqués', () {
     final root = topo.logical();
-    final box = root.children.single;
-    expect(box.id, 'Box internet');
-    expect(box.kind, NodeKind.gateway);
+    final ids = root.children.map((c) => c.id).toList();
+    expect(ids, containsAll(['pve', 'NAS Synology']));
+    for (final notHost in ['Box internet', 'Switch bureau', 'Borne Wi-Fi salon', 'Téléphone de Julie', 'Imprimante']) {
+      expect(find(root, notHost), isNull, reason: '$notHost appartient à la vue physique');
+    }
     final pve = find(root, 'pve')!;
-    expect(pve.kind, NodeKind.machine);
     // l'agent srv-docker tourne dans la VM 100 : il est rangé sous elle, avec ses conteneurs
     final vm = find(pve, 'VM srv-docker (100)')!;
     expect(vm.machine?.host, 'srv-docker');
     expect(vm.ip, '192.168.1.20');
     expect(vm.children.map((c) => c.id), contains('nextcloud'));
-    expect(find(box, 'srv-docker'), isNull, reason: 'pas en double à la racine');
+    expect(root.children.where((c) => c.id == 'srv-docker'), isEmpty, reason: 'pas en double');
     // le Pi-hole scanné est le LXC 200 : fusionné, pas en double
     expect(find(pve, 'LXC pihole (200)')!.ip, '192.168.1.53');
     expect(find(root, 'Pi-hole'), isNull);
-    expect(find(root, 'Serveurs et services')!.children.map((c) => c.id), contains('NAS Synology'));
-    expect(find(box, 'Switch bureau')!.kind, NodeKind.network);
     expect(root.worst, Status.critical);
   });
 

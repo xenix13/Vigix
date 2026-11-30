@@ -26,91 +26,43 @@ class GraphEdge {
   bool get down => to.node.status == Status.critical && !to.node.muted;
 }
 
-/// Disposition radiale : la box au centre, Internet au-dessus, les équipements
-/// en couronnes autour, chaque branche dans un secteur proportionnel à sa taille.
+/// Disposition en arbre de gauche à droite (façon UniFi) : Internet, puis la
+/// box, puis ce qui y est branché, colonne par colonne. Chaque feuille a sa
+/// ligne, chaque parent est centré sur ses enfants : rien ne se chevauche.
 class GraphLayout {
-  static const margin = 90.0;
-  static const leafArc = 74.0; // place minimale d'un élément sur la couronne extérieure
-  static const ring = 150.0; // écart minimal entre couronnes
+  static const margin = 70.0;
+  static const colWidth = 165.0;
+  static const rowHeight = 96.0;
 
   final List<GraphNode> nodes = [];
   final List<GraphEdge> edges = [];
   double width = 0, height = 0;
-  late GraphNode center;
+  late GraphNode center; // la box : point de départ de l'affichage
 
   GraphLayout(MapNode root, bool Function(MapNode) isCollapsed) {
     bool open(MapNode n) => n.children.isNotEmpty && !isCollapsed(n);
-    int leaves(MapNode n) => open(n) ? n.children.fold(0, (s, c) => s + leaves(c)) : 1;
-
-    // Le centre est la box (ou « Réseau local ») ; la racine (Internet, site) va au-dessus.
-    final lan = root.children.length == 1 ? root.children.first : root;
-    final hasTop = lan != root;
-    const start = -90 + 32.0, sweep = 360 - 64.0; // secteur du haut laissé à Internet
-
     double size(int d) => switch (d) {
-      0 => 56,
-      1 => 84,
-      2 => 56,
-      3 => 40,
-      _ => 32,
+      0 => 50,
+      1 => 70,
+      2 => 52,
+      _ => 40,
     };
-
-    // 1) Angles : chaque branche reçoit un secteur proportionnel à son nombre d'éléments.
-    center = GraphNode(lan, 1, 0, 0, size(1), lan.children.isNotEmpty && isCollapsed(lan));
-    nodes.add(center);
-    final angle = <GraphNode, double>{};
-    void place(GraphNode parent, double from, double span) {
-      final n = parent.node;
-      if (!open(n)) return;
-      var a = from;
-      for (final c in n.children) {
-        final share = span * leaves(c) / leaves(n);
-        final g = GraphNode(c, parent.depth + 1, 0, 0, size(parent.depth + 1), c.children.isNotEmpty && isCollapsed(c));
-        angle[g] = (a + share / 2) * pi / 180;
-        nodes.add(g);
-        edges.add(GraphEdge(parent, g, isWireless(n, c)));
-        place(g, a, share);
-        a += share;
+    var row = 0;
+    GraphNode place(MapNode n, int depth) {
+      final kids = open(n) ? [for (final c in n.children) place(c, depth + 1)] : <GraphNode>[];
+      final y = kids.isEmpty ? margin + (row++) * rowHeight : (kids.first.y + kids.last.y) / 2;
+      final g = GraphNode(n, depth, margin + 40 + depth * colWidth, y, size(depth), n.children.isNotEmpty && !open(n));
+      nodes.add(g);
+      for (final k in kids) {
+        edges.add(GraphEdge(g, k, isWireless(n, k.node)));
       }
+      return g;
     }
 
-    place(center, start, sweep);
-
-    // 2) Rayons : chaque couronne assez large pour que ses voisins ne se touchent pas.
-    final byDepth = <int, List<double>>{};
-    for (final e in angle.entries) {
-      byDepth.putIfAbsent(e.key.depth, () => []).add(e.value);
-    }
-    final radius = <int, double>{1: 0};
-    for (var d = 2; byDepth.containsKey(d); d++) {
-      final as = byDepth[d]!..sort();
-      var gap = sweep * pi / 180;
-      for (var i = 1; i < as.length; i++) {
-        gap = min(gap, as[i] - as[i - 1]);
-      }
-      final need = (d == 2 ? 110.0 : leafArc) / max(gap, 0.01);
-      radius[d] = max(radius[d - 1]! + ring, min(need, 1600));
-    }
-    for (final e in angle.entries) {
-      final r = radius[e.key.depth]!;
-      e.key.x = r * cos(e.value);
-      e.key.y = r * sin(e.value);
-    }
-    if (hasTop) {
-      final top = GraphNode(root, 0, 0, -max(170.0, (radius[2] ?? ring) * 0.8), size(0), false);
-      nodes.add(top);
-      edges.insert(0, GraphEdge(top, center, false));
-    }
-
-    // Recadrage : tout en coordonnées positives, avec une marge pour les étiquettes.
-    final minX = nodes.map((g) => g.x).reduce(min), maxX = nodes.map((g) => g.x).reduce(max);
-    final minY = nodes.map((g) => g.y).reduce(min), maxY = nodes.map((g) => g.y).reduce(max);
-    for (final g in nodes) {
-      g.x += margin - minX;
-      g.y += margin - minY;
-    }
-    width = maxX - minX + 2 * margin;
-    height = maxY - minY + 2 * margin;
+    final top = place(root, 0);
+    center = nodes.firstWhere((g) => g.depth == 1, orElse: () => top);
+    width = nodes.map((g) => g.x).fold(0.0, max) + margin + 70;
+    height = nodes.map((g) => g.y).fold(0.0, max) + margin + 30;
   }
 
   /// Liaison Wi-Fi : appareil mobile, appareil rangé sous une borne, ou lien supposé.
@@ -160,9 +112,10 @@ class _TopologyGraphState extends State<TopologyGraph> with SingleTickerProvider
   void _fit(Size view, GraphLayout l) {
     if (_fittedFor == view) return;
     _fittedFor = view;
-    final s = min(1.0, max(0.55, min(view.width / l.width, view.height / l.height)));
+    final s = min(1.0, max(0.5, view.width / l.width)); // toute la largeur si possible
+    final dy = min(0.0, max(view.height / 2 - l.center.y * s, view.height - l.height * s));
     _ctrl.value = Matrix4.identity()
-      ..translateByDouble(view.width / 2 - l.center.x * s, view.height / 2 - l.center.y * s, 0, 1)
+      ..translateByDouble(0, dy, 0, 1)
       ..scaleByDouble(s, s, 1, 1);
   }
 
@@ -356,19 +309,14 @@ class _EdgePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(l.center.x, l.center.y);
     for (final e in l.edges) {
       final a = Offset(e.from.x, e.from.y), b = Offset(e.to.x, e.to.y);
       // Courbe douce : départ dans l'axe du parent vu depuis le centre, arrivée sur l'élément.
-      final path = Path()..moveTo(a.dx, a.dy);
-      if (e.from == l.center || e.from.depth == 0) {
-        path.lineTo(b.dx, b.dy);
-      } else {
-        final dir = a - c;
-        final k = dir.distance == 0 ? Offset.zero : dir / dir.distance * ((b - a).distance * 0.5);
-        final ctrl = a + k;
-        path.quadraticBezierTo(ctrl.dx, ctrl.dy, b.dx, b.dy);
-      }
+      final from = Offset(a.dx + e.from.size / 2, a.dy), to = Offset(b.dx - e.to.size / 2, b.dy);
+      final mx = (from.dx + to.dx) / 2;
+      final path = Path()
+        ..moveTo(from.dx, from.dy)
+        ..cubicTo(mx, from.dy, mx, to.dy, to.dx, to.dy);
 
       final muted = e.to.node.muted;
       final color = e.down ? Vx.critical : (e.wireless ? Vx.wifi : Vx.accent);
