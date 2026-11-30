@@ -13,6 +13,7 @@ class GraphNode {
   double x, y; // centre de l'icône
   final double size; // diamètre du disque
   final bool collapsed; // a des enfants masqués
+  double outward = 0; // direction (radians) vers laquelle s'ouvre ce qui est derrière lui
   GraphNode(this.node, this.depth, this.x, this.y, this.size, this.collapsed);
 }
 
@@ -26,43 +27,117 @@ class GraphEdge {
   bool get down => to.node.status == Status.critical && !to.node.muted;
 }
 
-/// Disposition en arbre de gauche à droite (façon UniFi) : Internet, puis la
-/// box, puis ce qui y est branché, colonne par colonne. Chaque feuille a sa
-/// ligne, chaque parent est centré sur ses enfants : rien ne se chevauche.
+/// Disposition en étoile : un élément au centre (la box, ou un hôte), ce qui y
+/// est relié en cercle autour, et ce qui est derrière chacun en éventail vers
+/// l'extérieur. Plusieurs hôtes (vue logique) : un cercle par hôte, côte à côte.
 class GraphLayout {
-  static const margin = 70.0;
-  static const colWidth = 165.0;
-  static const rowHeight = 96.0;
+  static const margin = 90.0;
+  static const ringArc = 132.0; // place d'un élément sur le cercle (étiquette comprise)
+  static const fanStep = 110.0; // écart entre deux éléments d'un éventail
+  static const ring = 150.0; // rayon minimal du cercle
 
   final List<GraphNode> nodes = [];
   final List<GraphEdge> edges = [];
   double width = 0, height = 0;
-  late GraphNode center; // la box : point de départ de l'affichage
+  late GraphNode center; // centre principal (cadrage de départ)
 
-  GraphLayout(MapNode root, bool Function(MapNode) isCollapsed) {
+  static double _size(int d) => switch (d) {
+    0 => 56,
+    1 => 84,
+    2 => 56,
+    3 => 40,
+    _ => 32,
+  };
+
+  GraphLayout(MapNode root, bool Function(MapNode) isCollapsed, {bool showTop = true}) {
     bool open(MapNode n) => n.children.isNotEmpty && !isCollapsed(n);
-    double size(int d) => switch (d) {
-      0 => 50,
-      1 => 70,
-      2 => 52,
-      _ => 40,
-    };
-    var row = 0;
-    GraphNode place(MapNode n, int depth) {
-      final kids = open(n) ? [for (final c in n.children) place(c, depth + 1)] : <GraphNode>[];
-      final y = kids.isEmpty ? margin + (row++) * rowHeight : (kids.first.y + kids.last.y) / 2;
-      final g = GraphNode(n, depth, margin + 40 + depth * colWidth, y, size(depth), n.children.isNotEmpty && !open(n));
-      nodes.add(g);
-      for (final k in kids) {
-        edges.add(GraphEdge(g, k, isWireless(n, k.node)));
+
+    // Une étoile autour de hub ; renvoie ses éléments (coordonnées relatives au centre).
+    (List<GraphNode>, List<GraphEdge>, GraphNode) star(MapNode hub, {required bool reserveTop}) {
+      final ns = <GraphNode>[], es = <GraphEdge>[];
+      final c = GraphNode(hub, 1, 0, 0, _size(1), hub.children.isNotEmpty && isCollapsed(hub));
+      ns.add(c);
+      final first = open(hub) ? hub.children : const <MapNode>[];
+      final start = reserveTop ? -90 + 32.0 : -90.0, sweep = reserveTop ? 360 - 64.0 : 360.0;
+      final r1 = max(ring, first.length * ringArc / (sweep * pi / 180));
+
+      void fan(GraphNode parent, double outward) {
+        final n = parent.node;
+        if (!open(n)) return;
+        final k = n.children.length;
+        final spread = k == 1 ? 0.0 : min(2.6, (k - 1) * 0.7); // 150° au plus
+        final rc = k == 1 ? 100.0 : max(100.0, (k - 1) * fanStep / spread);
+        for (var j = 0; j < k; j++) {
+          final ch = n.children[j];
+          final ang = k == 1 ? outward : outward - spread / 2 + j * spread / (k - 1);
+          final g = GraphNode(
+            ch,
+            parent.depth + 1,
+            parent.x + rc * cos(ang),
+            parent.y + rc * sin(ang),
+            _size(parent.depth + 1),
+            ch.children.isNotEmpty && isCollapsed(ch),
+          );
+          g.outward = ang;
+          ns.add(g);
+          es.add(GraphEdge(parent, g, isWireless(n, ch)));
+          fan(g, ang);
+        }
       }
-      return g;
+
+      for (var i = 0; i < first.length; i++) {
+        final ch = first[i];
+        final ang = (start + (i + 0.5) * sweep / first.length) * pi / 180;
+        final g = GraphNode(ch, 2, r1 * cos(ang), r1 * sin(ang), _size(2), ch.children.isNotEmpty && isCollapsed(ch));
+        g.outward = ang;
+        ns.add(g);
+        es.add(GraphEdge(c, g, isWireless(hub, ch)));
+        fan(g, ang);
+      }
+      return (ns, es, c);
     }
 
-    final top = place(root, 0);
-    center = nodes.firstWhere((g) => g.depth == 1, orElse: () => top);
-    width = nodes.map((g) => g.x).fold(0.0, max) + margin + 70;
-    height = nodes.map((g) => g.y).fold(0.0, max) + margin + 30;
+    if (showTop || root.children.length <= 1) {
+      // Une seule étoile ; la racine (Internet) au-dessus du centre.
+      final hub = root.children.length == 1 ? root.children.first : root;
+      final hasTop = hub != root && showTop;
+      final (ns, es, c) = star(hub, reserveTop: hasTop);
+      nodes.addAll(ns);
+      edges.addAll(es);
+      center = c;
+      if (hasTop) {
+        final r1 = ns.where((g) => g.depth == 2).map((g) => sqrt(g.x * g.x + g.y * g.y)).fold(ring, max);
+        final top = GraphNode(root, 0, 0, -max(170.0, r1 * 0.8), _size(0), false);
+        nodes.add(top);
+        edges.insert(0, GraphEdge(top, c, false));
+      }
+    } else {
+      // Vue logique, plusieurs hôtes : une étoile par hôte, côte à côte (le plus chargé d'abord).
+      final hosts = [...root.children]..sort((a, b) => b.size.compareTo(a.size));
+      var x = 0.0;
+      for (final h in hosts) {
+        final (ns, es, c) = star(h, reserveTop: false);
+        final minX = ns.map((g) => g.x).reduce(min), maxX = ns.map((g) => g.x).reduce(max);
+        final dx = x - minX;
+        for (final g in ns) {
+          g.x += dx;
+        }
+        nodes.addAll(ns);
+        edges.addAll(es);
+        x += maxX - minX + 190;
+      }
+      center = nodes.first;
+    }
+
+    // Recadrage : tout en coordonnées positives, avec une marge pour les étiquettes.
+    final minX = nodes.map((g) => g.x).reduce(min), maxX = nodes.map((g) => g.x).reduce(max);
+    final minY = nodes.map((g) => g.y).reduce(min), maxY = nodes.map((g) => g.y).reduce(max);
+    for (final g in nodes) {
+      g.x += margin - minX;
+      g.y += margin - minY;
+    }
+    width = maxX - minX + 2 * margin;
+    height = maxY - minY + 2 * margin;
   }
 
   /// Liaison Wi-Fi : appareil mobile, appareil rangé sous une borne, ou lien supposé.
@@ -81,6 +156,8 @@ class TopologyGraph extends StatefulWidget {
   final void Function(MapNode) onToggle;
   final IconData Function(MapNode) iconFor;
   final bool animate;
+  final bool showTop; // nœud au-dessus du centre (Internet) ; non en vue logique
+  final bool Function(MapNode)? tapToggles; // éléments dont l'appui replie / déplie
 
   const TopologyGraph({
     super.key,
@@ -90,6 +167,8 @@ class TopologyGraph extends StatefulWidget {
     required this.onToggle,
     required this.iconFor,
     this.animate = true,
+    this.showTop = true,
+    this.tapToggles,
   });
 
   @override
@@ -112,16 +191,15 @@ class _TopologyGraphState extends State<TopologyGraph> with SingleTickerProvider
   void _fit(Size view, GraphLayout l) {
     if (_fittedFor == view) return;
     _fittedFor = view;
-    final s = min(1.0, max(0.5, view.width / l.width)); // toute la largeur si possible
-    final dy = min(0.0, max(view.height / 2 - l.center.y * s, view.height - l.height * s));
+    final s = min(1.0, max(0.55, min(view.width / l.width, view.height / l.height)));
     _ctrl.value = Matrix4.identity()
-      ..translateByDouble(0, dy, 0, 1)
+      ..translateByDouble(view.width / 2 - l.center.x * s, view.height / 2 - l.center.y * s, 0, 1)
       ..scaleByDouble(s, s, 1, 1);
   }
 
   @override
   Widget build(BuildContext context) {
-    final layout = GraphLayout(widget.root, widget.isCollapsed);
+    final layout = GraphLayout(widget.root, widget.isCollapsed, showTop: widget.showTop);
     final moving = widget.animate && !MediaQuery.of(context).disableAnimations;
     if (moving && !_flow.isAnimating) {
       _flow.repeat();
@@ -155,6 +233,7 @@ class _TopologyGraphState extends State<TopologyGraph> with SingleTickerProvider
                       pulse: moving ? _flow : null,
                       onTap: () => widget.onTap(g.node),
                       onToggle: g.node.children.isEmpty ? null : () => widget.onToggle(g.node),
+                      tapToggles: widget.tapToggles?.call(g.node) ?? false,
                     ),
                   ),
               ],
@@ -179,7 +258,15 @@ class _NodeWidget extends StatelessWidget {
   final Animation<double>? pulse;
   final VoidCallback onTap;
   final VoidCallback? onToggle;
-  const _NodeWidget({required this.g, required this.icon, required this.onTap, this.onToggle, this.pulse});
+  final bool tapToggles;
+  const _NodeWidget({
+    required this.g,
+    required this.icon,
+    required this.onTap,
+    this.onToggle,
+    this.pulse,
+    this.tapToggles = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -234,8 +321,8 @@ class _NodeWidget extends StatelessWidget {
     final caption = _caption(n);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: group ? onToggle : onTap,
-      onLongPress: onToggle,
+      onTap: group || tapToggles ? onToggle : onTap,
+      onLongPress: tapToggles ? onTap : onToggle,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -312,15 +399,19 @@ class _EdgePainter extends CustomPainter {
     for (final e in l.edges) {
       final a = Offset(e.from.x, e.from.y), b = Offset(e.to.x, e.to.y);
       // Courbe douce : départ dans l'axe du parent vu depuis le centre, arrivée sur l'élément.
-      final from = Offset(a.dx + e.from.size / 2, a.dy), to = Offset(b.dx - e.to.size / 2, b.dy);
-      final mx = (from.dx + to.dx) / 2;
-      final path = Path()
-        ..moveTo(from.dx, from.dy)
-        ..cubicTo(mx, from.dy, mx, to.dy, to.dx, to.dy);
+      final path = Path()..moveTo(a.dx, a.dy);
+      if (e.from.depth <= 1) {
+        path.lineTo(b.dx, b.dy);
+      } else {
+        // part dans le prolongement de la branche, puis s'incurve vers l'élément
+        final k = Offset(cos(e.from.outward), sin(e.from.outward)) * ((b - a).distance * 0.5);
+        final ctrl = a + k;
+        path.quadraticBezierTo(ctrl.dx, ctrl.dy, b.dx, b.dy);
+      }
 
       final muted = e.to.node.muted;
       final color = e.down ? Vx.critical : (e.wireless ? Vx.wifi : Vx.accent);
-      final trunk = e.from == l.center || e.from.depth == 0;
+      final trunk = e.from.depth <= 1;
       final p = Paint()
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round

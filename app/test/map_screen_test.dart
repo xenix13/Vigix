@@ -23,15 +23,18 @@ Future<SiteController> _open(WidgetTester tester, {double height = 2340}) async 
 }
 
 void main() {
-  testWidgets('vue logique : blocs d\'hôtes, VM en tuiles, conteneurs', (tester) async {
-    await _open(tester, height: 4000);
+  testWidgets('vue logique : topologie des hôtes, conteneurs repliés puis ouverts', (tester) async {
+    await _open(tester);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(find.text('pve'), findsOneWidget);
-    expect(find.text('srv-docker (100)'), findsOneWidget); // tuile de VM
-    expect(find.text('pihole (200)'), findsOneWidget);
+    expect(find.text('VM srv-docker (100)'), findsOneWidget);
     expect(find.text('Box internet'), findsNothing, reason: 'le réseau est dans la vue physique');
-    expect(find.text('Téléphone de Julie'), findsNothing);
-    // une tuile ouvre la fiche
-    await tester.tap(find.text('srv-docker (100)'));
+    expect(find.text('nextcloud'), findsNothing, reason: 'conteneurs repliés par défaut');
+    await tester.tap(find.text('VM srv-docker (100)'));
+    await tester.pumpAndSettle();
+    expect(find.text('nextcloud'), findsOneWidget);
+    // appui long : la fiche de la VM
+    await tester.longPress(find.text('VM srv-docker (100)'));
     await tester.pumpAndSettle();
     expect(find.text('Ouvrir la machine'), findsOneWidget);
   });
@@ -64,6 +67,9 @@ void main() {
     await tester.tap(find.byTooltip('Afficher en liste'));
     await tester.pumpAndSettle();
     expect(find.text('pve'), findsOneWidget);
+    expect(find.text('nextcloud'), findsNothing); // conteneurs repliés, comme sur le dessin
+    await tester.tap(find.byTooltip('Déplier'));
+    await tester.pumpAndSettle();
     expect(find.text('nextcloud'), findsOneWidget);
     await tester.tap(find.text('Physique'));
     await tester.pumpAndSettle();

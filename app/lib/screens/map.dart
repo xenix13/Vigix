@@ -6,7 +6,6 @@ import '../site_controller.dart';
 import '../topology.dart';
 import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
-import '../widgets/hosts_diagram.dart';
 import '../widgets/topology_graph.dart';
 import 'machines.dart';
 
@@ -102,13 +101,18 @@ class _MapViewState extends State<MapView> {
             Text(
               _physical
                   ? 'Qui est branché où. Touche un équipement → « Branché sur ». Pointillés roses : Wi-Fi.'
-                  : 'Tes hôtes, avec leurs VM, LXC et conteneurs.',
+                  : 'Tes hôtes et ce qui tourne dessus.',
               style: t.bodySmall,
             ),
             if (_physical && !_uplinksLoaded)
               Text('Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).', style: t.bodySmall),
-            if (!_list && _physical)
-              Text('Glisse pour te déplacer, pince pour zoomer, appui long pour replier.', style: t.bodySmall),
+            if (!_list)
+              Text(
+                _physical
+                    ? 'Glisse pour te déplacer, pince pour zoomer, appui long pour replier.'
+                    : 'Touche une VM pour voir ses conteneurs ; glisse et pince pour te déplacer.',
+                style: t.bodySmall,
+              ),
           ],
         ),
       );
@@ -118,18 +122,19 @@ class _MapViewState extends State<MapView> {
           children: [
             toolbar,
             Expanded(
-              child: !_physical
-                  ? HostsDiagram(root: root, onTap: (n) => _details(context, n, topo), iconFor: _icon)
-                  : ClipRect(
-                      child: TopologyGraph(
-                        key: ValueKey(_physical),
-                        root: root,
-                        isCollapsed: (n) => _collapsed.contains(_key(n)),
-                        onToggle: _toggle,
-                        onTap: (n) => _details(context, n, topo),
-                        iconFor: _icon,
-                      ),
-                    ),
+              child: ClipRect(
+                child: TopologyGraph(
+                  key: ValueKey(_physical),
+                  root: root,
+                  isCollapsed: _isCollapsed,
+                  showTop: _physical,
+                  // VM / LXC : un appui ouvre ou ferme ses conteneurs, un appui long ouvre sa fiche
+                  tapToggles: _foldedByDefault,
+                  onToggle: _toggle,
+                  onTap: (n) => _details(context, n, topo),
+                  iconFor: _icon,
+                ),
+              ),
             ),
           ],
         );
@@ -158,13 +163,20 @@ class _MapViewState extends State<MapView> {
     },
   );
 
+  // Vue logique : les conteneurs d'une VM sont repliés tant qu'on ne l'ouvre pas
+  // (c'est ce qui encombrait le cercle). Ailleurs, tout est déplié par défaut.
+  bool _foldedByDefault(MapNode n) =>
+      !_physical && (n.kind == NodeKind.vm || n.kind == NodeKind.lxc) && n.children.isNotEmpty;
+
+  bool _isCollapsed(MapNode n) => _foldedByDefault(n) != _collapsed.contains(_key(n));
+
   void _toggle(MapNode n) => setState(() {
     if (!_collapsed.remove(_key(n))) _collapsed.add(_key(n));
   });
 
   void _flatten(MapNode n, int depth, List<bool> lastFlags, List<_Row> out) {
     out.add(_Row(n, depth, lastFlags));
-    if (_collapsed.contains(_key(n))) return;
+    if (_isCollapsed(n)) return;
     for (var i = 0; i < n.children.length; i++) {
       _flatten(n.children[i], depth + 1, [...lastFlags, i == n.children.length - 1], out);
     }
@@ -176,7 +188,7 @@ class _MapViewState extends State<MapView> {
     final n = row.node;
     final scheme = Theme.of(context).colorScheme;
     final hasKids = n.children.isNotEmpty;
-    final collapsed = _collapsed.contains(_key(n));
+    final collapsed = _isCollapsed(n);
     final w = n.worst;
     final subtitle = [
       n.subtitle,
@@ -336,8 +348,8 @@ class _MapViewState extends State<MapView> {
                       ),
                     if (n.children.isNotEmpty)
                       OutlinedButton.icon(
-                        icon: Icon(_collapsed.contains(_key(n)) ? Icons.unfold_more : Icons.unfold_less),
-                        label: Text(_collapsed.contains(_key(n)) ? 'Déplier (${n.size})' : 'Replier'),
+                        icon: Icon(_isCollapsed(n) ? Icons.unfold_more : Icons.unfold_less),
+                        label: Text(_isCollapsed(n) ? 'Déplier (${n.size})' : 'Replier'),
                         onPressed: () {
                           Navigator.pop(ctx);
                           _toggle(n);
