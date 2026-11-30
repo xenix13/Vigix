@@ -34,7 +34,22 @@ jobs:
           PRE: ${{ inputs.prerelease }}
           OFFICIAL: ${{ inputs.sortie_officielle }}
           GH_TOKEN: ${{ github.token }}
+          PK: ${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }}
+          SK: ${{ secrets.VIGIX_SIGNING_KEY }}
+          RT: ${{ secrets.RELEASES_TOKEN }}
         run: |
+          # Une version sans clé ne pourrait jamais se mettre à jour : on ne publie rien.
+          missing=""
+          [ -z "$PK" ] && missing="$missing VIGIX_PUBLIC_KEY (variable)"
+          [ -z "$SK" ] && missing="$missing VIGIX_SIGNING_KEY (secret)"
+          [ -z "$RT" ] && missing="$missing RELEASES_TOKEN (secret)"
+          if [ -n "$missing" ]; then
+            echo "::error::Réglages absents de Vigix → Settings → Secrets and variables → Actions :$missing"
+            exit 1
+          fi
+          if [ "$(echo "$PK" | base64 -d 2>/dev/null | wc -c)" != "32" ]; then
+            echo "::error::VIGIX_PUBLIC_KEY n'est pas une clé publique Ed25519 (32 octets en base64)"; exit 1
+          fi
           if ! [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::Version invalide « $V » : attendu X.Y.Z (ex. 0.9.0)"; exit 1
           fi
@@ -63,7 +78,7 @@ jobs:
       - name: Vulnérabilités connues (Go et dépendances)
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Paquets
-        run: make dist VERSION=${{ inputs.version }} VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY }}
+        run: make dist VERSION=${{ inputs.version }} VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: agents
@@ -97,7 +112,7 @@ jobs:
         run: |
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm \
             --build-name=${{ inputs.version }} --build-number=${{ github.run_number }} \
-            --dart-define=VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY }}
+            --dart-define=VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }}
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../vigix-android.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../vigix-android-armv7.apk
       - uses: actions/upload-artifact@v4
