@@ -61,6 +61,14 @@ class SiteStore extends ChangeNotifier {
     await _storage.write(key: _prefsKey, value: jsonEncode(_prefs));
   }
 
+  /// Réglage général de l'appli (hors site), conservé avec les préférences.
+  String? globalPref(String name) => (_prefs['_appli'] as Map?)?[name] as String?;
+
+  Future<void> setGlobalPref(String name, String value) async {
+    _prefs['_appli'] = {...?(_prefs['_appli'] as Map?), name: value};
+    await _storage.write(key: _prefsKey, value: jsonEncode(_prefs));
+  }
+
   /// Éléments épinglés sur l'accueil (clés « module|élément »), dans l'ordre d'épinglage.
   List<String> pins(Site s) => _list(s.id, 'pins');
 

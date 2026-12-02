@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../models.dart';
 import '../store.dart';
 import 'add_site.dart';
@@ -11,6 +12,8 @@ import 'devices.dart';
 import 'machines.dart';
 import 'map.dart';
 import 'about.dart';
+import '../update/update_check.dart';
+import '../theme/palette.dart';
 import '../widgets/logo.dart';
 import '../push/service.dart';
 import '../site_controller.dart';
@@ -35,8 +38,44 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_ctrl?.site.id != site.id) {
       _ctrl?.dispose();
       _ctrl = SiteController(site, widget.store);
+      if (!site.demo) WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdates(_ctrl!));
     }
     return _ctrl!;
+  }
+
+  /// Nouvelle version : bandeau « Mettre à jour » (vérifié au plus deux fois par jour).
+  Future<void> _checkUpdates(SiteController ctrl) async {
+    UpdateNotice? notice;
+    try {
+      notice = await checkForUpdates(widget.store, ctrl.api);
+    } catch (_) {
+      return; // pas de réseau : on réessaiera plus tard
+    }
+    if (notice == null || !mounted || _ctrl != ctrl) return;
+    final n = notice;
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentMaterialBanner();
+    messenger.showMaterialBanner(
+      MaterialBanner(
+        leading: const Icon(Icons.system_update, color: Vx.accent),
+        content: Text(n.message),
+        actions: [
+          TextButton(
+            onPressed: () {
+              messenger.hideCurrentMaterialBanner();
+              widget.store.setGlobalPref('update.dismissed', n.release.version);
+            },
+            child: const Text('Plus tard'),
+          ),
+          FilledButton(
+            onPressed: () {
+              messenger.hideCurrentMaterialBanner();
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => AboutScreen(api: ctrl.api)));
+            },
+            child: const Text('Mettre à jour'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -215,7 +254,7 @@ class _SitePicker extends StatelessWidget {
         } else if (v == 'notifs') {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(store: store)));
         } else if (v == 'about') {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AboutScreen()));
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AboutScreen(api: VigixApi(current))));
         } else if (v == 'manage') {
           onManage(current);
         } else if (v is Site) {

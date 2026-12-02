@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../models.dart';
 
 import '../theme/palette.dart';
 import '../update/releases.dart';
 import '../widgets/logo.dart';
 
-/// À propos : version de l'appli et mise à jour (Android).
+/// Mises à jour : l'appli (Android) et les agents du site, ensemble ou séparément.
 class AboutScreen extends StatefulWidget {
-  const AboutScreen({super.key});
+  final VigixApi? api; // site courant : ses agents sont proposés aussi
+  const AboutScreen({super.key, this.api});
 
   @override
   State<AboutScreen> createState() => _AboutScreenState();
@@ -19,6 +25,8 @@ class _AboutScreenState extends State<AboutScreen> {
   bool _checking = true;
   int? _progress;
   String? _step;
+  AgentUpdates? _agents;
+  String? _agentStep;
 
   @override
   void initState() {
@@ -34,10 +42,17 @@ class _AboutScreenState extends State<AboutScreen> {
     try {
       final cur = await appVersion();
       final rel = await latestRelease();
+      AgentUpdates? ag;
+      try {
+        ag = await widget.api?.updates();
+      } catch (_) {
+        ag = null; // hub injoignable : seule l'appli est proposée
+      }
       if (!mounted) return;
       setState(() {
         _current = cur;
         _latest = rel;
+        _agents = ag;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -69,13 +84,96 @@ class _AboutScreenState extends State<AboutScreen> {
     }
   }
 
+  bool get _agentsOutdated => _agents != null && _agents!.available && _agents!.canUpdate;
+  bool get _appOutdated =>
+      AppUpdater.supported && _current != null && _latest != null && compareVersions(_current!, _latest!.version) < 0;
+
+  /// Les agents d'abord (secours puis maître), puis l'appli.
+  Future<void> _updateAll() async {
+    final api = widget.api;
+    if (_agentsOutdated && api != null) {
+      setState(() {
+        _error = null;
+        _agentStep = 'Mise à jour des agents…';
+      });
+      try {
+        await api.startUpdate();
+        final until = DateTime.now().add(const Duration(minutes: 20));
+        while (mounted && DateTime.now().isBefore(until)) {
+          await Future<void>.delayed(const Duration(seconds: 4));
+          AgentUpdates? up;
+          try {
+            up = await api.updates();
+          } catch (_) {
+            continue; // le maître redémarre : un secours répond au passage suivant
+          }
+          if (!mounted || up == null) break;
+          final done = up.steps.where((x) => x.state == 'done').length;
+          setState(() {
+            _agents = up;
+            _agentStep = up!.running ? 'Agents : $done / ${up.steps.length} à jour…' : null;
+          });
+          if (!up.running) break;
+        }
+      } catch (e) {
+        if (mounted) setState(() => _error = e);
+        return;
+      }
+      if (mounted) setState(() => _agentStep = null);
+    }
+    if (_appOutdated && mounted) await _install();
+  }
+
+  Widget _agentsCard(TextTheme t) {
+    final a = _agents!;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Agents du site', style: t.titleMedium),
+            const SizedBox(height: 8),
+            for (final x in a.agents)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(x.host)),
+                    Text(
+                      x.online ? x.version : 'hors ligne',
+                      style: t.bodySmall?.copyWith(
+                        color: x.online && a.latest != null && compareVersions(x.version, a.latest!) < 0
+                            ? Vx.warning
+                            : Vx.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (_agentStep != null) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 6),
+              Text(_agentStep!, style: t.bodySmall),
+            ] else if (a.available && !a.canUpdate)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('La mise à jour des agents se lance quand le hub est maître.', style: t.bodySmall),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final cur = _current, rel = _latest;
     final newer = cur != null && rel != null && compareVersions(cur, rel.version) < 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('À propos et mises à jour')),
+      appBar: AppBar(title: const Text('Mises à jour')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -88,6 +186,29 @@ class _AboutScreenState extends State<AboutScreen> {
             child: Text(cur == null ? '' : 'Version $cur', style: t.bodyMedium?.copyWith(color: Vx.muted)),
           ),
           const SizedBox(height: 24),
+          if (!_checking && (_agentsOutdated || _appOutdated) && _step == null && _agentStep == null) ...[
+            FilledButton.icon(
+              icon: const Icon(Icons.system_update_alt),
+              label: Text(
+                _agentsOutdated && _appOutdated
+                    ? 'Tout mettre à jour en ${_latest!.version}'
+                    : 'Mettre à jour en ${_latest!.version}',
+              ),
+              onPressed: _updateAll,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _agentsOutdated && _appOutdated
+                  ? 'Les agents d\'abord (secours puis maître), puis l\'appli : Android te demandera de confirmer.'
+                  : (_agentsOutdated
+                        ? 'Les agents de secours d\'abord, le maître en dernier.'
+                        : 'Android te demandera de confirmer.'),
+              style: t.bodySmall?.copyWith(color: Vx.muted),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (_agents != null) ...[_agentsCard(t), const SizedBox(height: 12)],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -108,7 +229,7 @@ class _AboutScreenState extends State<AboutScreen> {
                       const SizedBox(height: 6),
                       Text(_step!, style: t.bodySmall),
                     ] else if (AppUpdater.supported)
-                      FilledButton.icon(
+                      OutlinedButton.icon(
                         icon: const Icon(Icons.system_update),
                         label: Text('Installer la version ${rel.version}'),
                         onPressed: _install,
