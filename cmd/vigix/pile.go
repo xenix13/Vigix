@@ -336,7 +336,8 @@ func (p *pile) state(peers []stack.Peer) *stack.State {
 	return &stack.State{Version: time.Now().UnixNano(), MasterID: p.id, Preempt: !c.Stack.NoPreempt,
 		Site: c.Site, Token: c.API.Token, AppPush: c.AppPush, Ntfy: c.Ntfy, Email: c.Email,
 		Telegram: c.Telegram, Webhooks: c.Webhooks, AlertAfter: c.AlertAfter,
-		Targets: c.Targets, Muted: p.ownMuted.list(), Uplinks: p.uplinks(), Peers: peers, License: p.lic.Token()}
+		Targets: c.Targets, Muted: p.ownMuted.list(), Uplinks: p.uplinks(), Peers: peers, License: p.lic.Token(),
+		LicenseRefresh: p.lic.RefreshInfo()}
 }
 
 // Push copie l'état sur les agents en attente (hub maître seulement) :
@@ -459,6 +460,11 @@ func (p *pile) Sync(st *stack.State) error {
 	if st.License != "" {
 		if _, err := p.lic.Set(st.License); err != nil {
 			log.Printf("pile : licence reçue du maître refusée : %v", err)
+		}
+	}
+	if r := st.LicenseRefresh; r.Key != "" && r != p.lic.RefreshInfo() {
+		if err := p.lic.SetRefresh(r); err != nil {
+			log.Printf("pile : renouvellement de licence reçu du maître refusé : %v", err)
 		}
 	}
 	return p.file.Put(st)

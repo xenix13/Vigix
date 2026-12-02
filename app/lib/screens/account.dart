@@ -7,7 +7,9 @@ import '../models.dart';
 import '../store.dart';
 import '../theme/palette.dart';
 
-/// « Mon compte » : connexion par code e-mail et licence des sites.
+String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+/// « Mon compte » : connexion, abonnement, synchronisation des sites, licence.
 class AccountScreen extends StatefulWidget {
   final AccountService account;
   final SiteStore store;
@@ -18,11 +20,8 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  final _email = TextEditingController();
-  final _code = TextEditingController();
-  bool _codeAsked = false;
-  String? _testCode;
   bool _busy = false;
+  String? _busyText;
   String? _error;
   String? _info;
   Map<String, SiteLicense?> _sites = {};
@@ -33,14 +32,15 @@ class _AccountScreenState extends State<AccountScreen> {
   void initState() {
     super.initState();
     _acc.addListener(_changed);
-    if (_acc.signedIn) _loadSites();
+    if (_acc.signedIn) {
+      _loadSites();
+      _acc.refreshSubscription().catchError((_) => _acc.subscription);
+    }
   }
 
   @override
   void dispose() {
     _acc.removeListener(_changed);
-    _email.dispose();
-    _code.dispose();
     super.dispose();
   }
 
@@ -48,40 +48,23 @@ class _AccountScreenState extends State<AccountScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _run(Future<void> Function() f) async {
+  Future<bool> _run(Future<void> Function() f, {String? busy, String? done}) async {
     setState(() {
       _busy = true;
+      _busyText = busy;
       _error = null;
       _info = null;
     });
+    var ok = true;
     try {
       await f();
+      _info = done;
     } catch (e) {
       _error = '$e';
+      ok = false;
     }
     if (mounted) setState(() => _busy = false);
-  }
-
-  Future<void> _ask() => _run(() async {
-    final r = await _acc.requestCode(_email.text);
-    _codeAsked = true;
-    _testCode = r.testCode;
-    _code.clear();
-  });
-
-  Future<void> _verify() => _run(() async {
-    await _acc.verify(_email.text, _code.text);
-    _codeAsked = false;
-    _testCode = null;
-    await _push();
-  });
-
-  Future<void> _push() async {
-    final errors = await _acc.pushTo(widget.store.sites);
-    await _loadSites();
-    _info = errors.isEmpty
-        ? 'Licence transmise à tes sites.'
-        : 'Licence non transmise à : ${errors.keys.join(', ')} (injoignable ou agent trop ancien).';
+    return ok;
   }
 
   Future<void> _loadSites() async {
@@ -96,8 +79,6 @@ class _AccountScreenState extends State<AccountScreen> {
     if (mounted) setState(() => _sites = out);
   }
 
-  String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -107,16 +88,28 @@ class _AccountScreenState extends State<AccountScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           if (!_acc.available)
-            _note(
-              t,
-              Icons.info_outline,
-              'Les comptes arrivent bientôt. En attendant, Vigix fonctionne sans compte, sans limite.',
+            _Note(
+              icon: Icons.info_outline,
+              text: 'Les comptes arrivent bientôt. En attendant, Vigix fonctionne sans compte, sans limite.',
             )
           else if (!_acc.signedIn)
-            ..._signIn(t)
+            _SignIn(
+              busy: _busy,
+              onLogin: (e, p) => _run(() => _acc.login(e, p), busy: 'Connexion et déchiffrement de tes sites…'),
+              onRegister: (e, p) => _run(
+                () => _acc.register(e, p),
+                busy: 'Création du compte…',
+                done: 'Compte créé : ton essai de 15 jours commence.',
+              ),
+              onForgot: _forgot,
+            )
           else
             ..._signedIn(t),
-          if (_busy) ...[const SizedBox(height: 16), const LinearProgressIndicator()],
+          if (_busy) ...[
+            const SizedBox(height: 16),
+            const LinearProgressIndicator(),
+            if (_busyText != null) ...[const SizedBox(height: 6), Text(_busyText!, style: t.bodySmall)],
+          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
@@ -127,149 +120,127 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  Widget _note(TextTheme t, IconData icon, String text, {Color color = Vx.accent}) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  List<Widget> _signedIn(TextTheme t) {
+    final sub = _acc.subscription;
+    final sites = widget.store.sites.where((s) => !s.demo).toList();
+    final end = sub.periodEnd;
+    final (String line, Color color) = switch (sub.status) {
+      'trial' => ('Essai gratuit : encore ${sub.daysLeft()} jours (jusqu\'au ${_date(end!)}).', Vx.accent),
+      'active' => ('Renouvelé automatiquement le ${_date(end!)}.', Vx.ok),
+      'canceled' => ('Résilié : actif jusqu\'au ${_date(end!)}, puis offre gratuite.', Vx.warning),
+      _ => ('Offre gratuite : jusqu\'à 3 hôtes.', Vx.muted),
+    };
+    return [
+      Text(_acc.email ?? '', style: t.titleLarge),
+      const SizedBox(height: 16),
+      _Section(
+        title: 'Abonnement',
         children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: t.bodyMedium)),
+          Row(
+            children: [
+              Text(planName(sub.plan), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              if (sub.trial) ...[const SizedBox(width: 8), const _Chip('Essai')],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(line, style: t.bodyMedium?.copyWith(color: color)),
+          const SizedBox(height: 12),
+          if (sub.status == 'active')
+            OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Résilier l\'abonnement'))
+          else if (sub.status == 'canceled')
+            FilledButton(
+              onPressed: _busy ? null : () => _run(_acc.resume, done: 'Abonnement repris.'),
+              child: const Text('Reprendre l\'abonnement'),
+            )
+          else
+            Text(
+              'Abonnement mensuel, renouvelé automatiquement jusqu\'à résiliation. Le paiement arrive bientôt.',
+              style: t.bodySmall?.copyWith(color: Vx.muted),
+            ),
         ],
       ),
-    ),
-  );
-
-  List<Widget> _signIn(TextTheme t) => [
-    Text('Connexion', style: t.titleLarge),
-    const SizedBox(height: 6),
-    Text(
-      'Pas de mot de passe : tu reçois un code par e-mail. Le compte porte ton abonnement et sa licence, '
-      'que l\'appli transmet à tes sites.',
-      style: t.bodyMedium?.copyWith(color: Vx.muted),
-    ),
-    const SizedBox(height: 20),
-    TextField(
-      key: const Key('account-email'),
-      controller: _email,
-      enabled: !_codeAsked && !_busy,
-      keyboardType: TextInputType.emailAddress,
-      autofillHints: const [AutofillHints.email],
-      decoration: const InputDecoration(labelText: 'Adresse e-mail', border: OutlineInputBorder()),
-      onSubmitted: (_) => _ask(),
-    ),
-    const SizedBox(height: 12),
-    if (!_codeAsked)
-      FilledButton(onPressed: _busy ? null : _ask, child: const Text('Recevoir un code'))
-    else ...[
-      if (_testCode != null)
-        _note(
-          t,
-          Icons.science_outlined,
-          'Mode test : l\'envoi d\'e-mails n\'est pas encore en place. Ton code est $_testCode.',
-          color: Vx.warning,
-        )
-      else
-        Text('Code envoyé à ${_email.text.trim()}. Il est valable 10 minutes.', style: t.bodyMedium),
-      const SizedBox(height: 12),
-      TextField(
-        key: const Key('account-code'),
-        controller: _code,
-        enabled: !_busy,
-        keyboardType: TextInputType.number,
-        maxLength: 6,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        autofillHints: const [AutofillHints.oneTimeCode],
-        decoration: const InputDecoration(labelText: 'Code à 6 chiffres', border: OutlineInputBorder()),
-        onSubmitted: (_) => _verify(),
+      _Section(
+        title: 'Sites synchronisés',
+        children: [
+          Text(
+            '${sites.length} site${sites.length > 1 ? 's' : ''}, chiffrés avec ton mot de passe : '
+            'tu les retrouves dans chaque appli connectée à ce compte.',
+            style: t.bodyMedium,
+          ),
+          if (_acc.lastSync != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Dernière synchronisation : ${_date(_acc.lastSync!)} à '
+              '${_acc.lastSync!.hour.toString().padLeft(2, '0')}:${_acc.lastSync!.minute.toString().padLeft(2, '0')}',
+              style: t.bodySmall?.copyWith(color: Vx.muted),
+            ),
+          ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.sync, size: 18),
+              label: const Text('Synchroniser'),
+              onPressed: _busy ? null : () => _run(_acc.sync, done: 'Sites synchronisés.'),
+            ),
+          ),
+        ],
       ),
-      FilledButton(onPressed: _busy ? null : _verify, child: const Text('Se connecter')),
-      TextButton(
-        onPressed: _busy ? null : () => setState(() => _codeAsked = false),
-        child: const Text('Changer d\'adresse'),
-      ),
-    ],
-  ];
-
-  List<Widget> _signedIn(TextTheme t) {
-    final l = _acc.license;
-    final sites = widget.store.sites.where((s) => !s.demo).toList();
-    return [
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_acc.email ?? '', style: t.titleMedium),
-              const SizedBox(height: 10),
-              Row(
+      _Section(
+        title: 'Licence sur tes sites',
+        children: [
+          if (sites.isEmpty) Text('Aucun site pour l\'instant.', style: t.bodyMedium),
+          for (final s in sites)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
                 children: [
-                  Text('Offre ', style: t.bodyMedium?.copyWith(color: Vx.muted)),
-                  Text(planName(l?.plan ?? 'free'), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis)),
+                  _siteState(t, _sites[s.id], loaded: _sites.containsKey(s.id)),
                 ],
               ),
-              if (l != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  l.plan == 'free'
-                      ? 'Niveau gratuit : jusqu\'à ${l.maxHosts} hôtes.'
-                      : 'Licence valable jusqu\'au ${_date(l.expires)}, renouvelée à chaque ouverture de l\'appli.',
-                  style: t.bodySmall?.copyWith(color: Vx.muted),
-                ),
-              ],
-            ],
+            ),
+          const SizedBox(height: 4),
+          Text('Chaque agent renouvelle seul sa licence chaque jour.', style: t.bodySmall?.copyWith(color: Vx.muted)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.send_outlined, size: 18),
+              label: const Text('Transmettre maintenant'),
+              onPressed: _busy || sites.isEmpty
+                  ? null
+                  : () => _run(() async {
+                      await _acc.refresh();
+                      final errors = await _acc.pushTo(widget.store.sites);
+                      await _loadSites();
+                      if (errors.isNotEmpty) {
+                        throw AccountException(
+                          'Non transmise à : ${errors.keys.join(', ')} (injoignable ou agent trop ancien).',
+                        );
+                      }
+                    }, done: 'Licence transmise à tes sites.'),
+            ),
           ),
-        ),
+        ],
       ),
-      const SizedBox(height: 12),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Licence sur tes sites', style: t.titleMedium),
-              const SizedBox(height: 8),
-              if (sites.isEmpty) Text('Aucun site pour l\'instant.', style: t.bodyMedium),
-              for (final s in sites)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis)),
-                      _siteState(t, _sites[s.id], loaded: _sites.containsKey(s.id)),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.sync, size: 18),
-                  label: const Text('Renouveler et transmettre'),
-                  onPressed: _busy || sites.isEmpty
-                      ? null
-                      : () => _run(() async {
-                          await _acc.refresh();
-                          await _push();
-                        }),
-                ),
-              ),
-            ],
-          ),
-        ),
+      const SizedBox(height: 8),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.password),
+        title: const Text('Changer le mot de passe'),
+        onTap: _busy ? null : _changePassword,
       ),
-      const SizedBox(height: 12),
-      TextButton.icon(
-        icon: const Icon(Icons.logout, size: 18),
-        label: const Text('Se déconnecter'),
-        onPressed: _busy ? null : () => _run(_acc.signOut),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.logout),
+        title: const Text('Se déconnecter'),
+        subtitle: const Text('Tes sites restent dans l\'appli et sur le compte.'),
+        onTap: _busy ? null : () => _run(_acc.signOut),
       ),
-      Text(
-        'Tes sites gardent leur licence jusqu\'à son échéance, puis 14 jours de grâce.',
-        style: t.bodySmall?.copyWith(color: Vx.muted),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.delete_outline, color: Vx.critical),
+        title: const Text('Supprimer mon compte', style: TextStyle(color: Vx.critical)),
+        onTap: _busy ? null : _delete,
       ),
     ];
   }
@@ -280,11 +251,438 @@ class _AccountScreenState extends State<AccountScreen> {
         : l == null
         ? ('injoignable ou agent ancien', Vx.muted)
         : switch (l.state) {
-            'valid' => (planName(l.plan), Vx.ok),
+            'valid' => ('${planName(l.plan)}${l.trial ? ' (essai)' : ''}', Vx.ok),
             'grace' => ('${planName(l.plan)} · à renouveler', Vx.warning),
             'expired' => ('licence échue · Gratuite', Vx.critical),
             _ => ('sans licence · Gratuite', Vx.muted),
           };
     return Text(text, style: t.bodySmall?.copyWith(color: color));
+  }
+
+  Future<void> _cancel() async {
+    final end = _acc.subscription.periodEnd;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Résilier l\'abonnement ?'),
+        content: Text(
+          'Les prélèvements s\'arrêtent. Ton offre ${planName(_acc.subscription.plan)} reste active '
+          'jusqu\'au ${end == null ? '' : _date(end)}, puis tes sites passent en offre gratuite.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Garder')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Résilier')),
+        ],
+      ),
+    );
+    if (ok == true) await _run(_acc.cancel, done: 'Abonnement résilié.');
+  }
+
+  Future<void> _changePassword() async {
+    final r = await showDialog<(String, String)>(context: context, builder: (_) => const _PasswordDialog());
+    if (r == null) return;
+    await _run(
+      () => _acc.changePassword(r.$1, r.$2),
+      busy: 'Rechiffrement de ton coffre…',
+      done: 'Mot de passe changé.',
+    );
+  }
+
+  Future<void> _delete() async {
+    final pw = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Supprimer ton compte ?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Ton abonnement, ta licence et tes sites synchronisés sont supprimés du serveur. '
+              'Les sites restent dans cette appli.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pw,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Mot de passe', border: OutlineInputBorder()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Vx.critical),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _run(() => _acc.deleteAccount(pw.text), done: 'Compte supprimé.');
+  }
+
+  Future<void> _forgot(String address) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _ResetScreen(account: _acc, email: address),
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  const _Section({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Vx.muted)),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+class _Chip extends StatelessWidget {
+  final String text;
+  const _Chip(this.text);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: Vx.accentBg,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: Vx.accentLine),
+    ),
+    child: Text(text, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Vx.accentSoft)),
+  );
+}
+
+class _Note extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+  const _Note({required this.icon, required this.text, this.color = Vx.accent});
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Connexion ou création de compte.
+class _SignIn extends StatefulWidget {
+  final bool busy;
+  final Future<bool> Function(String email, String password) onLogin;
+  final Future<bool> Function(String email, String password) onRegister;
+  final Future<void> Function(String email) onForgot;
+  const _SignIn({required this.busy, required this.onLogin, required this.onRegister, required this.onForgot});
+
+  @override
+  State<_SignIn> createState() => _SignInState();
+}
+
+class _SignInState extends State<_SignIn> {
+  final _email = TextEditingController();
+  final _pw = TextEditingController();
+  final _pw2 = TextEditingController();
+  bool _create = false;
+  bool _show = false;
+  String? _local;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _pw.dispose();
+    _pw2.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    setState(() => _local = null);
+    if (_create) {
+      final bad = AccountService.checkPassword(_pw.text);
+      if (bad != null || _pw.text != _pw2.text) {
+        setState(() => _local = bad ?? 'Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+      widget.onRegister(_email.text, _pw.text);
+    } else {
+      widget.onLogin(_email.text, _pw.text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final busy = widget.busy;
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Se connecter')),
+              ButtonSegment(value: true, label: Text('Créer un compte')),
+            ],
+            selected: {_create},
+            onSelectionChanged: busy ? null : (v) => setState(() => _create = v.first),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            _create
+                ? '15 jours d\'essai gratuit de l\'offre Complète, sans engagement. Tes sites sont chiffrés avec '
+                      'ton mot de passe : sans lui, personne ne peut les lire, pas même Vigix.'
+                : 'Retrouve tes sites et ton abonnement sur cet appareil.',
+            style: t.bodyMedium?.copyWith(color: Vx.muted),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('account-email'),
+            controller: _email,
+            enabled: !busy,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            decoration: const InputDecoration(labelText: 'Adresse e-mail', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('account-password'),
+            controller: _pw,
+            enabled: !busy,
+            obscureText: !_show,
+            autofillHints: [_create ? AutofillHints.newPassword : AutofillHints.password],
+            decoration: InputDecoration(
+              labelText: 'Mot de passe',
+              border: const OutlineInputBorder(),
+              helperText: _create ? 'Au moins $minPasswordLength caractères.' : null,
+              suffixIcon: IconButton(
+                tooltip: _show ? 'Masquer' : 'Afficher',
+                icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _show = !_show),
+              ),
+            ),
+            onSubmitted: (_) => _create ? null : _submit(),
+          ),
+          if (_create) ...[
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('account-password2'),
+              controller: _pw2,
+              enabled: !busy,
+              obscureText: !_show,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: const InputDecoration(labelText: 'Confirme le mot de passe', border: OutlineInputBorder()),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+          if (_local != null) ...[
+            const SizedBox(height: 8),
+            Text(_local!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(onPressed: busy ? null : _submit, child: Text(_create ? 'Créer mon compte' : 'Se connecter')),
+          if (!_create)
+            TextButton(
+              onPressed: busy ? null : () => widget.onForgot(_email.text),
+              child: const Text('Mot de passe oublié'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog();
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _old = TextEditingController();
+  final _new = TextEditingController();
+  final _new2 = TextEditingController();
+  String? _err;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Changer le mot de passe'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (c, l) in [
+          (_old, 'Mot de passe actuel'),
+          (_new, 'Nouveau mot de passe'),
+          (_new2, 'Confirme le nouveau'),
+        ]) ...[
+          TextField(
+            controller: c,
+            obscureText: true,
+            decoration: InputDecoration(labelText: l, border: const OutlineInputBorder()),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (_err != null) Text(_err!, style: const TextStyle(color: Vx.critical)),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+      FilledButton(
+        onPressed: () {
+          final bad = AccountService.checkPassword(_new.text);
+          if (bad != null || _new.text != _new2.text) {
+            setState(() => _err = bad ?? 'Les deux mots de passe ne correspondent pas.');
+            return;
+          }
+          Navigator.pop(context, (_old.text, _new.text));
+        },
+        child: const Text('Changer'),
+      ),
+    ],
+  );
+}
+
+/// Mot de passe oublié : code par e-mail, puis nouveau mot de passe.
+class _ResetScreen extends StatefulWidget {
+  final AccountService account;
+  final String email;
+  const _ResetScreen({required this.account, required this.email});
+
+  @override
+  State<_ResetScreen> createState() => _ResetScreenState();
+}
+
+class _ResetScreenState extends State<_ResetScreen> {
+  late final _email = TextEditingController(text: widget.email);
+  final _code = TextEditingController();
+  final _pw = TextEditingController();
+  final _pw2 = TextEditingController();
+  bool _asked = false;
+  String? _testCode;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _go(Future<void> Function() f) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await f();
+    } catch (e) {
+      _error = '$e';
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mot de passe oublié')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const _Note(
+            icon: Icons.warning_amber_rounded,
+            color: Vx.warning,
+            text:
+                'Tes sites synchronisés sont chiffrés avec l\'ancien mot de passe : ils ne peuvent pas être '
+                'récupérés. Ceux présents dans cette appli seront renvoyés sur le compte ; les autres '
+                'seront à rajouter. Ton abonnement est conservé.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _email,
+            enabled: !_asked && !_busy,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'Adresse e-mail', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          if (!_asked)
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () => _go(() async {
+                      final r = await widget.account.requestReset(_email.text);
+                      _asked = true;
+                      _testCode = r.testCode;
+                    }),
+              child: const Text('Recevoir un code'),
+            )
+          else ...[
+            if (_testCode != null)
+              _Note(
+                icon: Icons.science_outlined,
+                color: Vx.warning,
+                text: 'Mode test : l\'envoi d\'e-mails n\'est pas encore en place. Ton code est $_testCode.',
+              )
+            else
+              Text(
+                'Si un compte existe pour cette adresse, un code vient d\'y être envoyé (valable 15 minutes).',
+                style: t.bodyMedium,
+              ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Code à 6 chiffres', border: OutlineInputBorder()),
+            ),
+            TextField(
+              controller: _pw,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Nouveau mot de passe', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _pw2,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Confirme le mot de passe', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () => _go(() async {
+                      if (_pw.text != _pw2.text) throw AccountException('Les deux mots de passe ne correspondent pas.');
+                      await widget.account.finishReset(_email.text, _code.text, _pw.text);
+                      if (context.mounted) Navigator.of(context).pop();
+                    }),
+              child: const Text('Changer le mot de passe'),
+            ),
+          ],
+          if (_busy) ...[const SizedBox(height: 16), const LinearProgressIndicator()],
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
+          ],
+        ],
+      ),
+    );
   }
 }

@@ -307,7 +307,8 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 
 	// Licence :
 	//	GET    /api/license   offre en vigueur
-	//	PUT    /api/license   nouvelle licence {"license": "…"} (vérifiée hors ligne)
+	//	PUT    /api/license   nouvelle licence {"license": "…", "refresh_url": "…", "refresh_key": "…"}
+	//	                      (vérifiée hors ligne ; la clé de site permet à l'agent de la renouveler seul)
 	//	DELETE /api/license   oubli (déconnexion du compte)
 	if lic := opt.License; lic != nil {
 		mux.Handle("GET /api/license", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -315,13 +316,21 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		})))
 		mux.Handle("PUT /api/license", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req struct {
-				License string `json:"license"`
+				License    string `json:"license"`
+				RefreshURL string `json:"refresh_url"`
+				RefreshKey string `json:"refresh_key"`
 			}
 			_ = json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req)
 			changed, err := lic.Set(req.License)
 			if err != nil {
 				writeError(w, http.StatusBadRequest, err)
 				return
+			}
+			if req.RefreshKey != "" {
+				if err := lic.SetRefresh(license.Refresh{URL: req.RefreshURL, Key: req.RefreshKey}); err != nil {
+					writeError(w, http.StatusBadRequest, err)
+					return
+				}
 			}
 			if changed && opt.OnLicense != nil {
 				opt.OnLicense()

@@ -165,8 +165,9 @@ class VigixApi {
     }
   }
 
-  /// Transmet une licence signée au site (vérifiée par l'agent).
-  Future<void> putLicense(String license) => _call('PUT', '/api/license', payload: {'license': license});
+  /// Transmet une licence signée au site (vérifiée par l'agent), avec au besoin
+  /// la clé qui lui permet de la renouveler seul (refresh_url, refresh_key).
+  Future<void> putLicense(Map<String, String> body) => _call('PUT', '/api/license', payload: body);
 
   Future<void> accept(String id) => _call('POST', '/api/agents/$id/accept');
 

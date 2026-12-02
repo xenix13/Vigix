@@ -1,11 +1,15 @@
 package license
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,7 +33,7 @@ func TestLicence(t *testing.T) {
 	priv := keys(t)
 	dir := t.TempDir()
 	now := time.Unix(1_800_000_000, 0)
-	in := Info{V: 1, AccountID: "acc", Email: "moi@exemple.fr", Plan: "complete", Features: []string{"network", "protect", "stack"},
+	in := Info{V: 2, Renews: true, AccountID: "acc", Email: "moi@exemple.fr", Plan: "complete", Features: []string{"network", "protect", "stack"},
 		Issued: now.Unix(), Expires: now.Add(30 * 24 * time.Hour).Unix()}
 
 	s := Open(dir)
@@ -85,5 +89,66 @@ func TestSignatureRefusee(t *testing.T) {
 	PublicKey = ""
 	if _, err := Parse(tok); err == nil {
 		t.Fatal("sans clé publique, rien ne doit passer")
+	}
+}
+
+func TestResilieSansGrace(t *testing.T) {
+	priv := keys(t)
+	s := Open(t.TempDir())
+	now := time.Unix(1_800_000_000, 0)
+	in := Info{V: 2, AccountID: "acc", Plan: "network", Features: []string{"network"}, Renews: false,
+		Issued: now.Unix(), Expires: now.Add(10 * 24 * time.Hour).Unix()}
+	if _, err := s.Set(sign(t, priv, in)); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Status(now.Add(10*24*time.Hour + time.Second)); st.State != "expired" || st.Plan != "free" {
+		t.Fatalf("résilié : %+v", st)
+	}
+	// Licence v1 : considérée comme renouvelée par l'appli, donc avec grâce.
+	in.V, in.Issued = 1, in.Issued+1
+	_, _ = s.Set(sign(t, priv, in))
+	if st := s.Status(now.Add(11 * 24 * time.Hour)); st.State != "grace" {
+		t.Fatalf("v1 : %+v", st)
+	}
+}
+
+func TestRenouvellementParLAgent(t *testing.T) {
+	priv := keys(t)
+	dir := t.TempDir()
+	issued := time.Now().Unix()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/license" || r.Header.Get("Authorization") != "Bearer "+strings.Repeat("k", 43) {
+			w.WriteHeader(401)
+			_, _ = w.Write([]byte(`{"error":"Session expirée."}`))
+			return
+		}
+		issued++
+		tok := sign(t, priv, Info{V: 2, AccountID: "acc", Plan: "complete", Renews: true, Issued: issued, Expires: issued + 86400})
+		_ = json.NewEncoder(w).Encode(map[string]string{"license": tok})
+	}))
+	defer srv.Close()
+	srv.URL = strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+
+	s := Open(dir)
+	if ok, err := s.Renew(context.Background()); ok || err != nil {
+		t.Fatal("sans clé, rien ne doit se passer")
+	}
+	if err := s.SetRefresh(Refresh{URL: "http://exemple.fr", Key: strings.Repeat("k", 43)}); err == nil {
+		t.Fatal("http hors machine locale accepté")
+	}
+	if err := s.SetRefresh(Refresh{URL: srv.URL, Key: strings.Repeat("k", 43)}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Renew(context.Background()); !ok || err != nil {
+		t.Fatalf("renouvellement : %v %v", ok, err)
+	}
+	// Clé conservée sur disque avec la licence.
+	s = Open(dir)
+	if st := s.Status(time.Now()); st.Plan != "complete" || !st.AutoRenew {
+		t.Fatalf("après rechargement : %+v", st)
+	}
+	_ = s.SetRefresh(Refresh{URL: srv.URL, Key: strings.Repeat("x", 43)})
+	if _, err := s.Renew(context.Background()); err == nil || !strings.Contains(err.Error(), "Session expirée") {
+		t.Fatalf("clé refusée : %v", err)
 	}
 }

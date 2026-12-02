@@ -2,128 +2,193 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, type Deps } from '../src/app.ts';
 import { b64url, fromB64, importSigningKey } from '../src/crypto.ts';
-import { MemoryStore } from '../src/store.ts';
+import { memoryDB } from './d1.ts';
 
-const seed = b64url(crypto.getRandomValues(new Uint8Array(32))).replace(/-/g, '+').replace(/_/g, '/');
+const seed = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+const AUTH = 'a'.repeat(43);
+const AUTH2 = 'b'.repeat(43);
+const DAY = 86400;
 
 function setup(extra: Partial<Deps> = {}) {
-  const store = new MemoryStore();
+  const db = memoryDB();
   let t = Date.parse('2026-12-02T10:00:00Z');
-  const d: Deps = { store, signingKey: () => importSigningKey(seed), sendCode: null, devMode: true, now: () => t, ...extra };
-  const call = async (method: string, path: string, body?: unknown, token?: string) => {
-    const r = await handle(
-      new Request(`https://x${path}`, {
-        method,
-        headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-      d,
-    );
+  const d: Deps = { db, signingKey: () => importSigningKey(seed), sendCode: null, devMode: true, adminToken: 'admin-secret', now: () => t, ...extra };
+  const call = async (method: string, path: string, body?: unknown, token?: string, ip = '1.2.3.4') => {
+    const headers: Record<string, string> = { 'content-type': 'application/json', 'cf-connecting-ip': ip };
+    if (token) headers.authorization = `Bearer ${token}`;
+    const r = await handle(new Request(`https://x${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), d);
     return { status: r.status, body: (await r.json()) as any };
   };
-  return { store, call, advance: (s: number) => (t += s * 1000) };
+  const register = async (email = 'Moi@Exemple.fr') => {
+    const r = await call('POST', '/v1/auth/register', { email, auth_hash: AUTH, wrapped_key: 'clé-chiffrée', kdf_iter: 300000 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body.token as string;
+  };
+  return { db, call, register, advance: (s: number) => (t += s * 1000), now: () => Math.floor(t / 1000) };
 }
 
-async function login(call: ReturnType<typeof setup>['call'], email = 'Moi@Exemple.fr') {
-  const s = await call('POST', '/v1/auth/start', { email });
-  assert.equal(s.status, 200);
-  const v = await call('POST', '/v1/auth/verify', { email, code: s.body.test_code });
-  assert.equal(v.status, 200);
-  return v.body.token as string;
-}
-
-test('connexion par code puis licence signée', async () => {
-  const { call } = setup();
-  const token = await login(call);
-  const l = await call('GET', '/v1/license', undefined, token);
-  assert.equal(l.status, 200);
-  assert.equal(l.body.email, 'moi@exemple.fr');
-  assert.equal(l.body.plan, 'free');
-  assert.equal(l.body.max_hosts, 3);
-
-  // Signature vérifiable avec la clé publique.
-  const [body, sig] = l.body.license.split('.');
-  const priv = await crypto.subtle.importKey(
-    'pkcs8',
-    new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20, ...fromB64(seed)]),
-    { name: 'Ed25519' },
-    true,
-    ['sign'],
-  );
+async function verifyLicense(license: string) {
+  const [body, sig] = license.split('.');
+  const priv = await crypto.subtle.importKey('pkcs8', new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20, ...fromB64(seed)]), { name: 'Ed25519' }, true, ['sign']);
   const jwk = await crypto.subtle.exportKey('jwk', priv);
   const pub = await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
   assert.ok(await crypto.subtle.verify({ name: 'Ed25519' }, pub, fromB64(sig), new TextEncoder().encode(body)));
-  const payload = JSON.parse(new TextDecoder().decode(fromB64(body)));
-  assert.equal(payload.account_id, l.body.account_id);
+  return JSON.parse(new TextDecoder().decode(fromB64(body)));
+}
+
+test('création de compte : essai de 15 jours sur l’offre complète, puis gratuit', async () => {
+  const { call, register, advance, now } = setup();
+  const token = await register();
+  let s = await call('GET', '/v1/subscription', undefined, token);
+  assert.equal(s.body.status, 'trial');
+  assert.equal(s.body.plan, 'complete');
+  assert.equal(s.body.period_end, now() + 15 * DAY);
+
+  const l = await call('GET', '/v1/license', undefined, token);
+  const p = await verifyLicense(l.body.license);
+  assert.equal(p.v, 2);
+  assert.equal(p.plan, 'complete');
+  assert.equal(p.trial, true);
+  assert.equal(p.renews, false); // l'essai ne se renouvelle pas
+  assert.equal(p.expires, now() + 15 * DAY);
+
+  advance(16 * DAY);
+  s = await call('GET', '/v1/subscription', undefined, token);
+  assert.equal(s.body.plan, 'free');
+  // Pas de second essai : l'adresse est déjà prise.
+  assert.equal((await call('POST', '/v1/auth/register', { email: 'moi@exemple.fr', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 })).status, 409);
 });
 
-test('même compte à la reconnexion', async () => {
-  const { call } = setup();
-  const a = await call('GET', '/v1/account', undefined, await login(call));
-  const b = await call('GET', '/v1/account', undefined, await login(call, 'moi@exemple.fr '));
-  assert.equal(a.body.account_id, b.body.account_id);
+test('connexion par mot de passe', async () => {
+  const { call, register } = setup();
+  await register();
+  assert.equal((await call('POST', '/v1/auth/prelogin', { email: 'moi@exemple.fr' })).body.kdf_iter, 300000);
+  assert.equal((await call('POST', '/v1/auth/prelogin', { email: 'inconnu@exemple.fr' })).body.kdf_iter, 300000);
+  assert.equal((await call('POST', '/v1/auth/login', { email: 'moi@exemple.fr', auth_hash: AUTH2 })).status, 401);
+  assert.equal((await call('POST', '/v1/auth/login', { email: 'inconnu@exemple.fr', auth_hash: AUTH })).status, 401);
+  const ok = await call('POST', '/v1/auth/login', { email: ' MOI@exemple.fr', auth_hash: AUTH });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.wrapped_key, 'clé-chiffrée');
+  assert.equal((await call('GET', '/v1/vault', undefined, ok.body.token)).status, 200);
 });
 
-test('mauvais code, essais limités', async () => {
-  const { call } = setup();
-  const s = await call('POST', '/v1/auth/start', { email: 'a@b.fr' });
-  const wrong = s.body.test_code === '000000' ? '111111' : '000000';
-  for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/v1/auth/verify', { email: 'a@b.fr', code: wrong })).status, 400);
-  // Même le bon code est refusé après 5 essais.
-  const r = await call('POST', '/v1/auth/verify', { email: 'a@b.fr', code: s.body.test_code });
-  assert.equal(r.status, 400);
-  assert.match(r.body.error, /essais/);
+test('tentatives de connexion limitées', async () => {
+  const { call, register } = setup();
+  await register();
+  for (let i = 0; i < 10; i++) await call('POST', '/v1/auth/login', { email: 'moi@exemple.fr', auth_hash: AUTH2 });
+  assert.equal((await call('POST', '/v1/auth/login', { email: 'moi@exemple.fr', auth_hash: AUTH })).status, 429);
 });
 
-test('code expiré', async () => {
-  const { call, advance } = setup();
-  const s = await call('POST', '/v1/auth/start', { email: 'a@b.fr' });
-  advance(11 * 60);
-  assert.equal((await call('POST', '/v1/auth/verify', { email: 'a@b.fr', code: s.body.test_code })).status, 400);
+test('coffre : écriture conditionnelle entre deux applis', async () => {
+  const { call, register } = setup();
+  const phone = await register();
+  const pc = (await call('POST', '/v1/auth/login', { email: 'moi@exemple.fr', auth_hash: AUTH })).body.token;
+  let v = await call('GET', '/v1/vault', undefined, pc);
+  assert.equal(v.body.version, 1);
+  assert.equal((await call('PUT', '/v1/vault', { base_version: 1, data: 'chiffré-téléphone' }, phone)).body.version, 2);
+  const conflict = await call('PUT', '/v1/vault', { base_version: 1, data: 'chiffré-pc' }, pc);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.data, 'chiffré-téléphone'); // le PC fusionne puis réessaie
+  assert.equal((await call('PUT', '/v1/vault', { base_version: 2, data: 'fusion' }, pc)).body.version, 3);
+  v = await call('GET', '/v1/vault', undefined, phone);
+  assert.equal(v.body.data, 'fusion');
 });
 
-test('limite de demandes de code', async () => {
-  const { call } = setup();
-  for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/v1/auth/start', { email: 'a@b.fr' })).status, 200);
-  assert.equal((await call('POST', '/v1/auth/start', { email: 'a@b.fr' })).status, 429);
+test('abonnement : 31 jours, renouvellement, résiliation puis gratuit sans grâce', async () => {
+  const { call, register, advance, now } = setup();
+  const token = await register();
+  const admin = (body: unknown) => call('POST', '/v1/admin/subscribe', body, 'admin-secret');
+  assert.equal((await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'network' }, 'mauvais')).status, 404);
+
+  advance(3 * DAY); // souscrit pendant l'essai : la période part d'aujourd'hui
+  let s = await admin({ email: 'moi@exemple.fr', plan: 'network' });
+  assert.equal(s.body.status, 'active');
+  assert.equal(s.body.period_end, now() + 31 * DAY);
+  const end1 = s.body.period_end;
+
+  // Paiement suivant : la période s'ajoute à la précédente.
+  advance(30 * DAY);
+  s = await admin({ email: 'moi@exemple.fr', plan: 'network' });
+  assert.equal(s.body.period_end, end1 + 31 * DAY);
+
+  let p = await verifyLicense((await call('GET', '/v1/license', undefined, token)).body.license);
+  assert.equal(p.plan, 'network');
+  assert.equal(p.renews, true);
+  assert.equal(p.trial, false);
+
+  s = await call('POST', '/v1/subscription/cancel', undefined, token);
+  assert.equal(s.body.status, 'canceled');
+  assert.equal(s.body.plan, 'network'); // reste actif jusqu'au bout de la période
+  p = await verifyLicense((await call('GET', '/v1/license', undefined, token)).body.license);
+  assert.equal(p.renews, false);
+  assert.equal(p.expires, Math.min(end1 + 31 * DAY, now() + 31 * DAY)); // jamais au-delà de la période payée
+
+  s = await call('POST', '/v1/subscription/resume', undefined, token);
+  assert.equal(s.body.status, 'active');
+  await call('POST', '/v1/subscription/cancel', undefined, token);
+  advance(40 * DAY);
+  assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.plan, 'free');
+  assert.equal((await call('POST', '/v1/subscription/resume', undefined, token)).status, 400);
 });
 
-test('e-mail invalide et envoi non configuré', async () => {
-  assert.equal((await setup().call('POST', '/v1/auth/start', { email: 'pas-un-mail' })).status, 400);
-  assert.equal((await setup({ devMode: false }).call('POST', '/v1/auth/start', { email: 'a@b.fr' })).status, 503);
-});
-
-test("avec envoi d'e-mail, le code n'est pas renvoyé", async () => {
-  const sent: string[] = [];
-  const { call } = setup({ sendCode: async (_e, c) => void sent.push(c) });
-  const s = await call('POST', '/v1/auth/start', { email: 'a@b.fr' });
-  assert.equal(s.body.test_code, undefined);
-  assert.equal(sent.length, 1);
-  assert.equal((await call('POST', '/v1/auth/verify', { email: 'a@b.fr', code: sent[0] })).status, 200);
-});
-
-test('offre payante, échéance et retour au gratuit', async () => {
-  const { call, store, advance } = setup();
-  const token = await login(call);
-  const acc = [...store.accounts.values()][0];
-  acc.plan = 'complete';
-  acc.plan_expires = '2026-12-12T10:00:00Z';
-  let l = await call('GET', '/v1/license', undefined, token);
+test("clé de site : l'agent renouvelle sa licence, et ne peut rien d'autre", async () => {
+  const { call, register } = setup();
+  const token = await register();
+  const key = (await call('POST', '/v1/sites/key', { label: 'Maison' }, token)).body.key;
+  const l = await call('GET', '/v1/license', undefined, key);
+  assert.equal(l.status, 200);
   assert.equal(l.body.plan, 'complete');
-  assert.deepEqual(l.body.features, ['network', 'protect', 'stack']);
-  assert.equal(l.body.expires, Date.parse('2026-12-12T10:00:00Z') / 1000); // pas au-delà de l'abonnement
-  advance(11 * 24 * 3600);
-  l = await call('GET', '/v1/license', undefined, token);
-  assert.equal(l.body.plan, 'free');
+  assert.equal((await call('GET', '/v1/vault', undefined, key)).status, 401);
+  assert.equal((await call('GET', '/v1/subscription', undefined, key)).status, 401);
 });
 
-test('session : absente, déconnexion, expiration', async () => {
-  const { call, advance } = setup();
-  assert.equal((await call('GET', '/v1/license')).status, 401);
-  const t1 = await login(call);
-  await call('POST', '/v1/auth/logout', undefined, t1);
-  assert.equal((await call('GET', '/v1/license', undefined, t1)).status, 401);
-  const t2 = await login(call);
-  advance(31 * 24 * 3600);
-  assert.equal((await call('GET', '/v1/license', undefined, t2)).status, 401);
+test('mot de passe oublié : nouveau mot de passe, coffre vidé, sessions fermées', async () => {
+  const { call, register } = setup();
+  const old = await register();
+  await call('PUT', '/v1/vault', { base_version: 1, data: 'sites' }, old);
+  const start = await call('POST', '/v1/auth/reset/start', { email: 'moi@exemple.fr' });
+  assert.match(start.body.test_code, /^\d{6}$/);
+  // Adresse inconnue : même réponse, pas de code.
+  assert.equal((await call('POST', '/v1/auth/reset/start', { email: 'x@y.fr' })).body.test_code, undefined);
+  assert.equal((await call('POST', '/v1/auth/reset/finish', { email: 'moi@exemple.fr', code: '999999x', auth_hash: AUTH2, wrapped_key: 'k2', kdf_iter: 300000 })).status, 400);
+  const fin = await call('POST', '/v1/auth/reset/finish', { email: 'moi@exemple.fr', code: start.body.test_code, auth_hash: AUTH2, wrapped_key: 'k2', kdf_iter: 300000 });
+  assert.equal(fin.status, 200);
+  assert.equal((await call('GET', '/v1/vault', undefined, old)).status, 401);
+  const v = await call('GET', '/v1/vault', undefined, fin.body.token);
+  assert.equal(v.body.data, '');
+  assert.equal(v.body.wrapped_key, 'k2');
+  assert.equal((await call('POST', '/v1/auth/login', { email: 'moi@exemple.fr', auth_hash: AUTH2 })).status, 200);
+  // L'abonnement, lui, n'a pas bougé.
+  assert.equal((await call('GET', '/v1/subscription', undefined, fin.body.token)).body.status, 'trial');
+  // Sans envoi d'e-mails ni mode test : indisponible.
+  const { call: c2 } = setup({ devMode: false });
+  assert.equal((await c2('POST', '/v1/auth/reset/start', { email: 'moi@exemple.fr' })).status, 503);
+});
+
+test('changement de mot de passe : coffre conservé', async () => {
+  const { call, register } = setup();
+  const token = await register();
+  await call('PUT', '/v1/vault', { base_version: 1, data: 'sites' }, token);
+  assert.equal((await call('POST', '/v1/auth/password', { old_auth_hash: AUTH2, auth_hash: AUTH2, wrapped_key: 'k2', kdf_iter: 300000 }, token)).status, 403);
+  assert.equal((await call('POST', '/v1/auth/password', { old_auth_hash: AUTH, auth_hash: AUTH2, wrapped_key: 'k2', kdf_iter: 300000 }, token)).status, 200);
+  const l = await call('POST', '/v1/auth/login', { email: 'moi@exemple.fr', auth_hash: AUTH2 });
+  assert.equal(l.body.wrapped_key, 'k2');
+  assert.equal((await call('GET', '/v1/vault', undefined, l.body.token)).body.data, 'sites');
+});
+
+test('suppression du compte', async () => {
+  const { call, register, db } = setup();
+  const token = await register();
+  assert.equal((await call('DELETE', '/v1/account', { auth_hash: AUTH2 }, token)).status, 403);
+  assert.equal((await call('DELETE', '/v1/account', { auth_hash: AUTH }, token)).status, 200);
+  for (const t of ['accounts', 'vaults', 'subscriptions', 'sessions']) assert.equal((db.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as any).n, 0);
+});
+
+test('entrées invalides et créations de compte limitées', async () => {
+  const { call } = setup();
+  assert.equal((await call('POST', '/v1/auth/register', { email: 'pas-un-mail', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 })).status, 400);
+  assert.equal((await call('POST', '/v1/auth/register', { email: 'a@b.fr', auth_hash: 'court', wrapped_key: 'k', kdf_iter: 300000 })).status, 400);
+  assert.equal((await call('POST', '/v1/auth/register', { email: 'a@b.fr', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 10 })).status, 400);
+  for (let i = 0; i < 5; i++) await call('POST', '/v1/auth/register', { email: `u${i}@b.fr`, auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 }, undefined, '9.9.9.9');
+  assert.equal((await call('POST', '/v1/auth/register', { email: 'u9@b.fr', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 }, undefined, '9.9.9.9')).status, 429);
 });

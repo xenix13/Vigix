@@ -8,4 +8,9 @@ export const PLANS: Record<Plan, { features: string[]; maxHosts: number }> = {
   complete: { features: ['network', 'protect', 'stack'], maxHosts: 0 },
 };
 
-export const isPlan = (p: string): p is Plan => p in PLANS;
+export const isPaidPlan = (p: string): p is Exclude<Plan, 'free'> => p in PLANS && p !== 'free';
+
+export const DAY = 24 * 3600;
+export const PERIOD = 31 * DAY; // un mois d'abonnement
+export const TRIAL = 15 * DAY; // essai à la création du compte
+export const TRIAL_PLAN: Plan = 'complete';

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'account/sync.dart';
 import 'models.dart';
 
 /// Sites enregistrés (jetons compris), dans le stockage chiffré du système :
@@ -13,6 +14,7 @@ class SiteStore extends ChangeNotifier {
   static const _key = 'vigix.sites';
   static const _currentKey = 'vigix.current';
   static const _prefsKey = 'vigix.prefs';
+  static const _syncKey = 'vigix.sync';
   final FlutterSecureStorage _storage;
 
   SiteStore([FlutterSecureStorage? storage]) : _storage = storage ?? const FlutterSecureStorage();
@@ -23,6 +25,14 @@ class SiteStore extends ChangeNotifier {
   Map<String, dynamic> _prefs = {};
   String? _currentId;
   bool loaded = false;
+
+  /// Synchronisation avec le compte : date de dernière modification de chaque
+  /// site et sites supprimés (pour ne pas les voir revenir depuis une autre appli).
+  Map<String, int> _stamps = {};
+  Map<String, int> _deleted = {};
+
+  /// Augmente à chaque changement à synchroniser (ajout, renommage, suppression…).
+  int syncRevision = 0;
 
   List<Site> get sites => List.unmodifiable(_sites);
 
@@ -40,6 +50,12 @@ class SiteStore extends ChangeNotifier {
       _currentId = await _storage.read(key: _currentKey);
       final p = await _storage.read(key: _prefsKey);
       if (p != null) _prefs = jsonDecode(p) as Map<String, dynamic>;
+      final sy = await _storage.read(key: _syncKey);
+      if (sy != null) {
+        final j = jsonDecode(sy) as Map<String, dynamic>;
+        _stamps = (j['stamps'] as Map<String, dynamic>? ?? {}).map((k, v) => MapEntry(k, (v as num).toInt()));
+        _deleted = (j['deleted'] as Map<String, dynamic>? ?? {}).map((k, v) => MapEntry(k, (v as num).toInt()));
+      }
     } catch (_) {
       _sites = []; // stockage indisponible ou illisible : on repart de zéro
     }
@@ -50,6 +66,51 @@ class SiteStore extends ChangeNotifier {
   Future<void> _save() async {
     await _storage.write(key: _key, value: jsonEncode(_sites.map((s) => s.toJson()).toList()));
     if (_currentId != null) await _storage.write(key: _currentKey, value: _currentId);
+    await _storage.write(key: _syncKey, value: jsonEncode({'stamps': _stamps, 'deleted': _deleted}));
+  }
+
+  int get _now => DateTime.now().millisecondsSinceEpoch;
+
+  void _touch(Site s) {
+    if (s.demo) return;
+    _stamps[s.id] = _now;
+    _deleted.remove(s.id);
+    syncRevision++;
+  }
+
+  void _forget(Site s) {
+    if (s.demo) return;
+    _stamps.remove(s.id);
+    _deleted[s.id] = _now;
+    syncRevision++;
+  }
+
+  /// État à synchroniser (le site de démonstration reste local).
+  SyncData syncData() => SyncData(
+    sites: {for (final s in _sites.where((s) => !s.demo)) s.id: s.toJson()},
+    updated: {for (final s in _sites.where((s) => !s.demo)) s.id: _stamps[s.id] ?? 0},
+    deleted: Map.of(_deleted),
+  );
+
+  /// Applique l'état fusionné avec le compte ; renvoie vrai si les sites ont changé.
+  Future<bool> applySync(SyncData merged) async {
+    final before = jsonEncode(syncData().toJson()['sites']);
+    final incoming = {for (final s in merged.toSites()) s.id: s};
+    final next = <Site>[
+      for (final s in _sites)
+        if (s.demo) s else if (incoming.containsKey(s.id)) incoming.remove(s.id)!,
+      ...incoming.values,
+    ];
+    _sites = next;
+    _stamps = Map.of(merged.updated);
+    _deleted = Map.of(merged.deleted);
+    if (_currentId != null && !_sites.any((s) => s.id == _currentId)) {
+      _currentId = _sites.isEmpty ? null : _sites.first.id;
+    }
+    final changed = jsonEncode(syncData().toJson()['sites']) != before;
+    if (changed) notifyListeners();
+    await _save();
+    return changed;
   }
 
   List<String> _list(String siteId, String name) =>
@@ -88,8 +149,12 @@ class SiteStore extends ChangeNotifier {
   }
 
   Future<void> add(Site site) async {
-    _sites.removeWhere((s) => s.url == site.url && !s.demo); // ré-appairage : remplace l'ancien
+    for (final old in _sites.where((s) => s.url == site.url && !s.demo && s.id != site.id)) {
+      _forget(old); // ré-appairage : remplace l'ancien
+    }
+    _sites.removeWhere((s) => s.url == site.url && !s.demo);
     _sites.add(site);
+    _touch(site);
     _currentId = site.id;
     notifyListeners();
     await _save();
@@ -105,6 +170,7 @@ class SiteStore extends ChangeNotifier {
     final i = _sites.indexWhere((s) => s.id == site.id);
     if (i < 0) return;
     _sites[i] = site.copyWith(name: name);
+    _touch(site);
     notifyListeners();
     await _save();
   }
@@ -113,6 +179,7 @@ class SiteStore extends ChangeNotifier {
     final i = _sites.indexWhere((s) => s.id == site.id);
     if (i < 0) return;
     _sites[i] = _sites[i].copyWith(altUrls: urls);
+    _touch(site);
     notifyListeners();
     await _save();
   }
@@ -127,11 +194,13 @@ class SiteStore extends ChangeNotifier {
     final cur = _sites[i];
     if (listEquals(urls, cur.stackUrls) && listEquals(fps, cur.stackFingerprints)) return;
     _sites[i] = cur.copyWith(stackUrls: urls, stackFingerprints: fps);
+    _touch(cur);
     notifyListeners();
     await _save();
   }
 
   Future<void> remove(Site site) async {
+    if (_sites.any((s) => s.id == site.id)) _forget(site);
     _sites.removeWhere((s) => s.id == site.id);
     if (_currentId == site.id) _currentId = _sites.isEmpty ? null : _sites.first.id;
     notifyListeners();

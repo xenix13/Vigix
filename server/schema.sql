@@ -1,33 +1,65 @@
 -- Base du serveur de comptes Vigix (Cloudflare D1, SQLite).
 -- Création : npx wrangler d1 execute vigix-accounts --remote --file=schema.sql
 
+-- Comptes. Le mot de passe ne quitte jamais l'appli : elle en tire une clé
+-- (PBKDF2, kdf_iter itérations, sel = e-mail) puis une empreinte d'accès
+-- (auth_hash), que le serveur hache encore une fois avec son propre sel.
 CREATE TABLE IF NOT EXISTS accounts (
-  id           TEXT PRIMARY KEY,          -- identifiant aléatoire
-  email        TEXT NOT NULL UNIQUE,      -- en minuscules
-  plan         TEXT NOT NULL DEFAULT 'free',  -- free | network | protect | complete
-  max_hosts    INTEGER,                   -- NULL : selon l'offre
-  plan_expires TEXT,                      -- date ISO de fin d'abonnement, NULL : sans fin
-  created      TEXT NOT NULL
+  id         TEXT PRIMARY KEY,
+  email      TEXT NOT NULL UNIQUE,      -- en minuscules
+  auth_hash  TEXT NOT NULL,             -- "pbkdf2$itérations$sel$empreinte"
+  kdf_iter   INTEGER NOT NULL,          -- itérations côté appli
+  trial_used INTEGER NOT NULL DEFAULT 0,
+  created    TEXT NOT NULL
 );
 
--- Codes de connexion envoyés par e-mail (empreinte seulement, jamais le code).
-CREATE TABLE IF NOT EXISTS codes (
-  email    TEXT PRIMARY KEY,
-  hash     TEXT NOT NULL,
-  expires  INTEGER NOT NULL,              -- secondes Unix
-  attempts INTEGER NOT NULL DEFAULT 0
+-- Coffre : sites de l'utilisateur, chiffrés par l'appli (le serveur ne peut pas les lire).
+CREATE TABLE IF NOT EXISTS vaults (
+  account_id  TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  version     INTEGER NOT NULL,         -- augmente à chaque écriture (écritures concurrentes)
+  wrapped_key TEXT NOT NULL,            -- clé du coffre, chiffrée avec la clé tirée du mot de passe
+  data        TEXT NOT NULL DEFAULT '', -- contenu chiffré
+  updated     INTEGER NOT NULL
 );
 
--- Journal des envois de codes, pour limiter les abus.
-CREATE TABLE IF NOT EXISTS code_log (
-  email TEXT NOT NULL,
-  at    INTEGER NOT NULL
+-- Abonnement : une période de 31 jours, renouvelée automatiquement tant qu'il n'est pas résilié.
+CREATE TABLE IF NOT EXISTS subscriptions (
+  account_id   TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  plan         TEXT NOT NULL,           -- network | protect | complete
+  trial        INTEGER NOT NULL DEFAULT 0,  -- 1 : essai de 15 jours
+  period_start INTEGER NOT NULL,        -- secondes Unix
+  period_end   INTEGER NOT NULL,
+  auto_renew   INTEGER NOT NULL,        -- 0 : résilié, s'arrête à period_end
+  provider     TEXT,                    -- prestataire de paiement (plus tard)
+  provider_ref TEXT
 );
-CREATE INDEX IF NOT EXISTS code_log_email ON code_log(email, at);
 
--- Sessions de l'appli (empreinte du jeton seulement).
+-- Sessions des applis (empreinte du jeton seulement).
 CREATE TABLE IF NOT EXISTS sessions (
   hash       TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   expires    INTEGER NOT NULL
 );
+
+-- Clés de site : permettent à un agent de renouveler sa licence, et rien d'autre.
+CREATE TABLE IF NOT EXISTS site_keys (
+  hash       TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  label      TEXT NOT NULL,
+  created    INTEGER NOT NULL
+);
+
+-- Codes de réinitialisation du mot de passe (empreinte seulement).
+CREATE TABLE IF NOT EXISTS codes (
+  email    TEXT PRIMARY KEY,
+  hash     TEXT NOT NULL,
+  expires  INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+
+-- Limitation des abus (connexions, créations de compte, codes).
+CREATE TABLE IF NOT EXISTS hits (
+  key TEXT NOT NULL,
+  at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hits_key ON hits(key, at);

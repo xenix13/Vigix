@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/xenix13/vigix/internal/license"
 	"io"
 	"net/http"
 	"os"
@@ -60,6 +61,8 @@ type State struct {
 	Uplinks    map[string]string `json:"uplinks,omitempty"`
 	Peers      []Peer            `json:"peers"`
 	License    string            `json:"license,omitempty"` // licence du site (signée, vérifiée par chaque agent)
+	// LicenseRefresh : clé de site pour renouveler la licence (le secours qui prend le relais continue).
+	LicenseRefresh license.Refresh `json:"license_refresh,omitempty"`
 	// History : points ajoutés depuis la copie précédente vers cet agent.
 	History []history.Series `json:"history,omitempty"`
 }

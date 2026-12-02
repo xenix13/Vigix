@@ -37,7 +37,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   SiteController? _ctrl;
-  late final AccountService _account = widget.account ?? AccountService();
+  late final AccountService _account = widget.account ?? AccountService(store: widget.store);
 
   @override
   void initState() {
@@ -47,7 +47,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _renewLicense() async {
-    await _account.load();
     final store = widget.store;
     if (!store.loaded) {
       final ready = Completer<void>();
@@ -59,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await ready.future;
       store.removeListener(wait);
     }
-    await _account.renewAndPush(store.sites);
+    await _account.startup();
   }
 
   /// Un contrôleur par site : recréé quand on change de site.

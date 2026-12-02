@@ -17,14 +17,14 @@ export function randomToken(bytes = 32): string {
   return b64url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
-/** Code de connexion à 6 chiffres, tiré sans biais. */
+/** Code à 6 chiffres, tiré sans biais. */
 export function randomCode(): string {
   const buf = new Uint32Array(1);
   let n: number;
   do {
     crypto.getRandomValues(buf);
     n = buf[0];
-  } while (n >= 4_294_000_000); // 4 294 000 000 = multiple de 10^6
+  } while (n >= 4_294_000_000);
   return String(n % 1_000_000).padStart(6, '0');
 }
 
@@ -41,8 +41,30 @@ export function same(a: string, b: string): boolean {
   return r === 0;
 }
 
-// Clé privée Ed25519 donnée comme graine de 32 octets en base64 (comme la clé
-// des mises à jour, produite par openssl) : on l'enveloppe en PKCS#8.
+// L'appli envoie déjà une empreinte coûteuse à calculer (PBKDF2, 300 000 tours) :
+// le serveur n'ajoute qu'un hachage salé léger, qui tient dans le budget de
+// calcul d'un Worker gratuit, pour qu'une fuite de la base ne livre pas de quoi se connecter.
+const SERVER_ITER = 5_000;
+
+async function pbkdf2(secret: string, salt: Uint8Array, iter: number): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, k, 256);
+  return new Uint8Array(bits);
+}
+
+export async function hashSecret(secret: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${SERVER_ITER}$${b64url(salt)}$${b64url(await pbkdf2(secret, salt, SERVER_ITER))}`;
+}
+
+export async function checkSecret(secret: string, stored: string): Promise<boolean> {
+  const [kind, iter, salt, hash] = stored.split('$');
+  if (kind !== 'pbkdf2' || !hash) return false;
+  return same(b64url(await pbkdf2(secret, fromB64(salt), Number(iter))), hash);
+}
+
+// Clé privée Ed25519 donnée comme graine de 32 octets en base64 (produite par
+// openssl) : on l'enveloppe en PKCS#8.
 const PKCS8_ED25519 = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
 
 export async function importSigningKey(seedB64: string): Promise<CryptoKey> {

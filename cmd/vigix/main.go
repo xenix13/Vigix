@@ -154,6 +154,7 @@ func runAgent(ctx context.Context, args []string) {
 			lic := license.Open(filepath.Dir(*cfgPath))
 			pl = newPile(cfg, *cfgPath, opts.ID, fp, store, hist, tracker, hub, notifier, muted, upGet, lic)
 			opts.License = lic
+			go lic.RenewLoop(ctx, log.Printf)
 			opts.History = hist
 			opts.SetAlert = func(chk, target string, alert bool) error {
 				if err := pl.readOnly(); err != nil {

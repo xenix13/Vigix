@@ -1,27 +1,62 @@
 # Serveur de comptes Vigix
 
-Petit serveur (Cloudflare Worker + base D1) qui gère :
+Petit serveur (Cloudflare Worker + base D1), gratuit dans les limites de Cloudflare
+(100 000 requêtes par jour, 5 Go de base). Il gère :
 
-- la connexion **par code e-mail** (pas de mot de passe) ;
-- l'**offre** de chaque compte (free, network, protect, complete) ;
-- la **licence signée** (Ed25519) que l'appli transmet aux agents, qui la vérifient sans contacter le serveur.
+- les **comptes** (e-mail + mot de passe) ;
+- la **synchronisation des sites** entre les applis d'un même compte, chiffrés de bout en bout ;
+- l'**abonnement** : essai de 15 jours, puis périodes de 31 jours renouvelées jusqu'à résiliation ;
+- la **licence signée** (Ed25519) que les agents vérifient hors ligne et renouvellent seuls.
 
-Gratuit dans les limites de Cloudflare (100 000 requêtes par jour, 5 Go de base).
+## Sécurité du compte
 
-## Fonctionnement
+Le mot de passe ne quitte jamais l'appli. Elle en tire une clé (PBKDF2-SHA256,
+300 000 tours, sel = e-mail), puis deux sous-clés :
+
+- une **empreinte d'accès**, la seule envoyée au serveur, qui la hache encore avec son propre sel ;
+- une **clé de chiffrement**, qui chiffre la clé du coffre.
+
+Les sites, jetons d'accès aux agents compris, sont chiffrés dans l'appli (AES-256-GCM)
+avant l'envoi : le serveur, et donc toi, ne peut pas les lire. Conséquence : un mot de
+passe oublié se réinitialise, mais le coffre repart de zéro (l'appli y renvoie les sites
+qu'elle a encore). L'abonnement n'est pas touché.
+
+## Abonnement
+
+| État | Ce qui se passe |
+|---|---|
+| `trial` | 15 jours de l'offre Complète à la création du compte, une seule fois, sans renouvellement |
+| `active` | période de 31 jours ; chaque paiement ajoute 31 jours à la fin de la période en cours |
+| `canceled` | résilié : l'offre reste jusqu'à la fin de la période payée, puis passe en gratuit, sans délai de grâce |
+| `free` | aucune période en cours |
+
+Les agents reçoivent de l'appli une **clé de site** (elle ne donne accès qu'à la licence)
+et redemandent leur licence chaque jour. Si l'abonnement se renouvelle mais que le serveur
+est injoignable, ils gardent l'offre 14 jours ; s'il est résilié, ils passent en gratuit
+à la date exacte de fin.
+
+Le prélèvement automatique passera par un prestataire de paiement (Stripe, Google Play…).
+En attendant, `POST /v1/admin/subscribe` fait office de paiement reçu (voir plus bas).
+
+## Routes
 
 | Route | Rôle |
 |---|---|
-| `POST /v1/auth/start {email}` | envoie un code à 6 chiffres (10 min, 5 essais, 5 codes par heure) |
-| `POST /v1/auth/verify {email, code}` | crée le compte au besoin, ouvre une session de 30 jours |
-| `GET /v1/license` | licence signée de 30 jours (jamais au-delà de la fin d'abonnement) |
-| `GET /v1/account` | même contenu, sans signature |
-| `POST /v1/auth/logout` | ferme la session |
-| `GET /v1/health` | état ; `email` vaut `on`, `test` ou `off` |
+| `POST /v1/auth/register` | création du compte et de l'essai |
+| `POST /v1/auth/prelogin`, `POST /v1/auth/login` | connexion (10 essais par 15 min) |
+| `POST /v1/auth/password` | changement de mot de passe (coffre conservé) |
+| `POST /v1/auth/reset/start`, `/finish` | mot de passe oublié, par code e-mail |
+| `GET` / `PUT /v1/vault` | coffre chiffré, écriture conditionnelle (409 si une autre appli a écrit) |
+| `GET /v1/subscription`, `POST …/cancel`, `POST …/resume` | abonnement |
+| `GET /v1/license` | licence signée (session de l'appli ou clé de site) |
+| `POST /v1/sites/key` | clé de site pour un agent |
+| `DELETE /v1/account` | suppression du compte |
+| `POST /v1/admin/subscribe` | paiement reçu (jeton `ADMIN_TOKEN`) |
 
-L'appli renouvelle la licence à chaque ouverture (au plus une fois par jour) et la transmet à chaque site. Si le serveur ou le téléphone restent hors ligne, l'agent garde l'offre 14 jours après l'échéance, puis repasse en gratuit.
-
-**Mode test** (`DEV_MODE = "1"`, réglage par défaut) : sans envoi d'e-mails configuré, le code s'affiche directement dans l'appli. N'importe qui peut alors se connecter avec n'importe quelle adresse : c'est sans risque tant que tous les comptes sont gratuits, mais **il faut le couper avant de vendre une offre**.
+**Mode test** (`DEV_MODE = "1"`, par défaut) : sans envoi d'e-mails, le code de
+réinitialisation s'affiche dans l'appli. N'importe qui pourrait alors réinitialiser
+le mot de passe d'un autre compte : **à couper dès que l'envoi d'e-mails est en place,
+et avant de vendre une offre.**
 
 ## Mise en ligne (une fois)
 
@@ -45,7 +80,12 @@ Il faut Node.js et, sous Windows, **Git Bash** (fourni avec Git) pour les comman
    openssl pkey -in vigix-license.pem -outform DER | tail -c 32 | base64 | npx wrangler secret put LICENSE_SIGNING_KEY
    openssl pkey -in vigix-license.pem -pubout -outform DER | tail -c 32 | base64
    ```
-   La dernière commande affiche la clé publique. Range `vigix-license.pem` dans ton gestionnaire de mots de passe puis supprime-le du disque : ne le mets jamais dans le dépôt.
+   La dernière commande affiche la clé publique. Crée aussi le jeton d'administration
+   (il sert à enregistrer les paiements à la main en attendant le prestataire) :
+   ```bash
+   openssl rand -base64 32 | tee /dev/stderr | npx wrangler secret put ADMIN_TOKEN
+   ```
+   Note-le dans ton gestionnaire de mots de passe. Range `vigix-license.pem` dans ton gestionnaire de mots de passe puis supprime-le du disque : ne le mets jamais dans le dépôt.
 5. Déploie :
    ```bash
    npx wrangler deploy
@@ -57,22 +97,23 @@ Il faut Node.js et, sous Windows, **Git Bash** (fourni avec Git) pour les comman
 
    Les versions publiées ensuite contiennent l'écran « Mon compte » actif, et des agents qui savent vérifier les licences.
 
-## Gérer les offres (en attendant le paiement)
+## Enregistrer un paiement (en attendant le prestataire)
 
 ```bash
-# passer un compte en offre complète jusqu'à fin 2027
+# 31 jours d'offre Complète (ajoutés à la période en cours si c'est la même offre)
+curl -X POST https://<adresse>/v1/admin/subscribe \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -d '{"email":"client@exemple.fr","plan":"complete"}'
+
+# comptes et abonnements
 npx wrangler d1 execute vigix-accounts --remote --command \
-  "UPDATE accounts SET plan='complete', plan_expires='2027-12-31T00:00:00Z' WHERE email='client@exemple.fr'"
-
-# liste des comptes
-npx wrangler d1 execute vigix-accounts --remote --command "SELECT email, plan, plan_expires FROM accounts"
+  "SELECT a.email, s.plan, s.trial, s.auto_renew, datetime(s.period_end,'unixepoch') AS fin FROM accounts a LEFT JOIN subscriptions s ON s.account_id = a.id"
 ```
-
-`max_hosts` force un nombre d'hôtes particulier (NULL : celui de l'offre, voir `src/plans.ts`).
 
 ## Envoi des e-mails (quand tu auras un domaine)
 
 1. Achète un domaine (environ 10 € par an) et ajoute-le sur <https://resend.com> (gratuit : 3 000 e-mails par mois, 100 par jour). Suis les instructions DNS de Resend.
+   Les e-mails servent à la réinitialisation du mot de passe.
 2. Puis :
    ```bash
    npx wrangler secret put RESEND_API_KEY
@@ -82,7 +123,7 @@ npx wrangler d1 execute vigix-accounts --remote --command "SELECT email, plan, p
 ## Développement
 
 ```bash
-npm test                       # tests (Node 22, sans Cloudflare)
+npm test                       # tests (Node 22 et SQLite, avec le vrai schema.sql)
 npx tsc -p .                   # vérification des types
 echo 'LICENSE_SIGNING_KEY="…"' > .dev.vars   # graine de test, jamais la vraie
 npx wrangler d1 execute vigix-accounts --local --file=schema.sql
@@ -90,3 +131,10 @@ npx wrangler dev               # serveur local sur http://localhost:8787
 ```
 
 Pour un agent de test : `make build VIGIX_LICENSE_PUBLIC_KEY=<clé publique de test>`.
+Essai complet depuis l'appli (`app/test/accounts_live_test.dart`) :
+`VIGIX_ACCOUNTS_LIVE=http://localhost:8787 VIGIX_AGENT="https://127.0.0.1:9100|jeton|empreinte" flutter test test/accounts_live_test.dart`.
+
+Limite à surveiller : un Worker gratuit dispose de 10 ms de calcul par requête. Le
+hachage côté serveur est volontairement léger (5 000 tours, l'appli fait le gros du
+travail) pour tenir dedans ; si Cloudflare refusait des connexions pour dépassement,
+l'offre Workers payante (5 $ par mois) lève cette limite.

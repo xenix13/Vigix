@@ -5,132 +5,250 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:vigix/account/account.dart';
+import 'package:vigix/account/sync.dart';
+import 'package:vigix/account/vault_crypto.dart';
+import 'package:vigix/models.dart';
 import 'package:vigix/screens/account.dart';
 import 'package:vigix/store.dart';
 
-/// Faux serveur de comptes : reproduit les réponses de server/src/app.ts.
-class FakeAccounts {
-  final calls = <String>[];
-  String plan = 'free';
-  bool sessionValid = true;
+/// Faux serveur de comptes, au comportement de server/src/app.ts (essentiel).
+class FakeServer {
+  final accounts = <String, Map<String, dynamic>>{}; // email → compte
+  final sessions = <String, String>{}; // jeton → email
+  int _n = 0;
 
   Future<(int, String)> call(String method, String url, {String? token, Object? body}) async {
+    final b = (body as Map?)?.cast<String, dynamic>() ?? {};
     final path = Uri.parse(url).path;
-    calls.add('$method $path');
-    final b = body as Map<String, dynamic>?;
+    (int, String) ok(Object o) => (200, jsonEncode(o));
+    (int, String) err(int s, String m) => (s, jsonEncode({'error': m}));
+    final me = sessions[token];
+    final acc = me == null ? null : accounts[me];
     switch ('$method $path') {
-      case 'POST /v1/auth/start':
-        return (200, jsonEncode({'sent': false, 'test_code': '123456', 'expires_in': 600}));
-      case 'POST /v1/auth/verify':
-        if (b?['code'] != '123456') return (400, jsonEncode({'error': 'Code incorrect.'}));
-        return (200, jsonEncode({'token': 'sess', 'email': 'moi@exemple.fr', 'plan': plan}));
-      case 'GET /v1/license':
-        if (token != 'sess' || !sessionValid) return (401, jsonEncode({'error': 'Session expirée. Reconnecte-toi.'}));
-        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        return (
-          200,
-          jsonEncode({
-            'license': 'corps.signature',
-            'email': 'moi@exemple.fr',
-            'plan': plan,
-            'features': plan == 'free' ? [] : ['network', 'protect', 'stack'],
-            'max_hosts': plan == 'free' ? 3 : 0,
-            'issued': now,
-            'expires': now + 30 * 86400,
-          }),
-        );
+      case 'POST /v1/auth/prelogin':
+        return ok({'kdf_iter': accounts[b['email']]?['kdf'] ?? 300000});
+      case 'POST /v1/auth/register':
+        if (accounts.containsKey(b['email'])) return err(409, 'Un compte existe déjà avec cette adresse.');
+        accounts[b['email']] = {
+          'id': 'acc${_n++}',
+          'auth': b['auth_hash'],
+          'kdf': b['kdf_iter'],
+          'wrapped': b['wrapped_key'],
+          'version': 1,
+          'data': '',
+          'sub': {'plan': 'complete', 'status': 'trial', 'period_end': _now() + 15 * 86400},
+        };
+        return _session(b['email'] as String);
+      case 'POST /v1/auth/login':
+        final a = accounts[b['email']];
+        if (a == null || a['auth'] != b['auth_hash']) return err(401, 'Adresse ou mot de passe incorrect.');
+        return _session(b['email'] as String);
       case 'POST /v1/auth/logout':
-        return (200, '{"ok":true}');
+        sessions.remove(token);
+        return ok({'ok': true});
     }
-    return (404, '{"error":"Introuvable."}');
+    if (acc == null) return err(401, 'Session expirée. Reconnecte-toi.');
+    switch ('$method $path') {
+      case 'GET /v1/vault':
+        return ok({'version': acc['version'], 'data': acc['data'], 'wrapped_key': acc['wrapped']});
+      case 'PUT /v1/vault':
+        if (b['base_version'] != acc['version']) {
+          return (
+            409,
+            jsonEncode({'error': 'Coffre modifié ailleurs.', 'version': acc['version'], 'data': acc['data']}),
+          );
+        }
+        acc['version'] = (acc['version'] as int) + 1;
+        acc['data'] = b['data'];
+        return ok({'version': acc['version']});
+      case 'POST /v1/auth/password':
+        if (acc['auth'] != b['old_auth_hash']) return err(403, 'Mot de passe actuel incorrect.');
+        acc['auth'] = b['auth_hash'];
+        acc['wrapped'] = b['wrapped_key'];
+        return ok({'ok': true});
+      case 'GET /v1/subscription':
+        return ok(acc['sub']);
+      case 'POST /v1/subscription/cancel':
+        (acc['sub'] as Map)['status'] = 'canceled';
+        return ok(acc['sub']);
+      case 'GET /v1/license':
+        return ok({'license': 'corps.signature', 'account_id': acc['id'], 'issued': _now(), 'plan': 'complete'});
+    }
+    return err(404, 'Introuvable.');
+  }
+
+  int _now() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  (int, String) _session(String email) {
+    final t = 'jeton${_n++}';
+    sessions[t] = email;
+    final a = accounts[email]!;
+    return (200, jsonEncode({'token': t, 'email': email, 'wrapped_key': a['wrapped'], 'vault_version': a['version']}));
   }
 }
 
+Site site(String id, String name) =>
+    Site(id: id, name: name, url: 'https://$id:9100', token: 't-$id', fingerprint: 'AB');
+
+/// Une appli : son stockage chiffré, ses sites, son compte.
+Future<(SiteStore, AccountService)> app(FakeServer srv, Map<String, String> storage) async {
+  FlutterSecureStorage.setMockInitialValues(storage);
+  final store = SiteStore();
+  await store.load();
+  final acc = AccountService(transport: srv.call, baseUrl: 'https://comptes.test', store: store);
+  await acc.load();
+  return (store, acc);
+}
+
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
-
-  test('connexion par code, licence, session gardée', () async {
-    final fake = FakeAccounts()..plan = 'complete';
-    final acc = AccountService(transport: fake.call, baseUrl: 'https://comptes.test');
-    await acc.load();
-    expect(acc.signedIn, isFalse);
-
-    final r = await acc.requestCode(' Moi@Exemple.fr ');
-    expect(r.testCode, '123456');
-    await expectLater(acc.verify('moi@exemple.fr', '000000'), throwsA(isA<AccountException>()));
-    await acc.verify('moi@exemple.fr', '123456');
-    expect(acc.signedIn, isTrue);
-    expect(acc.license!.plan, 'complete');
-    expect(planName(acc.license!.plan), 'Complète');
-
-    // Rechargée depuis le stockage chiffré.
-    final again = AccountService(transport: fake.call, baseUrl: 'https://comptes.test');
-    await again.load();
-    expect(again.signedIn, isTrue);
-    expect(again.license!.features, contains('protect'));
-
-    // Licence récente : pas de nouvel appel au serveur à l'ouverture.
-    fake.calls.clear();
-    await again.renewAndPush([]);
-    expect(fake.calls, isEmpty);
-
-    await again.signOut();
-    expect(again.signedIn, isFalse);
-    expect(fake.calls, contains('POST /v1/auth/logout'));
+  test('fusion : le plus récent gagne, les suppressions aussi', () {
+    final a = SyncData(
+      sites: {'1': site('1', 'Maison').toJson(), '2': site('2', 'Bureau').toJson()},
+      updated: {'1': 100, '2': 100},
+    );
+    final b = SyncData(
+      sites: {'1': site('1', 'Maison (renommé)').toJson(), '3': site('3', 'Parents').toJson()},
+      updated: {'1': 200, '3': 150},
+      deleted: {'2': 300},
+    );
+    final t0 = DateTime.fromMillisecondsSinceEpoch(1000);
+    final m = mergeSync(a, b, now: t0);
+    expect(m.sites.keys.toSet(), {'1', '3'});
+    expect(m.sites['1']!['name'], 'Maison (renommé)');
+    expect(m.deleted, {'2': 300});
+    // Un site recréé après sa suppression revient.
+    final c = mergeSync(
+      m,
+      SyncData(sites: {'2': site('2', 'Bureau').toJson()}, updated: {'2': 400}),
+      now: t0,
+    );
+    expect(c.sites.containsKey('2'), isTrue);
+    expect(c.deleted.containsKey('2'), isFalse);
   });
 
-  test('session refusée par le serveur : déconnecté', () async {
-    final fake = FakeAccounts();
-    final acc = AccountService(transport: fake.call, baseUrl: 'https://comptes.test');
-    await acc.load();
-    await acc.verify('a@b.fr', '123456');
-    fake.sessionValid = false;
-    await expectLater(acc.refresh(), throwsA(isA<AccountException>()));
-    expect(acc.signedIn, isFalse);
+  test('chiffrement : aller-retour, mauvaise clé refusée', () async {
+    final k = await deriveKeys('Moi@Exemple.fr', 'un mot de passe', 100000);
+    final same = await deriveKeys('moi@exemple.fr', 'un mot de passe', 100000);
+    expect(k.authHash, same.authHash);
+    final other = await deriveKeys('moi@exemple.fr', 'autre mot de passe', 100000);
+    expect(other.authHash, isNot(k.authHash));
+    expect(k.encKey, isNot(equals(base64Url.decode('${k.authHash}='))));
+    final vault = randomKey();
+    final wrapped = await sealBytes(k.encKey, vault);
+    expect(await openBytes(same.encKey, wrapped), vault);
+    await expectLater(openBytes(other.encKey, wrapped), throwsA(anything));
+    expect(await openJson(vault, await sealJson(vault, {'a': 1})), {'a': 1});
   });
 
-  test('sans serveur configuré, rien ne part', () async {
-    final acc = AccountService(baseUrl: '');
-    await acc.load();
-    expect(acc.available, isFalse);
-    await expectLater(acc.requestCode('a@b.fr'), throwsA(isA<AccountException>()));
-    await acc.renewAndPush([]); // silencieux
+  test('deux applis sur le même compte : sites retrouvés et synchronisés', () async {
+    final srv = FakeServer();
+    final phoneStorage = <String, String>{};
+    var (phoneStore, phone) = await app(srv, phoneStorage);
+    await phoneStore.add(site('maison', 'Maison'));
+    await phone.register('moi@exemple.fr', 'mot de passe solide');
+    expect(phone.signedIn, isTrue);
+    expect(phone.subscription.status, 'trial');
+    expect(phone.subscription.daysLeft(), 15);
+    // Le serveur ne voit que du chiffré.
+    final stored = srv.accounts['moi@exemple.fr']!['data'] as String;
+    expect(stored, isNotEmpty);
+    expect(stored.contains('t-maison'), isFalse);
+
+    // Le PC se connecte : il retrouve le site.
+    final (pcStore, pc) = await app(srv, {});
+    await expectLater(pc.login('moi@exemple.fr', 'mauvais mot de passe'), throwsA(isA<AccountException>()));
+    await pc.login('moi@exemple.fr', 'mot de passe solide');
+    expect(pcStore.sites.map((s) => s.name), ['Maison']);
+    expect(pcStore.sites.single.token, 't-maison');
+
+    // Le PC ajoute un site et supprime l'autre ; le téléphone suit.
+    await pcStore.add(site('bureau', 'Bureau'));
+    await pcStore.remove(pcStore.sites.firstWhere((s) => s.id == 'maison'));
+    await pc.sync();
+    FlutterSecureStorage.setMockInitialValues(phoneStorage);
+    await phone.sync();
+    expect(phoneStore.sites.map((s) => s.name), ['Bureau']);
+
+    // Écritures croisées : le téléphone écrit pendant que le PC a une version en retard.
+    await phoneStore.rename(phoneStore.sites.single, 'Bureau Marseille');
+    await phone.sync();
+    await pcStore.add(site('parents', 'Parents'));
+    await pc.sync(); // conflit 409 → fusion → réécriture
+    await phone.sync();
+    expect(phoneStore.sites.map((s) => s.name).toSet(), {'Bureau Marseille', 'Parents'});
+    expect(pcStore.sites.map((s) => s.name).toSet(), {'Bureau Marseille', 'Parents'});
+
+    // Changement de mot de passe : les sites restent lisibles.
+    await phone.changePassword('mot de passe solide', 'nouveau mot de passe');
+    final (otherStore, other) = await app(srv, {});
+    await other.login('moi@exemple.fr', 'nouveau mot de passe');
+    expect(otherStore.sites.length, 2);
+
+    // Session gardée après redémarrage de l'appli.
+    (phoneStore, phone) = await app(srv, phoneStorage);
+    expect(phone.signedIn, isTrue);
+    expect(phone.email, 'moi@exemple.fr');
+
+    await phone.cancel();
+    expect(phone.subscription.status, 'canceled');
+    await phone.signOut();
+    expect(phone.signedIn, isFalse);
+    expect(phoneStore.sites, isNotEmpty); // les sites restent dans l'appli
   });
 
-  testWidgets('écran Mon compte : code de test puis offre', (tester) async {
-    final fake = FakeAccounts()..plan = 'network';
-    final acc = AccountService(transport: fake.call, baseUrl: 'https://comptes.test');
-    final store = SiteStore();
-    await tester.runAsync(() async {
-      await acc.load();
-      await store.load();
-    });
+  test('mot de passe trop court refusé avant tout envoi', () async {
+    final srv = FakeServer();
+    final (_, acc) = await app(srv, {});
+    await expectLater(acc.register('a@b.fr', 'court'), throwsA(isA<AccountException>()));
+    expect(srv.accounts, isEmpty);
+  });
+
+  testWidgets('écran Mon compte sans serveur', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountScreen(
+          account: AccountService(baseUrl: ''),
+          store: SiteStore(),
+        ),
+      ),
+    );
+    expect(find.textContaining('Les comptes arrivent bientôt'), findsOneWidget);
+  });
+
+  testWidgets('écran Mon compte : création, essai, résiliation', (tester) async {
+    final srv = FakeServer();
+    late SiteStore store;
+    late AccountService acc;
+    await tester.runAsync(() async => (store, acc) = await app(srv, {}));
     await tester.pumpWidget(
       MaterialApp(
         home: AccountScreen(account: acc, store: store),
       ),
     );
 
+    await tester.tap(find.text('Créer un compte'));
+    await tester.pump();
+    expect(find.textContaining('15 jours d\'essai'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('account-email')), 'moi@exemple.fr');
-    await tester.tap(find.text('Recevoir un code'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Ton code est 123456'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('account-password')), 'mot de passe solide');
+    await tester.enterText(find.byKey(const Key('account-password2')), 'autre chose du tout');
+    await tester.tap(find.text('Créer mon compte'));
+    await tester.pump();
+    expect(find.text('Les deux mots de passe ne correspondent pas.'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('account-code')), '123456');
-    await tester.tap(find.text('Se connecter'));
+    await tester.enterText(find.byKey(const Key('account-password2')), 'mot de passe solide');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Créer mon compte'));
+      for (var i = 0; i < 100 && !acc.signedIn; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
     await tester.pumpAndSettle();
-    expect(find.text('moi@exemple.fr'), findsOneWidget);
-    expect(find.text('Network'), findsOneWidget);
-    expect(find.text('Licence sur tes sites'), findsOneWidget);
-  });
-
-  testWidgets('écran Mon compte sans serveur', (tester) async {
-    final acc = AccountService(baseUrl: '');
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AccountScreen(account: acc, store: SiteStore()),
-      ),
-    );
-    expect(find.textContaining('Les comptes arrivent bientôt'), findsOneWidget);
+    expect(find.text('Complète'), findsOneWidget);
+    expect(find.text('Essai'), findsOneWidget);
+    expect(find.textContaining('Essai gratuit : encore 15 jours'), findsOneWidget);
+    expect(find.text('Sites synchronisés'), findsOneWidget);
   });
 }
