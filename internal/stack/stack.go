@@ -59,6 +59,7 @@ type State struct {
 	Muted      []string          `json:"muted,omitempty"`
 	Uplinks    map[string]string `json:"uplinks,omitempty"`
 	Peers      []Peer            `json:"peers"`
+	License    string            `json:"license,omitempty"` // licence du site (signée, vérifiée par chaque agent)
 	// History : points ajoutés depuis la copie précédente vers cet agent.
 	History []history.Series `json:"history,omitempty"`
 }

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../models.dart';
 import '../store.dart';
+import '../account/account.dart';
+import 'account.dart';
 import 'add_site.dart';
 import 'addresses.dart';
 import 'notifications.dart';
@@ -23,7 +27,8 @@ import 'welcome.dart';
 /// Écran principal : sélecteur de site en haut, vue d'ensemble et agents en bas.
 class HomeScreen extends StatefulWidget {
   final SiteStore store;
-  const HomeScreen({super.key, required this.store});
+  final AccountService? account;
+  const HomeScreen({super.key, required this.store, this.account});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -32,6 +37,30 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   SiteController? _ctrl;
+  late final AccountService _account = widget.account ?? AccountService();
+
+  @override
+  void initState() {
+    super.initState();
+    // Licence renouvelée à l'ouverture et transmise aux sites (silencieux, hors ligne compris).
+    _renewLicense();
+  }
+
+  Future<void> _renewLicense() async {
+    await _account.load();
+    final store = widget.store;
+    if (!store.loaded) {
+      final ready = Completer<void>();
+      void wait() {
+        if (store.loaded && !ready.isCompleted) ready.complete();
+      }
+
+      store.addListener(wait);
+      await ready.future;
+      store.removeListener(wait);
+    }
+    await _account.renewAndPush(store.sites);
+  }
 
   /// Un contrôleur par site : recréé quand on change de site.
   SiteController _controllerFor(Site site) {
@@ -180,7 +209,17 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             leadingWidth: 48,
             titleSpacing: 4,
-            title: _SitePicker(store: store, current: site, onAdd: _addSite, onManage: _manageSite),
+            title: _SitePicker(
+              store: store,
+              current: site,
+              onAdd: _addSite,
+              onManage: _manageSite,
+              onAccount: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AccountScreen(account: _account, store: store),
+                ),
+              ),
+            ),
             actions: [
               if (_tab == 0)
                 IconButton(
@@ -240,7 +279,14 @@ class _SitePicker extends StatelessWidget {
   final Site current;
   final VoidCallback onAdd;
   final ValueChanged<Site> onManage;
-  const _SitePicker({required this.store, required this.current, required this.onAdd, required this.onManage});
+  final VoidCallback onAccount;
+  const _SitePicker({
+    required this.store,
+    required this.current,
+    required this.onAdd,
+    required this.onManage,
+    required this.onAccount,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -257,6 +303,8 @@ class _SitePicker extends StatelessWidget {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => AboutScreen(api: VigixApi(current))));
         } else if (v == 'manage') {
           onManage(current);
+        } else if (v == 'account') {
+          onAccount();
         } else if (v is Site) {
           store.select(v);
         }
@@ -292,6 +340,12 @@ class _SitePicker extends StatelessWidget {
           value: 'about',
           child: Row(
             children: [Icon(Icons.system_update_outlined, size: 18), SizedBox(width: 12), Text('Mises à jour')],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'account',
+          child: Row(
+            children: [Icon(Icons.account_circle_outlined, size: 18), SizedBox(width: 12), Text('Mon compte')],
           ),
         ),
         const PopupMenuItem(

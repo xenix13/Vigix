@@ -154,6 +154,20 @@ class VigixApi {
   Future<void> setPriority(String id, int priority) =>
       _call('PUT', '/api/stack/priority', payload: {'id': id, 'priority': priority});
 
+  /// Offre en vigueur sur ce site ; null si l'agent est trop ancien.
+  Future<SiteLicense?> license() async {
+    try {
+      final j = await _call('GET', '/api/license') as Map<String, dynamic>?;
+      return j == null ? null : SiteLicense.fromJson(j);
+    } on VigixException catch (e) {
+      if (e.unreachable) rethrow;
+      return null;
+    }
+  }
+
+  /// Transmet une licence signée au site (vérifiée par l'agent).
+  Future<void> putLicense(String license) => _call('PUT', '/api/license', payload: {'license': license});
+
   Future<void> accept(String id) => _call('POST', '/api/agents/$id/accept');
 
   Future<void> remove(String id) => _call('DELETE', '/api/agents/$id');

@@ -1,0 +1,13 @@
+name = "vigix-accounts"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Mode test : tant qu'aucun domaine n'envoie les e-mails, le code s'affiche dans l'appli.
+# Passe à "0" dès que RESEND_API_KEY et MAIL_FROM sont en place.
+DEV_MODE = "1"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vigix-accounts"
+database_id = "A_REMPLACER" # donné par : npx wrangler d1 create vigix-accounts

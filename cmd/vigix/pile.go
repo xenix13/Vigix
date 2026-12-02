@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/xenix13/vigix/internal/license"
 	"log"
 	"maps"
 	"net"
@@ -46,6 +47,7 @@ type pile struct {
 	uplinks  func() map[string]string
 	remote   *remote
 	prioPath string
+	lic      *license.Store
 
 	mu         sync.Mutex
 	master     bool
@@ -73,13 +75,13 @@ const (
 
 func newPile(cfg *config.Config, cfgPath, id, fp string, store *api.Store, hist *history.Store,
 	tracker *alert.Tracker, ownHub *federation.Hub, notifier alert.Multi, muted *muteSet,
-	uplinks func() map[string]string) *pile {
+	uplinks func() map[string]string, lic *license.Store) *pile {
 	dir := filepath.Dir(cfgPath)
 	_, portStr, _ := net.SplitHostPort(cfg.API.Listen)
 	port, _ := strconv.Atoi(portStr)
 	p := &pile{cfg: cfg, cfgPath: cfgPath, id: id, fp: fp, port: port, store: store, hist: hist,
 		tracker: tracker, file: stack.OpenFile(dir), elect: stack.NewElection(id), ownHub: ownHub,
-		ownAlert: notifier, ownMuted: muted, uplinks: uplinks, prioPath: filepath.Join(dir, "stack-priorities.json"),
+		ownAlert: notifier, ownMuted: muted, uplinks: uplinks, prioPath: filepath.Join(dir, "stack-priorities.json"), lic: lic,
 		notifier: notifier, muted: muted, pushed: map[string]pushMark{}, prios: map[string]int{}}
 	if b, err := os.ReadFile(p.prioPath); err == nil {
 		_ = json.Unmarshal(b, &p.prios)
@@ -334,7 +336,7 @@ func (p *pile) state(peers []stack.Peer) *stack.State {
 	return &stack.State{Version: time.Now().UnixNano(), MasterID: p.id, Preempt: !c.Stack.NoPreempt,
 		Site: c.Site, Token: c.API.Token, AppPush: c.AppPush, Ntfy: c.Ntfy, Email: c.Email,
 		Telegram: c.Telegram, Webhooks: c.Webhooks, AlertAfter: c.AlertAfter,
-		Targets: c.Targets, Muted: p.ownMuted.list(), Uplinks: p.uplinks(), Peers: peers}
+		Targets: c.Targets, Muted: p.ownMuted.list(), Uplinks: p.uplinks(), Peers: peers, License: p.lic.Token()}
 }
 
 // Push copie l'état sur les agents en attente (hub maître seulement) :
@@ -454,6 +456,11 @@ func (p *pile) Sync(st *stack.State) error {
 		keep = append(keep, s)
 	}
 	p.hist.Import(keep)
+	if st.License != "" {
+		if _, err := p.lic.Set(st.License); err != nil {
+			log.Printf("pile : licence reçue du maître refusée : %v", err)
+		}
+	}
 	return p.file.Put(st)
 }
 

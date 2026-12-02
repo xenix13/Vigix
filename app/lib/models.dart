@@ -497,3 +497,24 @@ class AgentUpdates {
     );
   }
 }
+
+/// Licence enregistrée sur un site (GET /api/license).
+class SiteLicense {
+  final String state; // none | valid | grace | expired
+  final String plan; // offre en vigueur
+  final String? email;
+  final DateTime? expires;
+  final DateTime? graceEnd;
+
+  SiteLicense({required this.state, required this.plan, this.email, this.expires, this.graceEnd});
+
+  static DateTime? _t(Object? v) => v is num && v > 0 ? DateTime.fromMillisecondsSinceEpoch(v.toInt() * 1000) : null;
+
+  factory SiteLicense.fromJson(Map<String, dynamic> j) => SiteLicense(
+    state: j['state'] as String? ?? 'none',
+    plan: j['plan'] as String? ?? 'free',
+    email: j['email'] as String?,
+    expires: _t(j['expires']),
+    graceEnd: _t(j['grace_end']),
+  );
+}

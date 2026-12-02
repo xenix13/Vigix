@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/xenix13/vigix/internal/license"
 	"io/fs"
 	"log"
 	"os"
@@ -150,7 +151,9 @@ func runAgent(ctx context.Context, args []string) {
 		} else {
 			hub, opts := setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
 			upGet, upSet := uplinkStore(*cfgPath, cfg.Map.Uplinks)
-			pl = newPile(cfg, *cfgPath, opts.ID, fp, store, hist, tracker, hub, notifier, muted, upGet)
+			lic := license.Open(filepath.Dir(*cfgPath))
+			pl = newPile(cfg, *cfgPath, opts.ID, fp, store, hist, tracker, hub, notifier, muted, upGet, lic)
+			opts.License = lic
 			opts.History = hist
 			opts.SetAlert = func(chk, target string, alert bool) error {
 				if err := pl.readOnly(); err != nil {

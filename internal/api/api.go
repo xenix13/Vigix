@@ -17,6 +17,7 @@ import (
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/federation"
 	"github.com/xenix13/vigix/internal/history"
+	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/stack"
 )
 
@@ -90,6 +91,10 @@ type Options struct {
 	Stack Stack
 	// Update : mises à jour des agents depuis l'appli.
 	Update Updater
+	// License : licence du site, transmise par l'appli après connexion au compte.
+	License *license.Store
+	// OnLicense : appelée après l'enregistrement d'une nouvelle licence (copie sur la pile).
+	OnLicense func()
 }
 
 // Updater met à jour la pile d'agents.
@@ -297,6 +302,41 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 				return
 			}
 			writeJSON(w, map[string]bool{"ok": true})
+		})))
+	}
+
+	// Licence :
+	//	GET    /api/license   offre en vigueur
+	//	PUT    /api/license   nouvelle licence {"license": "…"} (vérifiée hors ligne)
+	//	DELETE /api/license   oubli (déconnexion du compte)
+	if lic := opt.License; lic != nil {
+		mux.Handle("GET /api/license", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, lic.Status(time.Now()))
+		})))
+		mux.Handle("PUT /api/license", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				License string `json:"license"`
+			}
+			_ = json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req)
+			changed, err := lic.Set(req.License)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err)
+				return
+			}
+			if changed && opt.OnLicense != nil {
+				opt.OnLicense()
+			}
+			writeJSON(w, lic.Status(time.Now()))
+		})))
+		mux.Handle("DELETE /api/license", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := lic.Clear(); err != nil {
+				writeError(w, http.StatusInternalServerError, err)
+				return
+			}
+			if opt.OnLicense != nil {
+				opt.OnLicense()
+			}
+			writeJSON(w, lic.Status(time.Now()))
 		})))
 	}
 

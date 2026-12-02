@@ -37,6 +37,8 @@ jobs:
           PK: ${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }}
           SK: ${{ secrets.VIGIX_SIGNING_KEY }}
           RT: ${{ secrets.RELEASES_TOKEN }}
+          LK: ${{ vars.VIGIX_LICENSE_PUBLIC_KEY }}
+          AU: ${{ vars.VIGIX_ACCOUNTS_URL }}
         run: |
           # Une version sans clé ne pourrait jamais se mettre à jour : on ne publie rien.
           missing=""
@@ -49,6 +51,12 @@ jobs:
           fi
           if [ "$(echo "$PK" | base64 -d 2>/dev/null | wc -c)" != "32" ]; then
             echo "::error::VIGIX_PUBLIC_KEY n'est pas une clé publique Ed25519 (32 octets en base64)"; exit 1
+          fi
+          # Comptes et licences : facultatif tant que le serveur de comptes n'est pas en ligne.
+          if [ -z "$LK" ] || [ -z "$AU" ]; then
+            echo "::warning::Comptes désactivés dans cette version (variables VIGIX_LICENSE_PUBLIC_KEY / VIGIX_ACCOUNTS_URL absentes)"
+          elif [ "$(echo "$LK" | base64 -d 2>/dev/null | wc -c)" != "32" ]; then
+            echo "::error::VIGIX_LICENSE_PUBLIC_KEY n'est pas une clé publique Ed25519 (32 octets en base64)"; exit 1
           fi
           if ! [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::Version invalide « $V » : attendu X.Y.Z (ex. 0.9.0)"; exit 1
@@ -78,7 +86,8 @@ jobs:
       - name: Vulnérabilités connues (Go et dépendances)
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Paquets
-        run: make dist VERSION=${{ inputs.version }} VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }}
+        run: make dist VERSION=${{ inputs.version }} VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }} \
+            VIGIX_LICENSE_PUBLIC_KEY=${{ vars.VIGIX_LICENSE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: agents
@@ -112,7 +121,8 @@ jobs:
         run: |
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm \
             --build-name=${{ inputs.version }} --build-number=${{ github.run_number }} \
-            --dart-define=VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }}
+            --dart-define=VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }} \
+            --dart-define=VIGIX_ACCOUNTS_URL=${{ vars.VIGIX_ACCOUNTS_URL }}
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../vigix-android.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../vigix-android-armv7.apk
       - uses: actions/upload-artifact@v4
