@@ -25,7 +25,6 @@ type Envelope struct {
 	T    int64  `json:"t"` // horodatage Unix : une demande trop ancienne est ignorée
 }
 
-// MaxAge : une demande de connexion plus vieille est rejetée (anti-rejeu).
 // MaxAge : âge maximal d'une demande. Large, pour tolérer une horloge un peu
 // décalée sur le téléphone ou le serveur ; le rejeu reste bloqué par le SID.
 const MaxAge = 10 * time.Minute

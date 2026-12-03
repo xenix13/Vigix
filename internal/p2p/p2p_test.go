@@ -157,7 +157,7 @@ func TestRejectsReplayAndBadKey(t *testing.T) {
 	o, _ := pc.CreateOffer(nil)
 	pc.SetLocalDescription(o)
 
-	old, _ := Seal(key, Envelope{Type: "offer", SID: "a", SDP: o.SDP, T: time.Now().Add(-5 * time.Minute).Unix()})
+	old, _ := Seal(key, Envelope{Type: "offer", SID: "a", SDP: o.SDP, T: time.Now().Add(-2 * MaxAge).Unix()}) // au-delà de la tolérance d'horloge
 	wrong, _ := Seal(other, Envelope{Type: "offer", SID: "b", SDP: o.SDP, T: time.Now().Unix()})
 	sig.Publish(ctx, "t-h", old)
 	sig.Publish(ctx, "t-h", wrong)

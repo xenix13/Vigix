@@ -38,9 +38,11 @@ android {
         if (keystore != null && keystore.exists()) {
             create("release") {
                 storeFile = keystore
-                storePassword = System.getenv("VIGIX_ANDROID_STORE_PASSWORD")
-                keyAlias = System.getenv("VIGIX_ANDROID_KEY_ALIAS") ?: "vigix"
-                keyPassword = System.getenv("VIGIX_ANDROID_KEY_PASSWORD") ?: System.getenv("VIGIX_ANDROID_STORE_PASSWORD")
+                // Un secret GitHub absent arrive comme un texte vide : on le traite comme absent.
+                fun env(name: String) = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
+                storePassword = env("VIGIX_ANDROID_STORE_PASSWORD")
+                keyAlias = env("VIGIX_ANDROID_KEY_ALIAS") ?: "vigix"
+                keyPassword = env("VIGIX_ANDROID_KEY_PASSWORD") ?: env("VIGIX_ANDROID_STORE_PASSWORD")
             }
         }
     }
