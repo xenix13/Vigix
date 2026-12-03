@@ -26,7 +26,9 @@ type Envelope struct {
 }
 
 // MaxAge : une demande de connexion plus vieille est rejetée (anti-rejeu).
-const MaxAge = 60 * time.Second
+// MaxAge : âge maximal d'une demande. Large, pour tolérer une horloge un peu
+// décalée sur le téléphone ou le serveur ; le rejeu reste bloqué par le SID.
+const MaxAge = 10 * time.Minute
 
 // Signaler transporte les enveloppes chiffrées (ntfy, ou autre en test).
 type Signaler interface {

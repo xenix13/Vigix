@@ -23,6 +23,9 @@ class P2PTransport {
   static bool isOpen(Site site) => _open[site.id]?.alive ?? false;
   static final Map<String, _Conn> _open = {};
 
+  /// Raison du dernier échec de l'accès distant, en clair, par site.
+  static final Map<String, String> lastError = {};
+
   static Future<(int, String)> request(Site site, String method, String path, String? payload) async {
     var f = _conns[site.id];
     final current = _open[site.id];
@@ -33,8 +36,11 @@ class P2PTransport {
     try {
       final c = await f;
       _open[site.id] = c;
-      return await c.send(method, path, site.token, payload);
-    } catch (_) {
+      final r = await c.send(method, path, site.token, payload);
+      lastError.remove(site.id);
+      return r;
+    } catch (e) {
+      lastError[site.id] = e is P2PFailure ? e.message : 'liaison coupée ($e)';
       _conns.remove(site.id);
       _open.remove(site.id)?.close();
       rethrow;
@@ -120,11 +126,16 @@ class _Conn {
 
   static Future<_Conn> open(Site site) async {
     final server = (site.pushServer.isEmpty ? 'https://ntfy.sh' : site.pushServer).replaceAll(RegExp(r'/+$'), '');
-    final pc = await createPeerConnection({
-      'iceServers': [
-        {'urls': P2PTransport.stun},
-      ],
-    });
+    final RTCPeerConnection pc;
+    try {
+      pc = await createPeerConnection({
+        'iceServers': [
+          {'urls': P2PTransport.stun},
+        ],
+      });
+    } catch (e) {
+      throw P2PFailure('WebRTC indisponible sur cet appareil ($e)');
+    }
     try {
       final dc = await pc.createDataChannel('api', RTCDataChannelInit()..ordered = true);
       final opened = Completer<void>();
@@ -143,13 +154,13 @@ class _Conn {
 
       final sid = _sid();
       final since = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 5;
-      final answer = _waitAnswer(
-        server,
-        '${site.pushTopic}-a',
-        site.pushKey,
-        sid,
-        since,
-      ).timeout(const Duration(seconds: 25));
+      final answer = _waitAnswer(server, '${site.pushTopic}-a', site.pushKey, sid, since).timeout(
+        const Duration(seconds: 25),
+        onTimeout: () => throw P2PFailure(
+          'le hub n\'a pas répondu à la demande : agent arrêté ou sans Internet, accès distant coupé '
+          '(api.no_remote), horloge décalée, ou appli appairée avec un ancien canal (refais l\'appairage)',
+        ),
+      );
       answer.ignore(); // l'erreur éventuelle est relevée plus bas, au moment d'attendre
       final sealed = await sealMessage(site.pushKey, {
         'type': 'offer',
@@ -164,13 +175,24 @@ class _Conn {
         req.write(sealed);
         final resp = await req.close();
         await resp.drain<void>();
-        if (resp.statusCode >= 300) throw HttpException('signalisation : HTTP ${resp.statusCode}');
+        if (resp.statusCode == 429) {
+          throw P2PFailure('serveur de signalisation saturé (trop de demandes), réessaie dans une minute');
+        }
+        if (resp.statusCode >= 300) throw P2PFailure('serveur de signalisation : erreur HTTP ${resp.statusCode}');
+      } on SocketException catch (e) {
+        throw P2PFailure('serveur de signalisation injoignable ($server) : ${e.message}');
       } finally {
         http.close();
       }
       final sdp = await answer;
       await pc.setRemoteDescription(RTCSessionDescription(sdp, 'answer'));
-      await opened.future.timeout(const Duration(seconds: 15));
+      await opened.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw P2PFailure(
+          'le hub a répondu mais la liaison directe ne s\'établit pas : un des deux réseaux bloque le pair-à-pair '
+          '(4G avec NAT strict, Wi-Fi invité, pare-feu UDP)',
+        ),
+      );
       return _Conn(pc, dc);
     } catch (_) {
       await pc.close();
@@ -182,8 +204,16 @@ class _Conn {
   static Future<String> _waitAnswer(String server, String topic, String key, String sid, int since) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final resp = await (await client.getUrl(Uri.parse('$server/$topic/json?since=$since'))).close();
-      if (resp.statusCode != 200) throw HttpException('signalisation : HTTP ${resp.statusCode}');
+      final HttpClientResponse resp;
+      try {
+        resp = await (await client.getUrl(Uri.parse('$server/$topic/json?since=$since'))).close();
+      } on SocketException catch (e) {
+        throw P2PFailure('serveur de signalisation injoignable ($server) : ${e.message}');
+      }
+      if (resp.statusCode == 429) {
+        throw P2PFailure('serveur de signalisation saturé (trop de demandes), réessaie dans une minute');
+      }
+      if (resp.statusCode != 200) throw P2PFailure('serveur de signalisation : erreur HTTP ${resp.statusCode}');
       final lines = resp.transform(utf8.decoder).transform(const LineSplitter());
       await for (final line in lines.timeout(const Duration(seconds: 20))) {
         final ev = jsonDecode(line) as Map<String, dynamic>;
@@ -196,4 +226,12 @@ class _Conn {
       client.close(force: true);
     }
   }
+}
+
+/// Échec de l'accès distant, expliqué.
+class P2PFailure implements Exception {
+  final String message;
+  P2PFailure(this.message);
+  @override
+  String toString() => message;
 }

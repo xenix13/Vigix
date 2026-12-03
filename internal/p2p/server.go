@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/ice/v4"
@@ -28,9 +29,11 @@ type Server struct {
 	MaxPeers int          // connexions simultanées (défaut 8)
 	Idle     time.Duration
 
-	mu    sync.Mutex
-	peers map[string]*webrtc.PeerConnection
-	seen  map[string]time.Time // SID déjà traités (anti-rejeu)
+	mu      sync.Mutex
+	peers   map[string]*webrtc.PeerConnection
+	started map[string]time.Time
+	seen    map[string]time.Time // SID déjà traités (anti-rejeu)
+	warned  map[string]time.Time
 }
 
 // Run écoute les demandes de connexion jusqu'à l'arrêt de ctx.
@@ -42,6 +45,8 @@ func (s *Server) Run(ctx context.Context) error {
 		s.Idle = 3 * time.Minute
 	}
 	s.peers = map[string]*webrtc.PeerConnection{}
+	s.started = map[string]time.Time{}
+	s.warned = map[string]time.Time{}
 	s.seen = map[string]time.Time{}
 	go func() {
 		<-ctx.Done()
@@ -56,13 +61,27 @@ func (s *Server) Run(ctx context.Context) error {
 		if err != nil || env.Type != "offer" || env.SID == "" {
 			return // pas pour nous, ou falsifié : ignoré sans bruit
 		}
-		if time.Since(time.Unix(env.T, 0)) > MaxAge || time.Until(time.Unix(env.T, 0)) > MaxAge {
+		if skew := time.Since(time.Unix(env.T, 0)); skew > MaxAge || skew < -MaxAge {
+			// Horloge de l'appli ou de l'agent décalée : on le dit, sinon la panne est invisible.
+			s.warnOnce("horloge", "accès distant : demande ignorée, horloges décalées de %v entre l'appli et cet agent (vérifie la synchronisation de l'heure, NTP)", skew.Round(time.Second))
 			return
 		}
 		s.mu.Lock()
-		if _, dup := s.seen[env.SID]; dup || len(s.peers) >= s.MaxPeers {
+		if _, dup := s.seen[env.SID]; dup {
 			s.mu.Unlock()
 			return
+		}
+		if len(s.peers) >= s.MaxPeers { // place pleine : on libère la plus ancienne liaison
+			oldest, at := "", time.Now()
+			for sid := range s.peers {
+				if t := s.started[sid]; t.Before(at) {
+					oldest, at = sid, t
+				}
+			}
+			if pc := s.peers[oldest]; pc != nil {
+				go pc.Close()
+				delete(s.peers, oldest)
+			}
 		}
 		s.seen[env.SID] = time.Now()
 		for sid, t := range s.seen {
@@ -71,9 +90,10 @@ func (s *Server) Run(ctx context.Context) error {
 			}
 		}
 		s.mu.Unlock()
+		log.Printf("accès distant : demande de connexion reçue (%s)", short(env.SID))
 		go func() {
 			if err := s.answer(ctx, env); err != nil {
-				log.Printf("accès distant : connexion refusée : %v", err)
+				log.Printf("accès distant : réponse impossible (%s) : %v", short(env.SID), err)
 			}
 		}()
 	})
@@ -89,20 +109,29 @@ func (s *Server) answer(ctx context.Context, offer Envelope) error {
 	}
 	s.mu.Lock()
 	s.peers[offer.SID] = pc
+	s.started[offer.SID] = time.Now()
 	s.mu.Unlock()
 	cleanup := func() {
 		pc.Close()
 		s.mu.Lock()
 		delete(s.peers, offer.SID)
+		delete(s.started, offer.SID)
 		s.mu.Unlock()
 	}
 
 	activity := make(chan struct{}, 1)
+	var connected atomic.Bool
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
 		switch st {
 		case webrtc.PeerConnectionStateConnected:
-			log.Printf("accès distant : appli connectée en pair-à-pair")
-		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+			connected.Store(true)
+			log.Printf("accès distant : appli connectée en pair-à-pair (%s)", short(offer.SID))
+		case webrtc.PeerConnectionStateFailed:
+			if !connected.Load() {
+				log.Printf("accès distant : liaison directe impossible avec l'appli (%s) : un des deux réseaux bloque le pair-à-pair (NAT strict, pare-feu UDP)", short(offer.SID))
+			}
+			cleanup()
+		case webrtc.PeerConnectionStateClosed:
 			cleanup()
 		}
 	})
@@ -217,4 +246,24 @@ func (s *Server) serve(d *webrtc.DataChannel, sendMu *sync.Mutex, raw []byte) {
 		}
 		body = body[ChunkSize:]
 	}
+}
+
+func short(sid string) string {
+	if len(sid) > 6 {
+		return sid[:6]
+	}
+	return sid
+}
+
+// warnOnce : un même avertissement au plus une fois par heure.
+func (s *Server) warnOnce(key, format string, args ...any) {
+	s.mu.Lock()
+	last, ok := s.warned[key]
+	if ok && time.Since(last) < time.Hour {
+		s.mu.Unlock()
+		return
+	}
+	s.warned[key] = time.Now()
+	s.mu.Unlock()
+	log.Printf(format, args...)
 }

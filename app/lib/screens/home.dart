@@ -125,6 +125,36 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Essaie l'accès distant pair-à-pair et dit ce qui coince.
+  Future<void> _testRemote(Site site) async {
+    final result = ValueNotifier<(bool?, String)>((null, 'Connexion au hub par Internet…'));
+    unawaited(
+      VigixApi(site)
+          .testRemote()
+          .then(
+            (d) => result.value = (
+              true,
+              'Accès distant opérationnel : hub joint en ${(d.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} s.',
+            ),
+          )
+          .catchError((Object e) => result.value = (false, '$e')),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => ValueListenableBuilder(
+        valueListenable: result,
+        builder: (_, v, _) => AlertDialog(
+          icon: v.$1 == null
+              ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3))
+              : Icon(v.$1! ? Icons.check_circle : Icons.error_outline, color: v.$1! ? Vx.ok : Vx.critical),
+          title: const Text('Accès distant'),
+          content: Text(v.$2),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fermer'))],
+        ),
+      ),
+    );
+  }
+
   Future<void> _manageSite(Site site) async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -149,6 +179,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: Text('${site.urls.length} adresse(s) · accès hors de chez toi via VPN'),
                 onTap: () => Navigator.pop(ctx, 'addresses'),
               ),
+            if (!site.demo)
+              ListTile(
+                leading: const Icon(Icons.public),
+                title: const Text('Tester l\'accès distant'),
+                subtitle: Text(site.hasPush ? 'Comme si tu étais hors de chez toi' : 'Non activé pour ce site'),
+                onTap: () => Navigator.pop(ctx, 'remote'),
+              ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: Theme.of(ctx).colorScheme.error),
               title: Text('Retirer ce site de l\'appli', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
@@ -159,6 +196,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (!mounted) return;
+    if (action == 'remote') {
+      await _testRemote(site);
+      return;
+    }
     if (action == 'addresses') {
       await Navigator.of(context).push(
         MaterialPageRoute(

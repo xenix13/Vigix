@@ -67,13 +67,35 @@ class VigixApi {
       // Hors du réseau local : connexion directe au hub par le canal chiffré.
       final r = await _viaP2P(method, path, body);
       if (r != null) return _decode(r);
-      throw VigixException(
-        urls.length > 1 ? 'Aucune des ${urls.length} adresses du site ne répond.' : last.message,
-        unreachable: true,
-      );
+      final local = urls.length > 1 ? 'Aucune des ${urls.length} adresses du site ne répond.' : last.message;
+      final remote = !site.hasPush
+          ? 'Pas d\'accès distant pour ce site (refais l\'appairage avec « vigix pair » pour l\'activer).'
+          : P2PTransport.lastError[site.id] == null
+          ? ''
+          : 'Accès distant : ${P2PTransport.lastError[site.id]}.';
+      throw VigixException([local, remote].where((s) => s.isNotEmpty).join('\n'), unreachable: true);
     }
     if (preferred == p2p) P2PTransport.closeSite(site); // de retour sur le réseau local
     return _decode(resp);
+  }
+
+  /// Essaie l'accès distant seul (comme hors du réseau local) ; renvoie la durée.
+  Future<Duration> testRemote() async {
+    if (!site.hasPush) {
+      throw const VigixException('Pas d\'accès distant pour ce site : refais l\'appairage avec « vigix pair ».');
+    }
+    if (!P2PTransport.supported) throw const VigixException('Accès distant indisponible sur cette plateforme.');
+    P2PTransport.closeSite(site);
+    final sw = Stopwatch()..start();
+    try {
+      final r = await P2PTransport.request(site, 'GET', '/api/status', null);
+      _decode(r);
+      return sw.elapsed;
+    } catch (e) {
+      throw VigixException(P2PTransport.lastError[site.id] ?? '$e');
+    } finally {
+      P2PTransport.closeSite(site); // retour au réseau local si possible
+    }
   }
 
   dynamic _decode((int, String) resp) {
