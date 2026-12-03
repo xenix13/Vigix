@@ -132,7 +132,9 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                     dir: _dir,
                     clock: _clock,
                     still: still,
-                    onTap: (n) => widget.onNodeTap != null ? widget.onNodeTap!(n, net) : _details(n, net),
+                    onTap: (n) => widget.onNodeTap != null
+                        ? widget.onNodeTap!(n, net)
+                        : (n.node.role == 'groupe' ? null : _details(n, net)),
                   ),
                 ),
               ),
@@ -475,8 +477,7 @@ class _FlowCanvas extends StatelessWidget {
                         Positioned.fill(
                           child: RepaintBoundary(child: CustomPaint(painter: _LinksPainter(net, dir, clock, still))),
                         ),
-                        for (final n in net.nodes)
-                          _NodeWidget(node: n, onTap: n.node.role == 'groupe' ? () {} : () => onTap(n)),
+                        for (final n in net.nodes) _NodeWidget(node: n, onTap: () => onTap(n)),
                       ],
                     ),
                   ),

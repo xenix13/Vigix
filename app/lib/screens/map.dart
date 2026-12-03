@@ -112,13 +112,14 @@ class _MapViewState extends State<MapView> {
             else if (_physical && !_list)
               Text(
                 'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. '
-                'Touche un appareil pour dire sur quoi il est branché.',
+                'Touche un appareil pour dire sur quoi il est branché, ou un groupe (ex. Wi-Fi) pour tous les '
+                'rattacher d\'un coup.',
                 style: t.bodySmall,
               )
             else
               Text(
                 _physical
-                    ? 'Qui est branché où. Touche un équipement → « Branché sur ». Pointillés roses : Wi-Fi.'
+                    ? 'Qui est branché où. Touche un équipement → « Branché sur », ou un groupe pour tous les rattacher d\'un coup. Pointillés roses : Wi-Fi.'
                     : 'Tes hôtes et ce qui tourne dessus.',
                 style: t.bodySmall,
               ),
@@ -150,12 +151,14 @@ class _MapViewState extends State<MapView> {
                 ctrl: ctrl,
                 topo: topo,
                 uplinks: _uplinks,
-                onNodeTap: (n, net) => _details(
-                  context,
-                  n.node,
-                  topo,
-                  extra: FlowNodeTraffic(node: n, net: net),
-                ),
+                onNodeTap: (n, net) => n.node.role == 'groupe'
+                    ? _pickGroupUplink(context, n.node, topo)
+                    : _details(
+                        context,
+                        n.node,
+                        topo,
+                        extra: FlowNodeTraffic(node: n, net: net),
+                      ),
               ),
             ),
           ],
@@ -422,14 +425,52 @@ class _MapViewState extends State<MapView> {
   }
 
   Future<void> _pickUplink(BuildContext context, MapNode n, Topology topo) async {
+    final current = _uplinks[n.id] ?? '';
+    final choice = await _chooseUplink(context, '« ${n.label} » est branché sur', {n.id}, current, topo);
+    if (choice != null && choice != current) await _setUplink(n, choice);
+  }
+
+  /// Groupe de la carte (ex. « Wi-Fi (10) ») : tous ses appareils sur le même équipement.
+  Future<void> _pickGroupUplink(BuildContext context, MapNode group, Topology topo) async {
+    final devices = [
+      for (final c in group.children)
+        if (c.children.isEmpty) c,
+    ];
+    if (devices.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final name = group.label.replaceAll(RegExp(r' \(\d+\)$'), '');
+    final choice = await _chooseUplink(
+      context,
+      'Les ${devices.length} appareils « $name » sont branchés sur',
+      {for (final d in devices) d.id},
+      null,
+      topo,
+    );
+    if (choice == null) return;
+    for (final d in devices) {
+      await _setUplink(d, choice);
+    }
+    final target = choice.isEmpty
+        ? 'la box'
+        : (topo.equipment.where((e) => e.id == choice).firstOrNull?.label ?? choice);
+    messenger.showSnackBar(SnackBar(content: Text('${devices.length} appareils rattachés à $target.')));
+  }
+
+  /// Choix de l'équipement de rattachement. [current] null : pas de choix en cours.
+  Future<String?> _chooseUplink(
+    BuildContext context,
+    String title,
+    Set<String> exclude,
+    String? current,
+    Topology topo,
+  ) {
     // Équipements réseau en premier : c'est presque toujours sur eux qu'on branche.
-    final options = topo.equipment.where((e) => e.id != n.id).toList()
+    final options = topo.equipment.where((e) => !exclude.contains(e.id)).toList()
       ..sort((a, b) {
         int rank(MapNode x) => x.kind == NodeKind.gateway ? 0 : (x.kind == NodeKind.network ? 1 : 2);
         return rank(a) != rank(b) ? rank(a) - rank(b) : a.label.compareTo(b.label);
       });
-    final current = _uplinks[n.id] ?? '';
-    final choice = await showModalBottomSheet<String>(
+    return showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -441,7 +482,7 @@ class _MapViewState extends State<MapView> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('« ${n.label} » est branché sur', style: Theme.of(ctx).textTheme.titleMedium),
+              child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
             ),
             RadioGroup<String>(
               groupValue: current,
@@ -463,7 +504,6 @@ class _MapViewState extends State<MapView> {
         ),
       ),
     );
-    if (choice != null && choice != current) await _setUplink(n, choice);
   }
 }
 
