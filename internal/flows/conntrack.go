@@ -79,31 +79,50 @@ func parseConntrack(r io.Reader) (flows []ctFlow, hasBytes bool) {
 }
 
 // ctDelta transforme deux relevés successifs en échanges : les octets apparus entre les deux.
+//
+// Une lecture de la table pendant qu'elle change peut sauter des connexions
+// (le noyau la parcourt case par case). Une connexion absente d'un relevé est
+// donc gardée en mémoire quelques relevés : quand elle réapparaît, seul ce qui
+// a circulé depuis est compté, et non tout son historique d'un coup.
 type ctDelta struct {
-	prev  map[string][2]uint64
+	prev  map[string]ctSeen
 	first bool
 }
 
-func newCtDelta() *ctDelta { return &ctDelta{prev: map[string][2]uint64{}, first: true} }
+type ctSeen struct {
+	bytes  [2]uint64
+	missed int // relevés consécutifs où la connexion n'apparaissait pas
+}
+
+const ctGrace = 3 // relevés (15 s) avant d'oublier une connexion disparue
+
+func newCtDelta() *ctDelta { return &ctDelta{prev: map[string]ctSeen{}, first: true} }
 
 func (d *ctDelta) next(flows []ctFlow) []Record {
-	cur := make(map[string][2]uint64, len(flows))
+	cur := make(map[string]ctSeen, len(flows))
 	var out []Record
 	for _, f := range flows {
-		cur[f.key] = [2]uint64{f.bytesFwd, f.bytesRev}
+		cur[f.key] = ctSeen{bytes: [2]uint64{f.bytesFwd, f.bytesRev}}
 		if d.first {
 			continue // premier relevé : on ne compte pas ce qui s'est passé avant
 		}
 		p, known := d.prev[f.key]
 		fwd, rev := f.bytesFwd, f.bytesRev
-		if known && fwd >= p[0] && rev >= p[1] {
-			fwd, rev = fwd-p[0], rev-p[1]
+		if known && fwd >= p.bytes[0] && rev >= p.bytes[1] {
+			fwd, rev = fwd-p.bytes[0], rev-p.bytes[1]
 		}
 		if fwd > 0 {
 			out = append(out, Record{Src: f.src, Dst: f.dst, SrcPort: f.sport, DstPort: f.dport, Proto: f.proto, Bytes: fwd})
 		}
 		if rev > 0 {
 			out = append(out, Record{Src: f.dst, Dst: f.src, SrcPort: f.dport, DstPort: f.sport, Proto: f.proto, Bytes: rev})
+		}
+	}
+	// Connexions absentes de ce relevé : gardées un moment (lecture incomplète).
+	for k, p := range d.prev {
+		if _, ok := cur[k]; !ok && p.missed < ctGrace {
+			p.missed++
+			cur[k] = p
 		}
 	}
 	d.prev, d.first = cur, false

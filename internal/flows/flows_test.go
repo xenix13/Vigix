@@ -180,3 +180,34 @@ func TestPublic(t *testing.T) {
 		}
 	}
 }
+
+// Une connexion sautée par une lecture incomplète ne doit pas recompter tout son historique.
+func TestCtDeltaMissedReading(t *testing.T) {
+	d := newCtDelta()
+	a, b := netip.MustParseAddr("192.168.1.10"), netip.MustParseAddr("192.168.1.20")
+	fl := func(fwd uint64) []ctFlow {
+		return []ctFlow{{key: "tcp a>b", src: a, dst: b, sport: 50000, dport: 445, proto: 6, bytesFwd: fwd}}
+	}
+	sum := func(r []Record) (n uint64) {
+		for _, x := range r {
+			n += x.Bytes
+		}
+		return
+	}
+	d.next(fl(10_000_000)) // premier relevé : ignoré
+	if got := sum(d.next(fl(11_000_000))); got != 1_000_000 {
+		t.Fatalf("relevé normal : %d", got)
+	}
+	if got := sum(d.next(nil)); got != 0 { // connexion sautée
+		t.Fatalf("relevé incomplet : %d", got)
+	}
+	if got := sum(d.next(fl(13_000_000))); got != 2_000_000 {
+		t.Fatalf("après un relevé incomplet : %d octets, attendu 2 000 000 (et non tout l'historique)", got)
+	}
+	for i := 0; i < ctGrace+1; i++ { // vraiment terminée : oubliée
+		d.next(nil)
+	}
+	if _, ok := d.prev["tcp a>b"]; ok {
+		t.Fatal("connexion jamais oubliée")
+	}
+}

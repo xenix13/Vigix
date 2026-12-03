@@ -222,7 +222,12 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 			flows, hasBytes = parseConntrack(f)
 			_ = f.Close()
 		} else {
-			flows, hasBytes, err = netlinkConntrack()
+			// Lecture interrompue si la table change pendant le parcours : on réessaie.
+			for try := 0; try < 3; try++ {
+				if flows, hasBytes, err = netlinkConntrack(); err == nil {
+					break
+				}
+			}
 			if err != nil {
 				c.note(name, "conntrack", "table de connexions illisible : "+err.Error())
 			}

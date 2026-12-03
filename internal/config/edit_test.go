@@ -97,7 +97,7 @@ func TestAlertDefaultsAndExplicitChoice(t *testing.T) {
 		{Target{Role: "Borne Wi-Fi"}, true},
 		{Target{Role: "Téléphone / tablette"}, false},
 		{Target{Role: "Imprimante"}, false},
-		{Target{}, true}, // ajoutée à la main : sans doute importante
+		{Target{}, true},                          // ajoutée à la main : sans doute importante
 		{Target{MAC: "6a:3f:91:0c:22:e5"}, false}, // trouvée par le scan, rôle inconnu
 		{Target{Role: "Appareil", MAC: "aa:bb:cc:dd:ee:ff"}, false},
 		{Target{Role: "VM srv-jellyfin"}, true},
