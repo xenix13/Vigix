@@ -79,21 +79,26 @@ class Site {
     'push_key': pushKey,
   };
 
-  Site copyWith({String? name, List<String>? altUrls, List<String>? stackUrls, List<String>? stackFingerprints}) =>
-      Site(
-        id: id,
-        name: name ?? this.name,
-        url: url,
-        token: token,
-        fingerprint: fingerprint,
-        demo: demo,
-        altUrls: altUrls ?? this.altUrls,
-        stackUrls: stackUrls ?? this.stackUrls,
-        stackFingerprints: stackFingerprints ?? this.stackFingerprints,
-        pushServer: pushServer,
-        pushTopic: pushTopic,
-        pushKey: pushKey,
-      );
+  Site copyWith({
+    String? name,
+    String? url,
+    List<String>? altUrls,
+    List<String>? stackUrls,
+    List<String>? stackFingerprints,
+  }) => Site(
+    id: id,
+    name: name ?? this.name,
+    url: url ?? this.url,
+    token: token,
+    fingerprint: fingerprint,
+    demo: demo,
+    altUrls: altUrls ?? this.altUrls,
+    stackUrls: stackUrls ?? this.stackUrls,
+    stackFingerprints: stackFingerprints ?? this.stackFingerprints,
+    pushServer: pushServer,
+    pushTopic: pushTopic,
+    pushKey: pushKey,
+  );
 
   /// Lit le contenu du QR code affiché par « vigix pair » :
   /// `vigix://pair?u=URL&t=JETON&f=EMPREINTE&n=NOM&a=URL2,URL3`
@@ -894,4 +899,16 @@ class ProtectView {
     learningUntil: DateTime.tryParse(j['learning_until'] as String? ?? '')?.toLocal(),
     devices: [for (final d in j['devices'] as List<dynamic>? ?? []) ProtectDevice.fromJson(d as Map<String, dynamic>)],
   );
+}
+
+/// Nouvelle adresse possible du hub : null si l'adresse enregistrée figure
+/// toujours parmi celles qu'il annonce (simplement injoignable d'ici, en déplacement).
+List<String>? relocationCandidates(String current, List<String> announced) {
+  String norm(String u) => u.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
+  final list = [
+    for (final a in announced)
+      if (a.startsWith('https://')) norm(a),
+  ];
+  if (list.isEmpty || list.contains(norm(current))) return null;
+  return list;
 }

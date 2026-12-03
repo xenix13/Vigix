@@ -185,6 +185,7 @@ func runAgent(ctx context.Context, args []string) {
 			opts.History = hist
 			opts.Logs = logStore
 			opts.Flows = flowCol
+			opts.Addresses = func() []string { return api.LocalURLs(cfg.API.Listen) }
 			opts.Protect = prot
 			if prot != nil {
 				pl.protect = prot

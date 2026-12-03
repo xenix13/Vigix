@@ -75,6 +75,9 @@ type Info struct {
 	OS      string   `json:"os"`
 	Modules []string `json:"modules"`
 	Started string   `json:"started"`
+	// Addresses : adresses actuelles de l'API sur le réseau local, pour que
+	// l'appli corrige celle du site après un changement de plan d'adressage.
+	Addresses []string `json:"addresses,omitempty"`
 }
 
 // Options complète l'API pour la fédération.
@@ -106,6 +109,8 @@ type Options struct {
 	GeoSeen  *geo.Seen  // adresses publiques déjà vues (repérer les nouvelles)
 	Home     *geo.Place // position du site fixée dans la configuration
 	LogPeers func() (*federation.Hub, []federation.Member)
+	// Addresses : adresses actuelles de l'API (calculées à chaque demande).
+	Addresses func() []string
 	// Protect : surveillance du réseau (hub) ; ProtectGuard refuse les changements hors du primaire.
 	Protect      *protect.Protect
 	ProtectGuard func() error
@@ -146,7 +151,11 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		writeJSON(w, map[string]any{"ok": true, "id": opt.ID, "hub": opt.Hub != nil})
 	})
 	mux.Handle("GET /api/info", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, info)
+		v := info
+		if opt.Addresses != nil {
+			v.Addresses = opt.Addresses()
+		}
+		writeJSON(w, v)
 	})))
 	mux.Handle("GET /api/status", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		results, at := store.Get()

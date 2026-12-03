@@ -175,6 +175,17 @@ class SiteStore extends ChangeNotifier {
     await _save();
   }
 
+  /// Le hub a changé d'adresse sur le réseau local : nouvelle adresse principale
+  /// (synchronisée sur les autres appareils du compte).
+  Future<void> relocate(Site site, String url) async {
+    final i = _sites.indexWhere((s) => s.id == site.id);
+    if (i < 0 || _sites[i].url == url) return;
+    _sites[i] = _sites[i].copyWith(url: url);
+    _touch(site);
+    notifyListeners();
+    await _save();
+  }
+
   Future<void> setAltUrls(Site site, List<String> urls) async {
     final i = _sites.indexWhere((s) => s.id == site.id);
     if (i < 0) return;

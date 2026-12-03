@@ -131,6 +131,35 @@ class VigixApi {
     return j == null ? const GeoView() : GeoView.fromJson(j);
   }
 
+  /// Le hub répond de nouveau en direct à cette adresse : on la privilégie et on
+  /// ferme l'accès distant devenu inutile.
+  static void useDirect(Site site, String url) {
+    if (_working[site.id] == p2p) P2PTransport.closeSite(site);
+    _working[site.id] = url;
+  }
+
+  /// Adresses actuelles de l'agent sur son réseau local.
+  Future<List<String>> addresses() async {
+    final j = await _call('GET', '/api/info') as Map<String, dynamic>?;
+    return [for (final a in j?['addresses'] as List<dynamic>? ?? []) '$a'];
+  }
+
+  /// Le hub appairé (et lui seul : son certificat) répond-il directement à cette adresse ?
+  Future<bool> answersAt(String base) async {
+    if (site.demo) return false;
+    try {
+      final (code, _) = await pinnedRequest(
+        'GET',
+        Uri.parse('$base/api/health'),
+        token: site.token,
+        fingerprints: [site.fingerprint],
+      ).timeout(const Duration(seconds: 6));
+      return code == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Sécurité du réseau : appareils vus par le hub.
   Future<ProtectView> protect() async {
     final j = await _call('GET', '/api/protect') as Map<String, dynamic>?;

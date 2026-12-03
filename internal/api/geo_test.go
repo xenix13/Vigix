@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/xenix13/vigix/internal/flows"
@@ -53,5 +54,19 @@ func TestCarteDuMonde(t *testing.T) {
 	json.NewDecoder(resp.Body).Decode(&out)
 	if out.Home == nil || out.Home.Lat != 1 || out.Attribution == "" || out.Points == nil {
 		t.Fatalf("%+v", out)
+	}
+}
+
+func TestLocalURLs(t *testing.T) {
+	if got := LocalURLs("192.168.1.5:9100"); len(got) != 1 || got[0] != "https://192.168.1.5:9100" {
+		t.Fatalf("%v", got)
+	}
+	for _, u := range LocalURLs("0.0.0.0:9100") {
+		if !strings.HasSuffix(u, ":9100") || strings.Contains(u, "127.0.0.1") {
+			t.Fatalf("%v", u)
+		}
+	}
+	if !virtual("docker0") || !virtual("br-3f2a") || virtual("eth0") || virtual("vmbr0") {
+		t.Fatal("virtual")
 	}
 }

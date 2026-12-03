@@ -85,6 +85,7 @@ class SiteController extends ChangeNotifier {
       status = s;
       recent = h;
       _learnStack();
+      _relocate();
       error = null;
       fetchedAt = DateTime.now();
     } catch (e) {
@@ -104,6 +105,29 @@ class SiteController extends ChangeNotifier {
     _stackAt = DateTime.now();
     api.stack().then((info) {
       if (info != null && !_disposed) store!.learnStack(site, info);
+    }, onError: (_) {});
+  }
+
+  DateTime? _relocateAt;
+
+  /// L'adresse principale ne répond plus mais le hub, si (accès distant ou adresse
+  /// de secours) : il annonce ses adresses actuelles ; si l'enregistrée n'y est plus
+  /// (réseau refait), on essaie les nouvelles et on garde celle où il répond.
+  void _relocate() {
+    if (store == null || site.demo) return;
+    final via = VigixApi.activeUrl(site);
+    if (via == null || via == site.url) return;
+    if (_relocateAt != null && DateTime.now().difference(_relocateAt!) < const Duration(minutes: 15)) return;
+    _relocateAt = DateTime.now();
+    final s = site;
+    api.addresses().then((announced) async {
+      final candidates = relocationCandidates(s.url, announced);
+      if (candidates == null) return;
+      final ok = await Future.wait(candidates.map(VigixApi(s).answersAt));
+      final i = ok.indexOf(true);
+      if (i < 0 || _disposed) return;
+      VigixApi.useDirect(s, candidates[i]);
+      await store!.relocate(s, candidates[i]);
     }, onError: (_) {});
   }
 
