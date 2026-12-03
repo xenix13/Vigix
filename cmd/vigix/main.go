@@ -8,15 +8,18 @@ import (
 	"flag"
 	"fmt"
 	"github.com/xenix13/vigix/internal/checks/synology"
+	"github.com/xenix13/vigix/internal/discover"
 	"github.com/xenix13/vigix/internal/geo"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
+	"github.com/xenix13/vigix/internal/protect"
 	"io/fs"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -122,6 +125,16 @@ func runAgent(ctx context.Context, args []string) {
 		targetsMod,
 		hostinfo.New(),
 	}
+	// Protect tourne sur le hub seulement, pour ne pas recevoir chaque alerte en double.
+	var prot *protect.Protect
+	var licRef atomic.Pointer[license.Store] // posée plus bas, lue par le module
+	if cfg.Hub.Enabled && !cfg.Protect.Disabled {
+		oui, _ := discover.LoadOUI(discover.DefaultOUIPath())
+		env := protect.SystemEnv(oui)
+		env.Allowed = func() bool { l := licRef.Load(); return l != nil && l.Status(time.Now()).Has("protect") }
+		prot = protect.New(filepath.Join(filepath.Dir(*cfgPath), "protect.json"), env)
+		all = append(all, prot)
+	}
 	var active []check.Check
 	for _, c := range all {
 		if c.Detect() {
@@ -162,12 +175,15 @@ func runAgent(ctx context.Context, args []string) {
 			hub, opts := setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
 			upGet, upSet := uplinkStore(*cfgPath, cfg.Map.Uplinks)
 			lic := license.Open(filepath.Dir(*cfgPath))
+			licRef.Store(lic)
 			pl = newPile(cfg, *cfgPath, opts.ID, fp, store, hist, tracker, hub, notifier, muted, upGet, lic)
 			opts.License = lic
 			go lic.RenewLoop(ctx, log.Printf)
 			opts.History = hist
 			opts.Logs = logStore
 			opts.Flows = flowCol
+			opts.Protect = prot
+			opts.ProtectGuard = func() error { return pl.readOnly() }
 			if flowCol != nil && !cfg.Flows.NoGeoIP {
 				dir := filepath.Join(filepath.Dir(*cfgPath), "geo")
 				opts.Geo = geo.New(dir)

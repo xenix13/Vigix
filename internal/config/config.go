@@ -31,9 +31,15 @@ type Config struct {
 	Stack      Stack      `yaml:"stack"`
 	Logs       Logs       `yaml:"logs"`
 	Flows      Flows      `yaml:"flows"`
+	Protect    Protect    `yaml:"protect"`
 }
 
 // Flows règle la mesure des échanges réseau (points animés de la carte).
+// Protect : surveillance du réseau local (sur le hub uniquement).
+type Protect struct {
+	Disabled bool `yaml:"disabled"`
+}
+
 type Flows struct {
 	Disabled bool   `yaml:"disabled"`
 	NetFlow  string `yaml:"netflow,omitempty"` // écoute NetFlow v5/v9/IPFIX (ex. « :2055 ») envoyé par la passerelle

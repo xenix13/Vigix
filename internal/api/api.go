@@ -21,6 +21,7 @@ import (
 	"github.com/xenix13/vigix/internal/history"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
+	"github.com/xenix13/vigix/internal/protect"
 	"github.com/xenix13/vigix/internal/stack"
 )
 
@@ -105,6 +106,9 @@ type Options struct {
 	GeoSeen  *geo.Seen  // adresses publiques déjà vues (repérer les nouvelles)
 	Home     *geo.Place // position du site fixée dans la configuration
 	LogPeers func() (*federation.Hub, []federation.Member)
+	// Protect : surveillance du réseau (hub) ; ProtectGuard refuse les changements hors du primaire.
+	Protect      *protect.Protect
+	ProtectGuard func() error
 }
 
 // Updater met à jour la pile d'agents.
@@ -158,6 +162,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 
 	logRoutes(mux, auth, opt)
 	flowRoutes(mux, auth, opt)
+	protectRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
 	if opt.History != nil {

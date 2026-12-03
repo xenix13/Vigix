@@ -302,3 +302,9 @@ func GuessRole(h Host, w *webInfo) (string, []string) {
 		return "Appareil", hints
 	}
 }
+
+// ReadARP : table des voisins de la machine (IP → MAC).
+func ReadARP() map[string]string { return readARP() }
+
+// DefaultGateway : adresse de la passerelle par défaut.
+func DefaultGateway() string { return defaultGateway() }

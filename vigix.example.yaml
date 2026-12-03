@@ -134,3 +134,10 @@ targets:
 #   # no_geoip: true
 #   # Position du site si elle est mal devinée : "latitude,longitude"
 #   # location: "43.30,5.37"
+
+# --- Protect : sécurité du réseau local (offres Protect et Complète) -------------
+# Sur le hub : nouvel appareil, usurpation de la passerelle (ARP), conflit
+# d'adresse IP, serveur DHCP pirate, DNS détourné. Les premières 24 h servent
+# à apprendre le réseau, sans alerte. Les appareils se reconnaissent dans l'appli.
+# protect:
+#   disabled: true
