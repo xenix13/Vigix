@@ -11,7 +11,8 @@ import '../widgets/common.dart';
 import '../topology.dart';
 
 /// Couleurs des points : ce qui descend vers les appareils (entrant) et ce qui remonte (sortant).
-const flowIn = Color(0xFFE4DFFF);
+// Entrant en cyan : seule couleur absente des câbles (violet), du Wi‑Fi (rose) et du sortant (orange).
+const flowIn = Color(0xFF3DDCF5);
 const flowOut = Color(0xFFFFB86B);
 
 enum FlowDir { both, inbound, outbound }
@@ -415,9 +416,15 @@ Path _link(FlowNode n) {
   final x2 = n.pos.dx, y2 = n.pos.dy - n.radius - 3;
   final path = Path()..moveTo(x1, y1);
   final bus = n.bus, gutter = n.gutter;
-  if (bus != null && gutter != null && y2 - bus > FlowNetwork.row) {
-    // Rangée suivante d'une grille : par le couloir de gauche, puis au-dessus de la rangée.
-    final yr = y2 - 19;
+  if (bus != null && gutter != null) {
+    // Grille : chemin à angles droits, le long du peigne commun (dessiné une fois par _comb).
+    if (y2 - bus <= FlowNetwork.row) {
+      return path
+        ..lineTo(x1, bus)
+        ..lineTo(x2, bus)
+        ..lineTo(x2, y2);
+    }
+    final yr = _rail(n);
     return path
       ..lineTo(x1, bus)
       ..lineTo(gutter, bus)
@@ -438,6 +445,49 @@ Path _link(FlowNode n) {
     ..lineTo(x2, y2);
 }
 
+/// Hauteur de la barre d'où descend un appareil de grille (première rangée : le bus).
+double _rail(FlowNode n) {
+  final y2 = n.pos.dy - n.radius - 3;
+  return y2 - n.bus! <= FlowNetwork.row ? n.bus! : y2 - 19;
+}
+
+/// Raccord propre à un appareil de grille : la descente depuis sa barre.
+Path _drop(FlowNode n) => Path()
+  ..moveTo(n.pos.dx, _rail(n))
+  ..lineTo(n.pos.dx, n.pos.dy - n.radius - 3);
+
+/// Peigne commun d'une grille : descente du parent, bus, couloir à gauche et une
+/// barre par rangée. Dessiné une seule fois, pour que les liens ne se superposent pas.
+Path _comb(FlowNode parent, List<FlowNode> kids) {
+  final bus = kids.first.bus!, gutter = kids.first.gutter!;
+  final x1 = parent.pos.dx, y1 = parent.pos.dy + parent.radius + FlowNetwork.label;
+  final rails = <double, double>{}; // hauteur de barre → x le plus à droite
+  for (final k in kids) {
+    final y = _rail(k);
+    rails[y] = math.max(rails[y] ?? k.pos.dx, k.pos.dx);
+  }
+  final path = Path()
+    ..moveTo(x1, y1)
+    ..lineTo(x1, bus);
+  final lowest = rails.keys.reduce(math.max);
+  final left = lowest > bus ? gutter : kids.map((k) => k.pos.dx).reduce(math.min);
+  path
+    ..moveTo(left, bus)
+    ..lineTo(math.max(rails[bus] ?? x1, x1), bus);
+  if (lowest > bus) {
+    path
+      ..moveTo(gutter, bus)
+      ..lineTo(gutter, lowest);
+    for (final e in rails.entries) {
+      if (e.key == bus) continue;
+      path
+        ..moveTo(gutter, e.key)
+        ..lineTo(e.value, e.key);
+    }
+  }
+  return path;
+}
+
 class _LinksPainter extends CustomPainter {
   final FlowNetwork net;
   final FlowDir dir;
@@ -450,6 +500,22 @@ class _LinksPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final t = clock.value * 600;
+    // Peignes des grilles d'abord, une fois chacun.
+    final grids = <FlowNode, List<FlowNode>>{};
+    for (final n in net.nodes) {
+      if (n.parent != null && n.gutter != null) (grids[n.parent!] ??= []).add(n);
+    }
+    for (final e in grids.entries) {
+      canvas.drawPath(
+        _comb(e.key, e.value),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = e.key.depth == 0 ? 3 : 2.2
+          ..color = Vx.accent.withValues(alpha: 0.45),
+      );
+    }
     for (final n in net.nodes) {
       if (n.parent == null) continue;
       final path = _link(n);
@@ -459,15 +525,16 @@ class _LinksPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeWidth = n.depth == 1 ? 3 : 2.2
         ..color = (wifi ? Vx.wifi : Vx.accent).withValues(alpha: wifi ? 0.55 : 0.45);
+      final own = n.gutter != null ? _drop(n) : path; // grille : seulement son raccord
       if (wifi) {
-        _dashed(canvas, path, line);
+        _dashed(canvas, own, line);
       } else {
-        canvas.drawPath(path, line);
+        canvas.drawPath(own, line);
       }
       if (still) continue;
       final metric = path.computeMetrics().firstOrNull;
       if (metric == null || metric.length < 4) continue;
-      if (dir != FlowDir.outbound) _dots(canvas, metric, n.down, t, false, flowIn, Vx.accent);
+      if (dir != FlowDir.outbound) _dots(canvas, metric, n.down, t, false, flowIn, flowIn);
       if (dir != FlowDir.inbound) _dots(canvas, metric, n.up, t, true, flowOut, const Color(0xFFFF9646));
     }
   }
@@ -482,6 +549,7 @@ class _LinksPainter extends CustomPainter {
       ..color = glow.withValues(alpha: 0.55)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
     final dot = Paint()..color = color;
+    final ring = Paint()..color = const Color(0xFF0F0E13);
     final period = m.length / speed;
     for (var i = 0; i < count; i++) {
       var u = ((t / period) + i / count) % 1.0;
@@ -489,6 +557,7 @@ class _LinksPainter extends CustomPainter {
       final p = m.getTangentForOffset(u * m.length)?.position;
       if (p == null) continue;
       c.drawCircle(p, r + 2.5, glowPaint);
+      c.drawCircle(p, r + 1.2, ring); // contour sombre : lisible sur n'importe quel câble
       c.drawCircle(p, r, dot);
     }
   }

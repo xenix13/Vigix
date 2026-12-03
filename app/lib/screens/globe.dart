@@ -433,7 +433,7 @@ class GlobePainter extends CustomPainter {
           }
         }
 
-        if (dir != FlowDir.outbound) dots(p.inRate, true, flowIn, Vx.accent);
+        if (dir != FlowDir.outbound) dots(p.inRate, true, flowIn, flowIn);
         if (dir != FlowDir.inbound) dots(p.outRate, false, flowOut, const Color(0xFFFF9646));
       }
       // Repère de l'adresse : taille selon le volume, anneau si nouvelle.
