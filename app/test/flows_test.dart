@@ -172,4 +172,30 @@ void main() {
     expect(lane.dots, isEmpty, reason: 'tous arrivés');
     expect(lane.shown, lessThan(1000));
   });
+
+  test('carte : appareils rangés en branches (infra, postes, Wi-Fi)', () {
+    final internet = MapNode('Internet', NodeKind.site);
+    final box = MapNode('livebox', NodeKind.gateway);
+    internet.children.add(box);
+    MapNode dev(String id, String role) => MapNode(id, NodeKind.device)..role = role;
+    box.children.addAll([
+      MapNode('SRV-PROXMOX01', NodeKind.machine),
+      dev('nas.home', 'NAS'),
+      dev('ilo.home', 'Carte de gestion (iLO)'),
+      dev('imprimante', 'Imprimante'),
+      dev('pc-bureau', 'Poste de travail'),
+      for (var i = 0; i < 10; i++) dev('galaxy-$i', 'Téléphone / tablette'),
+    ]);
+    final topo = Topology.from(SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>));
+    final net = FlowNetwork.build(internet, topo, const FlowView(), width: 390);
+    final groups = net.nodes.where((n) => n.node.kind == NodeKind.group).map((n) => n.node.label).toList();
+    expect(groups, ['Serveurs et infra (3)', 'Postes et objets (2)', 'Wi-Fi (10)']);
+    final wifi = net.nodes.firstWhere((n) => n.node.label.startsWith('Wi-Fi'));
+    expect(wifi.children.every((c) => c.node.id.startsWith('galaxy')), isTrue);
+    expect(net.size.width, lessThan(390 * 1.15), reason: 'tient (presque) en largeur');
+    // Peu d'appareils, ou tous de la même sorte : pas de groupes.
+    final small = MapNode('Internet', NodeKind.site)
+      ..children.add(MapNode('box', NodeKind.gateway)..children.addAll([dev('a', 'NAS'), dev('b', 'Imprimante')]));
+    expect(FlowNetwork.build(small, topo, const FlowView()).nodes.any((n) => n.node.kind == NodeKind.group), isFalse);
+  });
 }

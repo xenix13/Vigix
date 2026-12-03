@@ -241,6 +241,68 @@ class FlowNetwork {
   static const label = 40.0; // place du nom sous chaque équipement
 
   static const row = 112.0; // hauteur d'une rangée d'appareils
+
+  /// Branche d'un appareil sur la carte : 0 serveurs et infra, 1 postes et objets, 2 Wi-Fi.
+  static int category(MapNode m) {
+    if (FlowNode._wirelessRole(m.role)) return 2;
+    if (m.kind == NodeKind.machine || m.kind == NodeKind.vm || m.kind == NodeKind.lxc) return 0;
+    const infra = [
+      'serveur',
+      'nas',
+      'proxmox',
+      'hyperviseur',
+      'contrôleur',
+      'passerelle',
+      'routeur',
+      'switch',
+      'borne',
+      'carte de gestion',
+      'partage smb',
+      'windows (winrm)',
+      'home assistant',
+      'plex',
+      'jellyfin',
+      'portainer',
+      'broker mqtt',
+      'pare-feu',
+      'point d\'accès',
+      'ilo',
+      'idrac',
+    ];
+    final r = '${m.role} ${m.label}'.toLowerCase();
+    return infra.any(r.contains) ? 0 : 1;
+  }
+
+  static const _groupNames = ['Serveurs et infra', 'Postes et objets', 'Wi-Fi'];
+
+  /// Sous un même équipement, range les appareils en branches (serveurs, postes,
+  /// Wi-Fi) dès qu'il y en a assez et de plusieurs sortes. Les équipements qui
+  /// ont eux-mêmes des appareils (switch, borne) restent des branches à part.
+  static void _groupLeaves(MapNode m) {
+    for (final c in m.children) {
+      _groupLeaves(c);
+    }
+    if (m.children.any((c) => c.kind == NodeKind.group)) return;
+    final leaves = m.children.where((c) => c.children.isEmpty).toList();
+    if (leaves.length < 5) return;
+    final by = <int, List<MapNode>>{};
+    for (final l in leaves) {
+      (by[category(l)] ??= []).add(l);
+    }
+    if (by.length < 2) return;
+    final branches = m.children.where((c) => c.children.isNotEmpty).toList();
+    m.children
+      ..clear()
+      ..addAll(branches);
+    for (final k in by.keys.toList()..sort()) {
+      final list = by[k]!..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+      final g = MapNode('${m.id} · ${_groupNames[k]}', NodeKind.group, label: '${_groupNames[k]} (${list.length})');
+      g.role = 'groupe';
+      g.children.addAll(list);
+      m.children.add(g);
+    }
+  }
+
   static const margin = 14.0; // place du couloir à gauche d'une grille
 
   /// [width] : largeur disponible. Les appareils d'un même parent qui n'y tiennent pas
@@ -258,12 +320,13 @@ class FlowNetwork {
       return n;
     }
 
+    _groupLeaves(tree);
     final root = wrap(tree, null, 0);
     final cols = width.isFinite ? math.max(3, ((width - margin) / slot).floor()) : 1 << 30;
     // Placement : feuilles côte à côte, parents au milieu de leurs enfants.
     var cursor = 0.0; // bord gauche de la prochaine place libre
     var bottom = 0.0;
-    void place(FlowNode n, double y) {
+    void place(FlowNode n, double y, int cols) {
       bottom = math.max(bottom, y);
       if (n.children.isEmpty) {
         n.pos = Offset(cursor + slot / 2, y);
@@ -284,13 +347,29 @@ class FlowNetwork {
         n.pos = Offset((n.children.first.pos.dx + n.children[cols - 1].pos.dx) / 2, y);
         return;
       }
+      // Branches par groupe : la largeur disponible est partagée entre les groupes,
+      // au prorata de leur nombre d'appareils (au moins une colonne chacun).
+      final groups = n.children.where((c) => c.node.kind == NodeKind.group).toList();
+      final share = <FlowNode, int>{};
+      if (groups.isNotEmpty && cols < 1 << 20) {
+        final avail = math.max(groups.length, ((cols * slot - groups.length * margin) / slot).floor());
+        final total = groups.fold(0, (s, g) => s + g.children.length);
+        for (final g in groups) {
+          share[g] = math.max(1, (avail * g.children.length / total).round());
+        }
+        while (share.values.fold(0, (a, b) => a + b) > avail) {
+          final big = share.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+          if (share[big]! <= 1) break;
+          share[big] = share[big]! - 1;
+        }
+      }
       for (final c in n.children) {
-        place(c, y + level);
+        place(c, y + level, share[c] ?? cols);
       }
       n.pos = Offset((n.children.first.pos.dx + n.children.last.pos.dx) / 2, y);
     }
 
-    place(root, 40);
+    place(root, 40, cols);
     final size = Size(math.max(cursor, slot), bottom + 70);
 
     final gateway = root.children.isEmpty ? root : root.children.first;
@@ -396,7 +475,8 @@ class _FlowCanvas extends StatelessWidget {
                         Positioned.fill(
                           child: RepaintBoundary(child: CustomPaint(painter: _LinksPainter(net, dir, clock, still))),
                         ),
-                        for (final n in net.nodes) _NodeWidget(node: n, onTap: () => onTap(n)),
+                        for (final n in net.nodes)
+                          _NodeWidget(node: n, onTap: n.node.role == 'groupe' ? () {} : () => onTap(n)),
                       ],
                     ),
                   ),
@@ -722,6 +802,9 @@ IconData flowIcon(MapNode n) {
     NodeKind.site => Icons.cloud_outlined,
     NodeKind.gateway => Icons.router_outlined,
     NodeKind.machine => Icons.dns_outlined,
+    NodeKind.group when n.id.endsWith('Wi-Fi') => Icons.wifi,
+    NodeKind.group when n.id.endsWith('Serveurs et infra') => Icons.dns_outlined,
+    NodeKind.group => Icons.devices_other,
     _ when r.contains('borne') => Icons.wifi,
     _ when r.contains('switch') => Icons.settings_ethernet,
     _ when r.contains('nas') => Icons.storage_outlined,
