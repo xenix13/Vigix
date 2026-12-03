@@ -530,3 +530,121 @@ class SiteLicense {
     graceEnd: _t(j['grace_end']),
   );
 }
+
+/// Ligne de journal (/api/logs).
+class LogEntry {
+  final DateTime time;
+  final int level; // syslog : 0 urgence … 7 débogage
+  final String host;
+  final String source;
+  final String message;
+  final Map<String, String> fields;
+  final int count; // lignes identiques regroupées
+  final DateTime? first;
+
+  const LogEntry({
+    required this.time,
+    required this.level,
+    required this.host,
+    required this.source,
+    required this.message,
+    this.fields = const {},
+    this.count = 1,
+    this.first,
+  });
+
+  factory LogEntry.fromJson(Map<String, dynamic> j) {
+    final first = (j['first'] as num?)?.toInt() ?? 0;
+    return LogEntry(
+      time: DateTime.fromMillisecondsSinceEpoch((j['t'] as num?)?.toInt() ?? 0),
+      level: (j['l'] as num?)?.toInt() ?? 6,
+      host: j['h'] as String? ?? '',
+      source: j['s'] as String? ?? '',
+      message: j['m'] as String? ?? '',
+      fields: {for (final e in (j['f'] as Map<String, dynamic>? ?? {}).entries) e.key: '${e.value}'},
+      count: (j['n'] as num?)?.toInt() ?? 1,
+      first: first > 0 ? DateTime.fromMillisecondsSinceEpoch(first) : null,
+    );
+  }
+
+  /// crit | err | warn | info | debug
+  String get levelClass => logLevelClass(level);
+
+  bool sameAs(LogEntry o) => host == o.host && source == o.source && message == o.message;
+}
+
+String logLevelClass(int l) => l <= 2
+    ? 'crit'
+    : l == 3
+    ? 'err'
+    : l == 4
+    ? 'warn'
+    : l <= 6
+    ? 'info'
+    : 'debug';
+
+/// Barre de l'histogramme des journaux.
+class LogBar {
+  final DateTime time;
+  final int crit, err, warn, info;
+  const LogBar(this.time, this.crit, this.err, this.warn, this.info);
+  int get total => crit + err + warn + info;
+
+  factory LogBar.fromJson(Map<String, dynamic> j) => LogBar(
+    DateTime.fromMillisecondsSinceEpoch((j['t'] as num?)?.toInt() ?? 0),
+    (j['crit'] as num?)?.toInt() ?? 0,
+    (j['err'] as num?)?.toInt() ?? 0,
+    (j['warn'] as num?)?.toInt() ?? 0,
+    (j['info'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// Réponse d'une recherche dans les journaux.
+class LogResult {
+  final List<LogEntry> entries;
+  final int total;
+  final Map<String, int> levels;
+  final List<(String, int)> hosts;
+  final List<LogBar> hist;
+  final bool more;
+  final Map<String, String> errors; // agents injoignables
+
+  const LogResult({
+    this.entries = const [],
+    this.total = 0,
+    this.levels = const {},
+    this.hosts = const [],
+    this.hist = const [],
+    this.more = false,
+    this.errors = const {},
+  });
+
+  factory LogResult.fromJson(Map<String, dynamic> j) => LogResult(
+    entries: [for (final e in j['entries'] as List<dynamic>? ?? []) LogEntry.fromJson(e as Map<String, dynamic>)],
+    total: (j['total'] as num?)?.toInt() ?? 0,
+    levels: {for (final e in (j['levels'] as Map<String, dynamic>? ?? {}).entries) e.key: (e.value as num).toInt()},
+    hosts: [
+      for (final h in j['hosts'] as List<dynamic>? ?? [])
+        ((h as Map)['name'] as String? ?? '', (h['n'] as num?)?.toInt() ?? 0),
+    ],
+    hist: [for (final b in j['hist'] as List<dynamic>? ?? []) LogBar.fromJson(b as Map<String, dynamic>)],
+    more: j['more'] == true,
+    errors: {for (final e in (j['errors'] as Map<String, dynamic>? ?? {}).entries) e.key: '${e.value}'},
+  );
+}
+
+/// Message fréquent (parties variables remplacées par « * »).
+class LogPattern {
+  final String host, source, text, example;
+  final int count, level;
+  const LogPattern(this.host, this.source, this.text, this.example, this.count, this.level);
+
+  factory LogPattern.fromJson(Map<String, dynamic> j) => LogPattern(
+    j['h'] as String? ?? '',
+    j['s'] as String? ?? '',
+    j['text'] as String? ?? '',
+    j['example'] as String? ?? '',
+    (j['n'] as num?)?.toInt() ?? 0,
+    (j['l'] as num?)?.toInt() ?? 6,
+  );
+}

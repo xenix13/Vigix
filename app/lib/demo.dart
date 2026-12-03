@@ -1,3 +1,5 @@
+import 'demo_logs.dart';
+
 import 'dart:math' as math;
 
 /// Données de démonstration : pour découvrir l'appli sans agent installé.
@@ -80,6 +82,8 @@ class Demo {
       parent.isEmpty ? _uplinks.remove(body['node']) : _uplinks[body['node'] as String] = parent;
       return body;
     }
+    if (path.startsWith('/api/logs/patterns')) return DemoLogs.patterns(Uri.parse(path).queryParameters);
+    if (path.startsWith('/api/logs')) return DemoLogs.search(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);
     if (path == '/api/agents') return _agents();
     final accept = RegExp(r'^/api/agents/([^/]+)/accept$').firstMatch(path);

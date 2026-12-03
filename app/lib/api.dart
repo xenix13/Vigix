@@ -97,6 +97,29 @@ class VigixApi {
       .toList();
 
   /// Historique des valeurs chiffrées. agent : nom de la machine, « - » pour le hub, null pour tout.
+  /// Recherche dans les journaux du site (le hub rassemble ceux de tous les agents).
+  Future<LogResult> logs({String query = '', DateTime? since, DateTime? until, int limit = 200}) async {
+    final q = <String, String>{
+      'q': query,
+      if (since != null) 'since': '${since.millisecondsSinceEpoch}',
+      if (until != null) 'until': '${until.millisecondsSinceEpoch}',
+      'limit': '$limit',
+    };
+    final j = await _call('GET', '/api/logs?${Uri(queryParameters: q).query}') as Map<String, dynamic>?;
+    return j == null ? const LogResult() : LogResult.fromJson(j);
+  }
+
+  /// Messages les plus fréquents de la période.
+  Future<List<LogPattern>> logPatterns({String query = '', DateTime? since, DateTime? until}) async {
+    final q = <String, String>{
+      'q': query,
+      if (since != null) 'since': '${since.millisecondsSinceEpoch}',
+      if (until != null) 'until': '${until.millisecondsSinceEpoch}',
+    };
+    final j = await _call('GET', '/api/logs/patterns?${Uri(queryParameters: q).query}') as Map<String, dynamic>?;
+    return [for (final p in j?['patterns'] as List<dynamic>? ?? []) LogPattern.fromJson(p as Map<String, dynamic>)];
+  }
+
   Future<List<HistorySeries>> history({String? agent, String? check, int hours = 1, int points = 120}) async {
     final q = <String, String>{'hours': '$hours', 'points': '$points', 'agent': ?agent, 'check': ?check};
     final path = '/api/history?${Uri(queryParameters: q).query}';

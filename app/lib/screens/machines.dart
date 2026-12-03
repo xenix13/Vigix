@@ -1,3 +1,5 @@
+import 'logs.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -135,6 +137,17 @@ class MachineScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Text(machine.host),
+          actions: [
+            IconButton(
+              tooltip: 'Journaux de ${machine.host}',
+              icon: const Icon(Icons.receipt_long_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => LogsScreen(site: ctrl.site, host: machine.host),
+                ),
+              ),
+            ),
+          ],
           bottom: const TabBar(
             tabs: [
               Tab(icon: Icon(Icons.show_chart), text: 'Graphiques'),

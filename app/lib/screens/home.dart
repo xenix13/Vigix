@@ -15,6 +15,7 @@ import 'dashboard.dart';
 import 'devices.dart';
 import 'machines.dart';
 import 'map.dart';
+import 'logs.dart';
 import 'about.dart';
 import '../update/update_check.dart';
 import '../theme/palette.dart';
@@ -220,6 +221,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             actions: [
+              IconButton(
+                tooltip: 'Journaux',
+                icon: const Icon(Icons.receipt_long_outlined),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogsScreen(site: site))),
+              ),
               if (_tab == 0)
                 IconButton(
                   tooltip: 'Personnaliser l\'accueil',

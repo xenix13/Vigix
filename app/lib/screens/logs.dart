@@ -1,0 +1,791 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../models.dart';
+import '../theme/palette.dart';
+
+const _mono = 'monospace';
+
+/// Couleurs et libellés des niveaux de journal.
+({String label, Color fg, Color bg, Color bar}) logLevelStyle(String c) => switch (c) {
+  'crit' => (label: 'Critique', fg: const Color(0xFF1A0E0E), bg: const Color(0xFFFFB3B3), bar: Colors.white),
+  'err' => (label: 'Erreur', fg: Vx.critical, bg: const Color(0xFF2E1517), bar: Vx.critical),
+  'warn' => (label: 'Avert.', fg: Vx.warning, bg: const Color(0xFF2B2210), bar: Vx.warning),
+  'debug' => (label: 'Débogage', fg: Vx.dim, bg: Vx.raised, bar: Vx.track),
+  _ => (label: 'Info', fg: Vx.accentSoft, bg: Vx.accentBg, bar: Vx.accentLine),
+};
+
+enum LogPeriod {
+  hour('1 h', Duration(hours: 1)),
+  day('24 h', Duration(hours: 24)),
+  week('7 j', Duration(days: 7));
+
+  const LogPeriod(this.label, this.duration);
+  final String label;
+  final Duration duration;
+}
+
+/// Journaux du site : recherche, filtres, histogramme, lignes dépliables, mode en direct.
+class LogsScreen extends StatefulWidget {
+  final Site site;
+  final String? host; // ouvert depuis la fiche d'un hôte
+  const LogsScreen({super.key, required this.site, this.host});
+
+  @override
+  State<LogsScreen> createState() => _LogsScreenState();
+}
+
+class _LogsScreenState extends State<LogsScreen> {
+  late final VigixApi _api = VigixApi(widget.site);
+  final _search = TextEditingController();
+  LogPeriod _period = LogPeriod.day;
+  final Set<String> _levels = {};
+  late final Set<String> _hosts = {?widget.host};
+  (DateTime, DateTime)? _window; // « voir le contexte » : période fixe
+
+  LogResult? _res;
+  List<LogEntry> _entries = [];
+  List<LogPattern> _patterns = [];
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+  int? _open;
+  bool _live = true;
+  Timer? _timer;
+  int _tick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _poll());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Recherche envoyée à l'agent : texte saisi + puces.
+  String get _query {
+    final parts = <String>[_search.text.trim()];
+    if (_levels.isNotEmpty) {
+      parts.add(
+        'niveau:${_levels.map((l) => const {'crit': 'critique', 'err': 'erreur', 'warn': 'avert', 'info': 'info'}[l]).join(',')}',
+      );
+    }
+    if (_hosts.isNotEmpty) parts.add('hôte:${_hosts.map((h) => h.contains(' ') ? '"$h"' : h).join(',')}');
+    return parts.where((p) => p.isNotEmpty).join(' ');
+  }
+
+  (DateTime, DateTime) get _range {
+    final w = _window;
+    if (w != null) return w;
+    final now = DateTime.now();
+    return (now.subtract(_period.duration), now);
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final (since, until) = _range;
+    try {
+      final res = await _api.logs(query: _query, since: since, until: until);
+      final pats = await _api.logPatterns(query: _query, since: since, until: until).catchError((_) => <LogPattern>[]);
+      if (!mounted) return;
+      setState(() {
+        _res = res;
+        _entries = res.entries;
+        _patterns = pats;
+        _open = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  /// Mode en direct : nouvelles lignes toutes les 5 s, compteurs toutes les minutes.
+  Future<void> _poll() async {
+    if (!_live || _loading || _window != null || !mounted) return;
+    if (++_tick % 12 == 0) return _refreshQuiet();
+    final newest = _entries.isEmpty ? _range.$1 : _entries.first.time.add(const Duration(milliseconds: 1));
+    try {
+      final res = await _api.logs(query: _query, since: newest, limit: 100);
+      if (!mounted || res.entries.isEmpty) return;
+      setState(() {
+        final merged = [...res.entries];
+        final rest = [..._entries];
+        if (rest.isNotEmpty && merged.isNotEmpty && merged.last.sameAs(rest.first)) {
+          final a = merged.removeLast();
+          final b = rest.removeAt(0);
+          merged.add(
+            LogEntry(
+              time: a.time,
+              level: a.level,
+              host: a.host,
+              source: a.source,
+              message: a.message,
+              fields: a.fields,
+              count: a.count + b.count,
+              first: b.first ?? b.time,
+            ),
+          );
+        }
+        _entries = [...merged, ...rest];
+        if (_open != null) _open = _open! + res.entries.length - (merged.length < res.entries.length ? 1 : 0);
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _refreshQuiet() async {
+    final (since, until) = _range;
+    try {
+      final res = await _api.logs(query: _query, since: since, until: until);
+      if (mounted && _open == null) {
+        setState(() {
+          _res = res;
+          _entries = res.entries;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _older() async {
+    if (_entries.isEmpty) return;
+    setState(() => _loadingMore = true);
+    final last = _entries.last;
+    final before = (last.first ?? last.time);
+    try {
+      final res = await _api.logs(query: _query, since: _range.$1, until: before);
+      if (mounted) {
+        setState(() {
+          _entries = [..._entries, ...res.entries];
+          _res = LogResult(
+            entries: _entries,
+            total: _res!.total,
+            levels: _res!.levels,
+            hosts: _res!.hosts,
+            hist: _res!.hist,
+            more: res.more,
+            errors: _res!.errors,
+          );
+        });
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+    if (mounted) setState(() => _loadingMore = false);
+  }
+
+  void _context(LogEntry e) {
+    setState(() {
+      _window = (e.time.subtract(const Duration(minutes: 5)), e.time.add(const Duration(minutes: 5)));
+      _levels.clear();
+      _search.clear();
+      _hosts
+        ..clear()
+        ..add(e.host);
+    });
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final res = _res;
+    final t = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Journaux'),
+        actions: [
+          if (_window == null)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                avatar: _LiveDot(on: _live),
+                label: const Text('En direct'),
+                selected: _live,
+                showCheckmark: false,
+                onSelected: (v) => setState(() => _live = v),
+              ),
+            ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+          children: [
+            TextField(
+              key: const Key('logs-search'),
+              controller: _search,
+              style: const TextStyle(fontFamily: _mono, fontSize: 14),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Rechercher (ex. sauvegarde -cron)',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Effacer',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _search.clear();
+                          _load();
+                        },
+                      ),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _load(),
+            ),
+            const SizedBox(height: 10),
+            if (_window != null)
+              _ContextBanner(
+                window: _window!,
+                host: _hosts.join(', '),
+                onClose: () {
+                  setState(() => _window = null);
+                  _load();
+                },
+              )
+            else
+              SegmentedButton<LogPeriod>(
+                segments: [for (final p in LogPeriod.values) ButtonSegment(value: p, label: Text(p.label))],
+                selected: {_period},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) {
+                  setState(() => _period = v.first);
+                  _load();
+                },
+              ),
+            const SizedBox(height: 10),
+            _chips(res),
+            if (res != null && res.errors.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Sans réponse : ${res.errors.keys.join(', ')}. Leurs journaux ne sont pas affichés.',
+                style: t.bodySmall?.copyWith(color: Vx.warning),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (res != null) _Histogram(bars: res.hist, total: res.total),
+            if (_loading) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
+              ),
+            if (_patterns.isNotEmpty && _window == null) _Patterns(patterns: _patterns, onPick: _searchFor),
+            const SizedBox(height: 8),
+            if (!_loading && _error == null && _entries.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: Text(
+                  'Aucune ligne pour cette recherche.',
+                  textAlign: TextAlign.center,
+                  style: t.bodyMedium?.copyWith(color: Vx.muted),
+                ),
+              ),
+            for (var i = 0; i < _entries.length; i++)
+              _LogRow(
+                key: ValueKey('${_entries[i].time.millisecondsSinceEpoch}-${_entries[i].host}-$i'),
+                entry: _entries[i],
+                open: _open == i,
+                onTap: () => setState(() => _open = _open == i ? null : i),
+                onContext: () => _context(_entries[i]),
+              ),
+            if (res != null && res.more && _entries.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: OutlinedButton(
+                  onPressed: _loadingMore ? null : _older,
+                  child: Text(_loadingMore ? 'Chargement…' : 'Lignes plus anciennes'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _searchFor(String text) {
+    _search.text = text;
+    _load();
+  }
+
+  Widget _chips(LogResult? res) {
+    final lv = res?.levels ?? const {};
+    Widget level(String c) {
+      final s = logLevelStyle(c);
+      final on = _levels.contains(c);
+      return FilterChip(
+        avatar: Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(color: c == 'info' ? Vx.accent : s.bar, shape: BoxShape.circle),
+        ),
+        label: Text('${c == 'warn' ? 'Avertissement' : s.label}  ${_fmt(lv[c] ?? 0)}'),
+        selected: on,
+        showCheckmark: false,
+        onSelected: (v) {
+          setState(() => v ? _levels.add(c) : _levels.remove(c));
+          _load();
+        },
+      );
+    }
+
+    final hosts = [...?res?.hosts.map((h) => h.$1)];
+    for (final h in _hosts) {
+      if (!hosts.contains(h)) hosts.insert(0, h);
+    }
+    final counts = {for (final h in res?.hosts ?? const <(String, int)>[]) h.$1: h.$2};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            spacing: 8,
+            children: [
+              for (final c in ['crit', 'err', 'warn', 'info']) level(c),
+            ],
+          ),
+        ),
+        if (hosts.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final h in hosts.take(12))
+                  FilterChip(
+                    label: Text(counts[h] == null ? h : '$h  ${_fmt(counts[h]!)}'),
+                    selected: _hosts.contains(h),
+                    showCheckmark: false,
+                    onSelected: (v) {
+                      setState(() => v ? _hosts.add(h) : _hosts.remove(h));
+                      _load();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+String _fmt(int n) {
+  final s = '$n';
+  if (s.length <= 3) return s;
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(' ');
+    b.write(s[i]);
+  }
+  return b.toString();
+}
+
+String _time(DateTime d) {
+  final now = DateTime.now();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hms = '${two(d.hour)}:${two(d.minute)}:${two(d.second)}';
+  if (d.year == now.year && d.month == now.month && d.day == now.day) return hms;
+  return '${two(d.day)}/${two(d.month)} $hms';
+}
+
+class _LiveDot extends StatefulWidget {
+  final bool on;
+  const _LiveDot({required this.on});
+  @override
+  State<_LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.of(context).disableAnimations;
+    if (widget.on && !still && !_c.isAnimating) _c.repeat();
+    if ((!widget.on || still) && _c.isAnimating) _c.stop();
+  }
+
+  @override
+  void didUpdateWidget(_LiveDot old) {
+    super.didUpdateWidget(old);
+    didChangeDependencies();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (_, _) => Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+        color: widget.on ? Vx.ok : Vx.dim,
+        shape: BoxShape.circle,
+        boxShadow: widget.on
+            ? [
+                BoxShadow(
+                  color: Vx.ok.withValues(alpha: 0.6 * (1 - _c.value)),
+                  spreadRadius: 7 * _c.value,
+                ),
+              ]
+            : null,
+      ),
+    ),
+  );
+}
+
+class _ContextBanner extends StatelessWidget {
+  final (DateTime, DateTime) window;
+  final String host;
+  final VoidCallback onClose;
+  const _ContextBanner({required this.window, required this.host, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+    decoration: BoxDecoration(
+      color: Vx.accentBg,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: Vx.accentLine),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Contexte de $host : ${_time(window.$1)} → ${_time(window.$2)}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+        TextButton(onPressed: onClose, child: const Text('Revenir')),
+      ],
+    ),
+  );
+}
+
+/// Histogramme empilé par niveau.
+class _Histogram extends StatelessWidget {
+  final List<LogBar> bars;
+  final int total;
+  const _Histogram({required this.bars, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    String hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      decoration: BoxDecoration(
+        color: Vx.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Vx.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${_fmt(total)} lignes', style: t.labelLarge),
+          const SizedBox(height: 8),
+          Semantics(
+            label: 'Volume des journaux sur la période',
+            child: SizedBox(
+              height: 56,
+              width: double.infinity,
+              child: CustomPaint(painter: _HistPainter(bars)),
+            ),
+          ),
+          if (bars.length > 1) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(hm(bars.first.time), style: t.labelSmall?.copyWith(color: Vx.dim)),
+                Text(hm(bars[bars.length ~/ 2].time), style: t.labelSmall?.copyWith(color: Vx.dim)),
+                Text('maintenant', style: t.labelSmall?.copyWith(color: Vx.dim)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _HistPainter extends CustomPainter {
+  final List<LogBar> bars;
+  _HistPainter(this.bars);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (bars.isEmpty) return;
+    final top = bars.map((b) => b.total).fold<int>(1, (a, b) => a > b ? a : b);
+    final w = size.width / bars.length;
+    for (var i = 0; i < bars.length; i++) {
+      final b = bars[i];
+      var y = size.height;
+      for (final (n, c) in [
+        (b.info, Vx.accentLine),
+        (b.warn, Vx.warning),
+        (b.err, Vx.critical),
+        (b.crit, Colors.white),
+      ]) {
+        if (n == 0) continue;
+        final h = (n / top * size.height).clamp(2.0, size.height);
+        canvas.drawRect(Rect.fromLTWH(i * w + 0.6, y - h, w - 1.2, h), Paint()..color = c);
+        y -= h;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HistPainter old) => old.bars != bars;
+}
+
+class _Patterns extends StatelessWidget {
+  final List<LogPattern> patterns;
+  final ValueChanged<String> onPick;
+  const _Patterns({required this.patterns, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Vx.panel,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Vx.border),
+        ),
+        child: ExpansionTile(
+          title: Text('Messages fréquents', style: t.titleSmall),
+          subtitle: Text('${patterns.length} motifs qui se répètent', style: t.bodySmall?.copyWith(color: Vx.muted)),
+          shape: const Border(),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          children: [
+            for (final p in patterns.take(6))
+              InkWell(
+                onTap: () => onPick(_searchText(p.text)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 3,
+                        height: 34,
+                        margin: const EdgeInsets.only(right: 10),
+                        color: logLevelStyle(logLevelClass(p.level)).bar,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${p.host} · ${p.source}',
+                              style: t.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              p.text,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.bodySmall?.copyWith(fontFamily: _mono, color: Vx.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text('×${_fmt(p.count)}', style: t.labelMedium?.copyWith(color: Vx.accentSoft)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Le plus long morceau fixe du motif, entre guillemets : de quoi retrouver ses lignes.
+  static String _searchText(String pattern) {
+    final parts = pattern.split('*').map((p) => p.trim()).toList()..sort((a, b) => b.length.compareTo(a.length));
+    final best = parts.first.replaceAll('"', '');
+    return best.contains(' ') ? '"$best"' : best;
+  }
+}
+
+class _LogRow extends StatelessWidget {
+  final LogEntry entry;
+  final bool open;
+  final VoidCallback onTap;
+  final VoidCallback onContext;
+  const _LogRow({super.key, required this.entry, required this.open, required this.onTap, required this.onContext});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final e = entry;
+    final s = logLevelStyle(e.levelClass);
+    return Container(
+      decoration: BoxDecoration(
+        color: open ? Vx.raised : null,
+        border: const Border(top: BorderSide(color: Vx.border)),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 3, color: s.bar),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                            decoration: BoxDecoration(color: s.bg, borderRadius: BorderRadius.circular(6)),
+                            child: Text(
+                              s.label,
+                              style: t.labelSmall?.copyWith(color: s.fg, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${e.host} · ${e.source}',
+                              overflow: TextOverflow.ellipsis,
+                              style: t.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          if (e.count > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Text(
+                                '×${e.count}',
+                                style: t.labelMedium?.copyWith(color: Vx.accentSoft, fontFamily: _mono),
+                              ),
+                            ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _time(e.time),
+                            style: t.labelSmall?.copyWith(color: Vx.muted, fontFamily: _mono),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      if (!open)
+                        Text(
+                          e.message,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.bodySmall?.copyWith(fontFamily: _mono, color: Vx.text, height: 1.35),
+                        )
+                      else
+                        _Details(entry: e, onContext: onContext),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Details extends StatelessWidget {
+  final LogEntry entry;
+  final VoidCallback onContext;
+  const _Details({required this.entry, required this.onContext});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final e = entry;
+    final detail = e.fields['détail'];
+    final fields = {...e.fields}..remove('détail');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SelectableText(e.message, style: t.bodyMedium?.copyWith(fontFamily: _mono, height: 1.4)),
+        if (detail != null) ...[
+          const SizedBox(height: 8),
+          SelectableText(
+            detail,
+            style: t.bodySmall?.copyWith(fontFamily: _mono, color: Vx.muted, height: 1.4),
+          ),
+        ],
+        const SizedBox(height: 10),
+        if (e.count > 1 && e.first != null) _Field('Répété', '${e.count} fois depuis ${_time(e.first!)}'),
+        for (final f in fields.entries) _Field(f.key[0].toUpperCase() + f.key.substring(1), f.value),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            FilledButton.tonal(onPressed: onContext, child: const Text('Voir le contexte (± 5 min)')),
+            TextButton.icon(
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('Copier'),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: '${_time(e.time)} ${e.host} ${e.source}: ${e.message}'));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ligne copiée.')));
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Field extends StatelessWidget {
+  final String k, v;
+  const _Field(this.k, this.v);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 96,
+            child: Text(k, style: t.bodySmall?.copyWith(color: Vx.muted)),
+          ),
+          Expanded(
+            child: Text(v, style: t.bodySmall?.copyWith(fontFamily: _mono)),
+          ),
+        ],
+      ),
+    );
+  }
+}
