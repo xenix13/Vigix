@@ -488,6 +488,66 @@ Path _comb(FlowNode parent, List<FlowNode> kids) {
   return path;
 }
 
+final _particles = Expando<_Particles>('points des flux');
+
+/// Moteur des points : un « couloir » par lien et par sens.
+class _Particles {
+  final _lanes = <String, FlowLane>{};
+  final _seen = <String>{};
+  double? _last;
+  double dt = 0; // secondes depuis l'image précédente
+
+  void tick(double t) {
+    final l = _last;
+    // L'horloge repart de zéro toutes les 10 min ; on borne aussi les longs arrêts.
+    dt = l == null || t < l ? 0 : math.min(t - l, 0.1);
+    _last = t;
+    _seen.clear();
+  }
+
+  FlowLane lane(String id) {
+    _seen.add(id);
+    return _lanes[id] ??= FlowLane();
+  }
+
+  /// Oublie les liens disparus de la carte (une fois leurs points arrivés).
+  void sweep() => _lanes.removeWhere((k, v) => !_seen.contains(k) && v.dots.isEmpty);
+}
+
+/// Un sens d'un lien : points en route et débit affiché.
+class FlowLane {
+  final dots = <double>[]; // avancement de 0 (départ) à 1 (arrivée)
+  double shown = 0; // débit affiché : monte tout de suite, redescend en douceur
+  double _acc = 0;
+  double _idle = 0; // secondes sans aucun débit
+
+  void update(double rate, double dt, double length) {
+    // Baisse progressive : un relevé un peu creux ne coupe pas le flux d'un coup ;
+    // après 2 s sans rien, plus aucun nouveau point.
+    _idle = rate > 0 ? 0 : _idle + dt;
+    shown = rate >= shown ? rate : (_idle > 2 ? 0 : math.max(rate, shown * math.exp(-dt / 1.5)));
+    final travel = length / _LinksPainter.speed; // secondes pour parcourir le lien
+    for (var i = 0; i < dots.length; i++) {
+      dots[i] += dt / travel;
+    }
+    dots.removeWhere((u) => u >= 1);
+    final mbps = shown * 8 / 1e6;
+    if (mbps < 0.02) {
+      _acc = 0;
+      return;
+    }
+    // Plus de débit = plus de points en même temps sur le lien.
+    final count = math.max(1, math.min(10, (math.sqrt(mbps) * 1.3).round()));
+    final every = travel / count;
+    _acc += dt;
+    if (dots.isEmpty && _acc < every) _acc = every; // premier point sans attendre
+    while (_acc >= every) {
+      _acc -= every;
+      dots.add(_acc / travel); // déjà un peu avancé s'il aurait dû partir plus tôt
+    }
+  }
+}
+
 class _LinksPainter extends CustomPainter {
   final FlowNetwork net;
   final FlowDir dir;
@@ -495,11 +555,15 @@ class _LinksPainter extends CustomPainter {
   final bool still;
   _LinksPainter(this.net, this.dir, this.clock, this.still) : super(repaint: clock);
 
-  static const speed = 64.0; // px par seconde
+  static const speed = 120.0; // px par seconde
+
+  /// Points en route, propres à cette carte (gardés d'une image à l'autre).
+  _Particles get parts => _particles[clock] ??= _Particles();
 
   @override
   void paint(Canvas canvas, Size size) {
     final t = clock.value * 600;
+    parts.tick(t);
     // Peignes des grilles d'abord, une fois chacun.
     final grids = <FlowNode, List<FlowNode>>{};
     for (final n in net.nodes) {
@@ -534,30 +598,39 @@ class _LinksPainter extends CustomPainter {
       if (still) continue;
       final metric = path.computeMetrics().firstOrNull;
       if (metric == null || metric.length < 4) continue;
-      if (dir != FlowDir.outbound) _dots(canvas, metric, n.down, t, false, flowIn, flowIn);
-      if (dir != FlowDir.inbound) _dots(canvas, metric, n.up, t, true, flowOut, const Color(0xFFFF9646));
+      final id = n.node.id;
+      // Le sens masqué ne crée plus de points, mais ceux en route finissent leur trajet.
+      _lane(canvas, metric, parts.lane('$id↓'), dir != FlowDir.outbound ? n.down : 0, false, flowIn, flowIn);
+      _lane(
+        canvas,
+        metric,
+        parts.lane('$id↑'),
+        dir != FlowDir.inbound ? n.up : 0,
+        true,
+        flowOut,
+        const Color(0xFFFF9646),
+      );
     }
+    parts.sweep();
   }
 
-  /// Plus de débit = plus de points (et un peu plus gros).
-  void _dots(Canvas c, ui.PathMetric m, double rate, double t, bool reverse, Color color, Color glow) {
-    final mbps = rate * 8 / 1e6;
-    if (mbps < 0.02) return;
-    final count = math.max(1, math.min(10, (math.sqrt(mbps) * 1.3).round()));
+  /// Points d'un sens d'un lien : créés au rythme du débit, ils vont jusqu'au bout
+  /// même si le flux s'arrête (rien ne disparaît d'un coup).
+  void _lane(Canvas c, ui.PathMetric m, FlowLane lane, double rate, bool reverse, Color color, Color glow) {
+    lane.update(rate, parts.dt, m.length);
+    if (lane.dots.isEmpty) return;
+    final mbps = lane.shown * 8 / 1e6;
     final r = mbps < 1 ? 2.0 : (mbps < 20 ? 2.6 : 3.2);
     final glowPaint = Paint()
       ..color = glow.withValues(alpha: 0.55)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-    final dot = Paint()..color = color;
     final ring = Paint()..color = const Color(0xFF0F0E13);
-    final period = m.length / speed;
-    for (var i = 0; i < count; i++) {
-      var u = ((t / period) + i / count) % 1.0;
-      if (reverse) u = 1 - u;
-      final p = m.getTangentForOffset(u * m.length)?.position;
+    final dot = Paint()..color = color;
+    for (final u in lane.dots) {
+      final p = m.getTangentForOffset((reverse ? 1 - u : u) * m.length)?.position;
       if (p == null) continue;
       c.drawCircle(p, r + 2.5, glowPaint);
-      c.drawCircle(p, r + 1.2, ring); // contour sombre : lisible sur n'importe quel câble
+      c.drawCircle(p, r + 1.2, ring);
       c.drawCircle(p, r, dot);
     }
   }

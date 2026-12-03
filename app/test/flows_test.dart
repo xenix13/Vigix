@@ -148,4 +148,28 @@ void main() {
     expect(find.textContaining('Valve'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  test('points : partent au rythme du débit, finissent leur course quand le flux s\'arrête', () {
+    final lane = FlowLane();
+    const len = 240.0; // 2 s de trajet à 120 px/s
+    void run(double rate, double secs) {
+      for (var t = 0.0; t < secs; t += 1 / 60) {
+        lane.update(rate, 1 / 60, len);
+      }
+    }
+
+    run(2e6, 3); // 16 Mb/s
+    expect(lane.dots, isNotEmpty);
+    final before = lane.dots.length;
+    // Flux coupé : plus aucun point créé, ceux en route avancent jusqu'au bout.
+    lane.update(0, 1 / 60, len);
+    expect(lane.dots.length, lessThanOrEqualTo(before));
+    expect(lane.dots, isNotEmpty, reason: 'rien ne disparaît d\'un coup');
+    run(0, 1);
+    final mid = lane.shown;
+    expect(mid, greaterThan(0), reason: 'débit affiché qui redescend en douceur');
+    run(0, 12);
+    expect(lane.dots, isEmpty, reason: 'tous arrivés');
+    expect(lane.shown, lessThan(1000));
+  });
 }
