@@ -10,6 +10,33 @@ import 'package:vigix/site_controller.dart';
 import 'package:vigix/topology.dart';
 
 void main() {
+  test('beaucoup d\'appareils sur un téléphone : plusieurs rangées lisibles', () {
+    final internet = MapNode('Internet', NodeKind.site);
+    final box = MapNode('livebox', NodeKind.gateway);
+    internet.children.add(box);
+    for (var i = 0; i < 20; i++) {
+      box.children.add(MapNode('appareil-$i', NodeKind.device));
+    }
+    final topo = Topology.from(SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>));
+    final net = FlowNetwork.build(internet, topo, const FlowView(), width: 390);
+    final devs = net.nodes.where((n) => n.node.id.startsWith('appareil')).toList();
+    expect(net.size.width, lessThanOrEqualTo(390), reason: 'tient en largeur, sans réduction');
+    final rows = devs.map((n) => n.pos.dy).toSet();
+    expect(rows.length, 5, reason: '4 par rangée');
+    for (final n in devs) {
+      expect(n.pos.dx - n.gutter!, greaterThan(FlowNetwork.slot / 2 - 1), reason: 'couloir à gauche, hors des noms');
+    }
+    // Sans contrainte de largeur (tablette, PC) : une seule rangée.
+    expect(
+      FlowNetwork.build(
+        internet,
+        topo,
+        const FlowView(),
+      ).nodes.where((n) => n.node.id.startsWith('appareil')).map((n) => n.pos.dy).toSet().length,
+      1,
+    );
+  });
+
   test('débits posés sur le bon chemin de la carte', () {
     final status = SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>);
     final topo = Topology.from(status);

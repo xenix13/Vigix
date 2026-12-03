@@ -81,78 +81,83 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
     final v = _view;
     final t = Theme.of(context).textTheme;
     final root = widget.topo.physical(widget.uplinks);
-    final FlowNetwork? net = v == null ? null : FlowNetwork.build(root, widget.topo, v);
     final still = MediaQuery.of(context).disableAnimations;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 32),
-      children: [
-        if (v != null) _Kpis(view: v, local: net!.localRate),
-        const SizedBox(height: 10),
-        SegmentedButton<FlowDir>(
-          segments: const [
-            ButtonSegment(value: FlowDir.both, label: Text('Les deux')),
-            ButtonSegment(value: FlowDir.inbound, label: Text('Entrant')),
-            ButtonSegment(value: FlowDir.outbound, label: Text('Sortant')),
-          ],
-          selected: {_dir},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) => setState(() => _dir = s.first),
-        ),
-        const SizedBox(height: 10),
-        if (_error != null && v == null)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: ErrorText(_error!))
-        else if (v == null)
-          const Padding(
-            padding: EdgeInsets.all(40),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else ...[
-          if (!v.measuring) _NoData(view: v),
-          LayoutBuilder(
-            builder: (context, box) => Container(
-              // hauteur ajustée au dessin (réduit pour tenir en largeur), 480 au plus
-              height: math.min(480, net!.size.height * math.min(1.0, (box.maxWidth - 2) / net.size.width) + 16),
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                gradient: const RadialGradient(
-                  center: Alignment(0, -0.7),
-                  radius: 1.1,
-                  colors: [Color(0xFF1A1830), Color(0xFF121118)],
+    return LayoutBuilder(
+      builder: (context, outer) {
+        // Largeur du dessin : celle de l'écran, moins les marges de la liste et le cadre.
+        final FlowNetwork? net = v == null ? null : FlowNetwork.build(root, widget.topo, v, width: outer.maxWidth - 26);
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 32),
+          children: [
+            if (v != null) _Kpis(view: v, local: net!.localRate),
+            const SizedBox(height: 10),
+            SegmentedButton<FlowDir>(
+              segments: const [
+                ButtonSegment(value: FlowDir.both, label: Text('Les deux')),
+                ButtonSegment(value: FlowDir.inbound, label: Text('Entrant')),
+                ButtonSegment(value: FlowDir.outbound, label: Text('Sortant')),
+              ],
+              selected: {_dir},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => setState(() => _dir = s.first),
+            ),
+            const SizedBox(height: 10),
+            if (_error != null && v == null)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: ErrorText(_error!))
+            else if (v == null)
+              const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else ...[
+              if (!v.measuring) _NoData(view: v),
+              LayoutBuilder(
+                builder: (context, box) => Container(
+                  // hauteur ajustée au dessin (réduit s'il est trop large), 720 au plus : au-delà, on fait glisser
+                  height: math.min(720, net!.size.height * math.min(1.0, (box.maxWidth - 2) / net.size.width) + 16),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    gradient: const RadialGradient(
+                      center: Alignment(0, -0.7),
+                      radius: 1.1,
+                      colors: [Color(0xFF1A1830), Color(0xFF121118)],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Vx.border),
+                  ),
+                  child: _FlowCanvas(
+                    net: net,
+                    dir: _dir,
+                    clock: _clock,
+                    still: still,
+                    onTap: (n) => widget.onNodeTap != null ? widget.onNodeTap!(n, net) : _details(n, net),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Vx.border),
               ),
-              child: _FlowCanvas(
-                net: net,
-                dir: _dir,
-                clock: _clock,
-                still: still,
-                onTap: (n) => widget.onNodeTap != null ? widget.onNodeTap!(n, net) : _details(n, net),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const _Legend(),
-          if (v.errors.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Sans réponse : ${v.errors.keys.join(', ')}. Leurs échanges ne sont pas comptés.',
-                style: t.bodySmall?.copyWith(color: Vx.warning),
-              ),
-            ),
-          const SizedBox(height: 16),
-          Text('Qui parle à qui', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text('En ce moment, du plus gros au plus petit.', style: t.bodySmall?.copyWith(color: Vx.muted)),
-          const SizedBox(height: 6),
-          if (v.pairs.isEmpty) Text('Aucun échange mesuré pour l\'instant.', style: t.bodyMedium),
-          for (final p in v.pairs.take(8)) _PairTile(pair: p, net: net!),
-          const SizedBox(height: 16),
-          _Sources(view: v),
-        ],
-      ],
+              const SizedBox(height: 8),
+              const _Legend(),
+              if (v.errors.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Sans réponse : ${v.errors.keys.join(', ')}. Leurs échanges ne sont pas comptés.',
+                    style: t.bodySmall?.copyWith(color: Vx.warning),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Text('Qui parle à qui', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text('En ce moment, du plus gros au plus petit.', style: t.bodySmall?.copyWith(color: Vx.muted)),
+              const SizedBox(height: 6),
+              if (v.pairs.isEmpty) Text('Aucun échange mesuré pour l\'instant.', style: t.bodyMedium),
+              for (final p in v.pairs.take(8)) _PairTile(pair: p, net: net!),
+              const SizedBox(height: 16),
+              _Sources(view: v),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -197,6 +202,9 @@ class FlowNode {
   final int depth;
   final List<FlowNode> children = [];
   Offset pos = Offset.zero;
+  // Rangées d'appareils (écran étroit) : couloir vertical à gauche de la grille, et
+  // hauteur du passage horizontal au-dessus de la première rangée.
+  double? gutter, bus;
   double rx = 0, tx = 0; // octets par seconde reçus / envoyés par l'équipement (et ce qu'il héberge)
   double down = 0, up = 0; // sur le lien vers son parent : descendant (entrant) / montant (sortant)
   FlowNode(this.node, this.parent, this.depth);
@@ -231,7 +239,12 @@ class FlowNetwork {
   static const level = 132.0;
   static const label = 40.0; // place du nom sous chaque équipement
 
-  factory FlowNetwork.build(MapNode tree, Topology topo, FlowView view) {
+  static const row = 112.0; // hauteur d'une rangée d'appareils
+  static const margin = 14.0; // place du couloir à gauche d'une grille
+
+  /// [width] : largeur disponible. Les appareils d'un même parent qui n'y tiennent pas
+  /// côte à côte sont rangés en plusieurs rangées, pour garder des noms lisibles.
+  factory FlowNetwork.build(MapNode tree, Topology topo, FlowView view, {double width = double.infinity}) {
     final all = <FlowNode>[];
     final byId = <String, FlowNode>{};
     FlowNode wrap(MapNode m, FlowNode? parent, int depth) {
@@ -245,24 +258,39 @@ class FlowNetwork {
     }
 
     final root = wrap(tree, null, 0);
+    final cols = width.isFinite ? math.max(3, ((width - margin) / slot).floor()) : 1 << 30;
     // Placement : feuilles côte à côte, parents au milieu de leurs enfants.
-    var leaf = 0;
-    var deepest = 0;
-    void place(FlowNode n) {
-      deepest = math.max(deepest, n.depth);
-      final y = 40 + n.depth * level;
+    var cursor = 0.0; // bord gauche de la prochaine place libre
+    var bottom = 0.0;
+    void place(FlowNode n, double y) {
+      bottom = math.max(bottom, y);
       if (n.children.isEmpty) {
-        n.pos = Offset(slot / 2 + leaf++ * slot, y);
+        n.pos = Offset(cursor + slot / 2, y);
+        cursor += slot;
+        return;
+      }
+      final leaves = n.children.every((c) => c.children.isEmpty);
+      if (leaves && n.children.length > cols) {
+        // Grille : `cols` colonnes, couloir à gauche pour les rangées suivantes.
+        final left = cursor + margin;
+        for (final (i, c) in n.children.indexed) {
+          c.pos = Offset(left + (i % cols) * slot + slot / 2, y + level + (i ~/ cols) * row);
+          c.gutter = left - 4;
+          c.bus = y + level - c.radius - 22;
+          bottom = math.max(bottom, c.pos.dy);
+        }
+        cursor = left + cols * slot;
+        n.pos = Offset((n.children.first.pos.dx + n.children[cols - 1].pos.dx) / 2, y);
         return;
       }
       for (final c in n.children) {
-        place(c);
+        place(c, y + level);
       }
       n.pos = Offset((n.children.first.pos.dx + n.children.last.pos.dx) / 2, y);
     }
 
-    place(root);
-    final size = Size(math.max(leaf, 1) * slot, 40 + deepest * level + 70);
+    place(root, 40);
+    final size = Size(math.max(cursor, slot), bottom + 70);
 
     final gateway = root.children.isEmpty ? root : root.children.first;
     final byIp = <String, FlowNode>{};
@@ -386,8 +414,19 @@ Path _link(FlowNode n) {
   final x1 = p.pos.dx, y1 = p.pos.dy + p.radius + FlowNetwork.label; // sous le nom du parent
   final x2 = n.pos.dx, y2 = n.pos.dy - n.radius - 3;
   final path = Path()..moveTo(x1, y1);
+  final bus = n.bus, gutter = n.gutter;
+  if (bus != null && gutter != null && y2 - bus > FlowNetwork.row) {
+    // Rangée suivante d'une grille : par le couloir de gauche, puis au-dessus de la rangée.
+    final yr = y2 - 19;
+    return path
+      ..lineTo(x1, bus)
+      ..lineTo(gutter, bus)
+      ..lineTo(gutter, yr)
+      ..lineTo(x2, yr)
+      ..lineTo(x2, y2);
+  }
   if ((x1 - x2).abs() < 1) return path..lineTo(x2, y2);
-  final ym = (y1 + y2) / 2;
+  final ym = bus ?? (y1 + y2) / 2;
   const r = 12.0;
   final s = x2 > x1 ? 1.0 : -1.0;
   final rr = math.min(r, (x2 - x1).abs() / 2);

@@ -45,6 +45,10 @@ type Flows struct {
 	NetFlow  string `yaml:"netflow,omitempty"` // écoute NetFlow v5/v9/IPFIX (ex. « :2055 ») envoyé par la passerelle
 	// GeoIP : base DB-IP Lite téléchargée chaque mois pour la carte du monde (défaut : activée).
 	NoGeoIP bool `yaml:"no_geoip,omitempty"`
+	// NoConntrackRule : ne pas ajouter la règle de comptage nftables / iptables qui
+	// active la table de connexions de Linux (sans elle, flux de la machine invisibles
+	// si aucun pare-feu ne l'utilise déjà).
+	NoConntrackRule bool `yaml:"no_conntrack_rule,omitempty"`
 	// Location : position du site « latitude,longitude » (sinon déduite de l'adresse publique).
 	Location string `yaml:"location,omitempty"`
 }

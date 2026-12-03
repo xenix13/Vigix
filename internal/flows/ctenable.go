@@ -1,0 +1,96 @@
+package flows
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+)
+
+// Depuis Linux 4.x, la table de connexions reste vide tant qu'aucune règle de
+// pare-feu ne s'en sert (machine sans pare-feu actif, Proxmox par exemple).
+// L'agent ajoute alors une table nftables à lui, qui ne fait que compter les
+// nouvelles connexions : elle ne bloque rien et disparaît à l'arrêt.
+const (
+	ctTable  = "vigix_flows"
+	ctRuleNF = `table inet vigix_flows {
+	chain pre { type filter hook prerouting priority -150; policy accept; ct state new counter; }
+	chain out { type filter hook output priority -150; policy accept; ct state new counter; }
+}
+`
+	ctIptComment = "vigix-flows"
+)
+
+// ctSys : accès au système, remplaçable dans les tests.
+type ctSys struct {
+	run  func(name string, stdin string, args ...string) error
+	read func(path string) ([]byte, error)
+	stat func(path string) error
+}
+
+var realSys = ctSys{
+	run: func(name, stdin string, args ...string) error {
+		cmd := exec.Command(name, args...)
+		if stdin != "" {
+			cmd.Stdin = strings.NewReader(stdin)
+		}
+		var out bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &out
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("%s : %v %s", name, err, strings.TrimSpace(out.String()))
+		}
+		return nil
+	},
+	read: os.ReadFile,
+	stat: func(p string) error { _, err := os.Stat(p); return err },
+}
+
+func readInt(sys ctSys, path string) int {
+	b, err := sys.read(path)
+	if err != nil {
+		return -1
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// enableConntrack charge le module et, si personne ne s'en sert encore, ajoute la
+// règle qui active le suivi. cleanup retire ce que l'agent a ajouté (rien sinon).
+func enableConntrack(sys ctSys) (cleanup func(), how string, err error) {
+	noop := func() {}
+	if sys.stat(ctPath) != nil {
+		_ = sys.run("modprobe", "", "nf_conntrack")
+		if sys.stat(ctPath) != nil {
+			return noop, "", fmt.Errorf("module nf_conntrack indisponible sur ce système")
+		}
+	}
+	if readInt(sys, "/proc/sys/net/netfilter/nf_conntrack_count") > 0 {
+		return noop, "pare-feu existant", nil // déjà utilisé : rien à ajouter
+	}
+	// nftables d'abord (Debian 11+, Proxmox 7+), sinon iptables.
+	_ = sys.run("nft", "", "delete", "table", "inet", ctTable) // reste d'un arrêt brutal
+	if err := sys.run("nft", ctRuleNF, "-f", "-"); err == nil {
+		return func() { _ = sys.run("nft", "", "delete", "table", "inet", ctTable) }, "nftables", nil
+	}
+	rule := []string{"-t", "mangle", "PREROUTING", "-m", "conntrack", "--ctstate", "NEW", "-m", "comment", "--comment", ctIptComment}
+	for _, ipt := range []string{"iptables", "iptables-legacy"} {
+		for i := 0; i < 5 && sys.run(ipt, "", append([]string{"-D"}, rule...)...) == nil; i++ { // anciens restes
+		}
+		if err := sys.run(ipt, "", append([]string{"-A"}, rule...)...); err == nil {
+			return func() { _ = sys.run(ipt, "", append([]string{"-D"}, rule...)...) }, ipt, nil
+		}
+	}
+	return noop, "", fmt.Errorf("ni nftables ni iptables utilisables pour activer le suivi des connexions")
+}
+
+// ctNearlyFull : table de connexions remplie à plus de 80 % (au-delà, le noyau
+// jetterait des paquets : l'agent retire sa règle plutôt que de gêner la machine).
+func ctNearlyFull(sys ctSys) bool {
+	n, max := readInt(sys, "/proc/sys/net/netfilter/nf_conntrack_count"), readInt(sys, "/proc/sys/net/netfilter/nf_conntrack_max")
+	return n > 0 && max > 0 && n*5 > max*4
+}

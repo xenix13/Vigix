@@ -79,6 +79,7 @@ func startFlows(ctx context.Context, cfg *config.Config) *flows.Collector {
 		return nil
 	}
 	c := flows.NewCollector()
+	c.NoConntrackRule = cfg.Flows.NoConntrackRule
 	go c.FollowConntrack(ctx, log.Printf)
 	if addr := cfg.Flows.NetFlow; addr != "" {
 		if err := c.ListenNetFlow(ctx, addr, log.Printf); err != nil {

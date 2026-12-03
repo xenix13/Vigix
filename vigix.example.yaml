@@ -134,8 +134,13 @@ targets:
 #   # no_geoip: true
 #   # Position du site si elle est mal devinée : "latitude,longitude"
 #   # location: "43.30,5.37"
+#   # Linux sans pare-feu actif : l'agent ajoute une table nftables « vigix_flows »
+#   # qui ne fait que compter les nouvelles connexions (rien n'est bloqué), pour que
+#   # la table de connexions se remplisse. Retirée à l'arrêt, et dès que la table
+#   # approche de sa taille maximale. Pour ne pas l'ajouter :
+#   # no_conntrack_rule: true
 
-# --- Protect : sécurité du réseau local (offres Protect et Complète) -------------
+# --- Protect : sécurité du réseau local (offres Protect, Complète, Entreprise) -------------
 # Sur le hub : nouvel appareil, usurpation de la passerelle (ARP), conflit
 # d'adresse IP, serveur DHCP pirate, DNS détourné. Les premières 24 h servent
 # à apprendre le réseau, sans alerte. Les appareils se reconnaissent dans l'appli.

@@ -13,6 +13,9 @@ import (
 
 // Collector rassemble les sources de flux d'un agent.
 type Collector struct {
+	// NoConntrackRule : ne pas ajouter la règle qui active le suivi des connexions.
+	NoConntrackRule bool
+
 	mu      sync.Mutex
 	aggs    map[string]*Aggregator
 	sources map[string]*Source
@@ -177,10 +180,27 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 	if runtime.GOOS != "linux" {
 		return
 	}
-	if _, err := os.Stat(ctPath); err != nil {
-		c.note(name, "conntrack", "table de connexions absente (module nf_conntrack non chargé)")
-		return
+	var cleanup func()
+	if c.NoConntrackRule {
+		if _, err := os.Stat(ctPath); err != nil {
+			c.note(name, "conntrack", "table de connexions absente (module nf_conntrack non chargé)")
+			return
+		}
+		cleanup = func() {}
+	} else {
+		var how string
+		var err error
+		cleanup, how, err = enableConntrack(realSys)
+		if err != nil {
+			c.note(name, "conntrack", err.Error())
+			logf("flux : %v", err)
+			return
+		}
+		if how != "" && how != "pare-feu existant" {
+			logf("flux : suivi des connexions activé (%s, règle de comptage seule, retirée à l'arrêt)", how)
+		}
 	}
+	defer func() { cleanup() }()
 	// Compteurs d'octets : désactivés par défaut sur la plupart des systèmes.
 	_ = os.WriteFile("/proc/sys/net/netfilter/nf_conntrack_acct", []byte("1"), 0o644)
 	g, _ := c.source(name, "conntrack")
@@ -188,6 +208,12 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
+		if ctNearlyFull(realSys) {
+			cleanup()
+			cleanup = func() {}
+			c.note(name, "conntrack", "table de connexions presque pleine : suivi arrêté pour ne pas gêner la machine")
+			logf("flux : table de connexions presque pleine, règle de comptage retirée")
+		}
 		f, err := os.Open(ctPath)
 		if err == nil {
 			flows, hasBytes := parseConntrack(f)
