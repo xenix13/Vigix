@@ -89,6 +89,27 @@ class _SecurityScreenState extends State<SecurityScreen> {
   Result? get _summary => _results.where((r) => r.labels['kind'] == 'summary').firstOrNull;
   List<Result> get _issues => securityIssues(_results);
 
+  /// Nouveaux appareils signalés pour information (pas en alerte).
+  List<Result> get _arrivals =>
+      _results.where((r) => r.labels['kind'] == 'new_device' && r.status == Status.ok).toList();
+
+  Widget _arrivalTile(Result r) {
+    final mac = r.labels['mac'] ?? '';
+    final vendor = r.labels['vendor'] ?? '';
+    return ListTile(
+      leading: const Icon(Icons.info_outline, color: Vx.accentSoft),
+      title: Text(vendor.isNotEmpty ? '$vendor · ${r.labels['ip'] ?? ''}' : (r.labels['ip'] ?? mac)),
+      subtitle: Text(r.message, maxLines: 2, overflow: TextOverflow.ellipsis),
+      trailing: mac.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'C\'est à moi',
+              onPressed: _busy.contains(mac) ? null : () => _approve(mac),
+              icon: const Icon(Icons.check_circle_outline),
+            ),
+    );
+  }
+
   Set<String> get _newMacs => {
     for (final r in _results)
       if (r.labels['kind'] == 'new_device') r.labels['mac'] ?? '',
@@ -135,8 +156,29 @@ class _SecurityScreenState extends State<SecurityScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          _Header(issues: _issues, summary: _summary, learningUntil: view.learningUntil),
+          _Header(issues: _issues, summary: _summary, learningUntil: view.learningUntil, newDevices: _arrivals.length),
           if (_issues.isNotEmpty) ...[const SectionTitle('À traiter'), for (final r in _issues) _issueCard(r)],
+          if (_arrivals.isNotEmpty) ...[
+            SectionTitle('Nouveaux appareils', trailing: '${_arrivals.length}'),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Pour information : arrivés sur le réseau ces dernières 24 h. Rien à faire, sauf si l\'un d\'eux '
+                'te paraît suspect.',
+                style: TextStyle(color: Vx.muted, height: 1.35),
+              ),
+            ),
+            Card(
+              child: Column(
+                children: [
+                  for (final (i, r) in _arrivals.indexed) ...[
+                    if (i > 0) const Divider(height: 1, indent: 56),
+                    _arrivalTile(r),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SectionTitle('Contrôles'),
           Card(child: Column(children: [for (final c in _controls()) c])),
           const SectionTitle('Appareils'),
@@ -306,7 +348,8 @@ class _Header extends StatelessWidget {
   final List<Result> issues;
   final Result? summary;
   final DateTime? learningUntil;
-  const _Header({required this.issues, required this.summary, required this.learningUntil});
+  final int newDevices;
+  const _Header({required this.issues, required this.summary, required this.learningUntil, this.newDevices = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +365,11 @@ class _Header extends StatelessWidget {
     final sub = learning
         ? 'Vigix découvre les appareils habituels jusqu\'au ${_date(learningUntil!)}. '
               'Les alertes commenceront ensuite.'
-        : summary?.message ?? '';
+        : [
+            summary?.message ?? '',
+            if (newDevices > 0)
+              newDevices == 1 ? '1 nouvel appareil aujourd\'hui' : '$newDevices nouveaux appareils aujourd\'hui',
+          ].where((x) => x.isNotEmpty).join(' · ');
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(18),
@@ -454,5 +501,9 @@ String _since(DateTime t) {
 }
 
 /// Alertes en cours sur les journaux (règles du module « journaux »).
+/// Nouveaux appareils du jour, signalés pour information.
+int newDeviceCount(List<Result> results) =>
+    results.where((r) => r.check == 'protect' && r.labels['kind'] == 'new_device' && r.status == Status.ok).length;
+
 List<Result> logIssues(List<Result> results) =>
     results.where((r) => r.check == 'journaux' && r.status != Status.ok && r.status != Status.unknown).toList();

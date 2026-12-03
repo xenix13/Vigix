@@ -135,6 +135,7 @@ func runAgent(ctx context.Context, args []string) {
 		env := protect.SystemEnv(oui)
 		env.Allowed = func() bool { l := licRef.Load(); return l != nil && l.Status(time.Now()).Has("protect") }
 		prot = protect.New(filepath.Join(filepath.Dir(*cfgPath), "protect.json"), env)
+		prot.NewDeviceAlert = cfg.Protect.NewDeviceAlert
 		prot.SetActive(func() bool { return alone || cfg.Hub.Enabled }) // jusqu'à ce que la pile démarre
 		all = append(all, prot)
 	}

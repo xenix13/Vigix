@@ -144,5 +144,8 @@ targets:
 # Sur le hub : nouvel appareil, usurpation de la passerelle (ARP), conflit
 # d'adresse IP, serveur DHCP pirate, DNS détourné. Les premières 24 h servent
 # à apprendre le réseau, sans alerte. Les appareils se reconnaissent dans l'appli.
+# Un nouvel appareil est une simple information (pas d'alerte) : sur un réseau
+# d'entreprise, il en arrive tous les jours. Pour en faire une alerte :
 # protect:
-#   disabled: true
+#   new_device_alert: true
+#   # disabled: true

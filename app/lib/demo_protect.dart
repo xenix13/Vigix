@@ -46,19 +46,27 @@ class DemoProtect {
       {
         'check': 'protect',
         'target': 'Nouvel appareil $_phone',
-        'status': 'warning',
-        'message': 'Jamais vu avant : 192.168.1.143, adresse privée (téléphone ou tablette ?), arrivé il y a 38 min. Reconnais-le dans l\'appli s\'il est à toi.',
-        'labels': {'kind': 'new_device', 'mac': _phone, 'ip': '192.168.1.143', 'vendor': ''},
+        'status': 'ok',
+        'message': 'Jamais vu avant : 192.168.1.143, adresse privée (téléphone ou tablette ?), arrivé il y a 38 min.',
+        'labels': {'kind': 'new_device', 'mac': _phone, 'ip': '192.168.1.143', 'vendor': '', 'no_alert': 'true'},
       },
     if (!_approved.contains(_plug))
       {
         'check': 'protect',
         'target': 'Nouvel appareil $_plug',
-        'status': 'warning',
-        'message':
-            'Jamais vu avant : 192.168.1.87, Espressif, arrivé il y a 5 h. Reconnais-le dans l\'appli s\'il est à toi.',
-        'labels': {'kind': 'new_device', 'mac': _plug, 'ip': '192.168.1.87', 'vendor': 'Espressif'},
+        'status': 'ok',
+        'message': 'Jamais vu avant : 192.168.1.87, Espressif, arrivé il y a 5 h.',
+        'labels': {'kind': 'new_device', 'mac': _plug, 'ip': '192.168.1.87', 'vendor': 'Espressif', 'no_alert': 'true'},
       },
+    {
+      'check': 'protect',
+      'target': 'Conflit d\'adresse 192.168.1.50',
+      'status': 'warning',
+      'message':
+          '192.168.1.50 est utilisée à tour de rôle par 3c:52:82:10:aa:01 et 9c:b6:d0:44:12:7e : deux appareils ont la même '
+          'adresse IP (adresse fixe en double, ou usurpation).',
+      'labels': {'kind': 'ip_conflict', 'ip': '192.168.1.50', 'macs': '3c:52:82:10:aa:01,9c:b6:d0:44:12:7e'},
+    },
     {
       'check': 'protect',
       'target': 'Serveur DHCP',

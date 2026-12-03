@@ -12,17 +12,20 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SecurityScreen(site: demoSite())));
     await tester.pumpAndSettle();
 
-    expect(find.text('2 points à vérifier'), findsOneWidget);
-    expect(find.text('Nouvel appareil'), findsNWidgets(2));
+    // Un vrai problème (conflit d'adresse) ; les nouveaux appareils ne sont qu'une information.
+    expect(find.text('1 point à vérifier'), findsOneWidget);
+    expect(find.text('Conflit d\'adresse 192.168.1.50'), findsNWidgets(2)); // à traiter + contrôle « Adresses IP »
+    expect(find.text('Nouveaux appareils'), findsOneWidget);
+    expect(find.textContaining('Pour information'), findsOneWidget);
     expect(find.text('Serveur DHCP'), findsOneWidget);
     expect(find.text('Toujours le même appareil'), findsOneWidget);
     expect(find.text('Récents (2)'), findsOneWidget); // arrivés depuis moins de 7 jours
     expect(find.text('Nouveau'), findsNWidgets(2));
 
-    await tester.tap(find.text('C\'est à moi').first);
+    await tester.tap(find.byTooltip('C\'est à moi').first);
     await tester.pumpAndSettle();
-    expect(find.text('1 point à vérifier'), findsOneWidget);
     expect(find.text('Nouveau'), findsOneWidget);
+    expect(find.text('1 point à vérifier'), findsOneWidget, reason: 'le conflit reste');
 
     await tester.tap(find.text('Tous (10)'));
     await tester.pumpAndSettle();

@@ -38,6 +38,9 @@ type Config struct {
 // Protect : surveillance du réseau local (sur le hub uniquement).
 type Protect struct {
 	Disabled bool `yaml:"disabled"`
+	// NewDeviceAlert : un nouvel appareil sur le réseau déclenche une alerte
+	// (par défaut : simple information, visible dans l'écran Sécurité).
+	NewDeviceAlert bool `yaml:"new_device_alert,omitempty"`
 }
 
 type Flows struct {
@@ -184,7 +187,12 @@ func (t Target) Alerts() bool {
 	if t.Alert != nil {
 		return *t.Alert
 	}
-	return t.Role == "" || HostRole(t.Role)
+	if t.Role == "" {
+		// Ajoutée à la main (sans adresse MAC) : on veut savoir si elle tombe. Trouvée par
+		// le scan sans rôle reconnu : téléphone, objet connecté… pas d'alerte.
+		return t.MAC == ""
+	}
+	return HostRole(t.Role)
 }
 
 // hostRoles : débuts de rôles (tels que le scan les nomme) qui désignent un
@@ -193,7 +201,8 @@ var hostRoles = []string{
 	"Passerelle", "Routeur", "Switch", "Borne", "NAS", "Proxmox", "Hyperviseur",
 	"Contrôleur", "Carte de gestion", "Serveur", "Partage SMB", "Windows (WinRM)",
 	"Windows (bureau à distance)", "Home Assistant", "Plex", "Jellyfin", "Portainer",
-	"Broker MQTT", "Hôte",
+	"Broker MQTT", "Hôte", "Contrôleur de domaine", "VM", "Machine virtuelle", "Conteneur", "LXC",
+	"Point d'accès", "Pare-feu",
 }
 
 // HostRole indique un rôle d'hôte ou d'équipement réseau (alertes par défaut).

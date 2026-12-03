@@ -106,9 +106,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Sécurité et journaux visibles dès l'accueil (démo : 2 nouveaux appareils).
+    // Sécurité et journaux visibles dès l'accueil (démo : un conflit d'adresse ; nouveaux appareils pour info).
     expect(find.text('Sécurité'), findsOneWidget);
-    expect(find.text('points à vérifier'), findsOneWidget);
+    expect(find.text('point à vérifier'), findsOneWidget);
     expect(find.text('Journaux'), findsOneWidget);
     await tester.tap(find.text('Sécurité'));
     await tester.tap(find.text('Journaux'));

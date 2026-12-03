@@ -74,6 +74,7 @@ class DashboardView extends StatelessWidget {
                       child: Builder(
                         builder: (_) {
                           final sec = securityIssues(status.results);
+                          final arrivals = newDeviceCount(status.results);
                           final kind = status.results.any((r) => r.check == 'protect');
                           return _Kpi(
                             icon: Icons.shield_outlined,
@@ -82,7 +83,11 @@ class DashboardView extends StatelessWidget {
                             sub: !kind
                                 ? 'non surveillée'
                                 : sec.isEmpty
-                                ? 'rien à signaler'
+                                ? (arrivals == 0
+                                      ? 'rien à signaler'
+                                      : arrivals == 1
+                                      ? '1 nouvel appareil'
+                                      : '$arrivals nouveaux appareils')
                                 : sec.length == 1
                                 ? 'point à vérifier'
                                 : 'points à vérifier',

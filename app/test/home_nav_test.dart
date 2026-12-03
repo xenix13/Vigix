@@ -35,15 +35,12 @@ void main() {
       );
     }
     expect(find.descendant(of: nav, matching: find.text('Pile')), findsNothing);
-    expect(
-      find.descendant(of: nav, matching: find.text('2')),
-      findsOneWidget,
-      reason: 'pastille sécurité',
-    );
+    // Pastilles : 1 problème de sécurité (les nouveaux appareils ne comptent pas), 1 alerte de journaux.
+    expect(find.descendant(of: nav, matching: find.text('1')), findsNWidgets(2));
 
     await tester.tap(find.descendant(of: nav, matching: find.text('Sécurité')));
     await settle(tester);
-    expect(find.text('2 points à vérifier'), findsOneWidget);
+    expect(find.text('1 point à vérifier'), findsOneWidget);
 
     await tester.tap(find.descendant(of: nav, matching: find.text('Journaux')));
     await settle(tester);

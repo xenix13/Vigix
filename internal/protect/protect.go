@@ -63,6 +63,8 @@ type Protect struct {
 	path  string
 	env   Env
 	Learn time.Duration // apprentissage sans alerte (24 h)
+	// NewDeviceAlert : un nouvel appareil déclenche une alerte (sinon : information).
+	NewDeviceAlert bool
 
 	mu       sync.Mutex
 	st       state
@@ -273,10 +275,18 @@ func (p *Protect) watchDevices(arp map[string]string, now time.Time, learning bo
 				} else if who == "" {
 					who = "fabricant inconnu"
 				}
+				// Simple information par défaut : sur un réseau d'entreprise, des appareils
+				// arrivent tous les jours. NewDeviceAlert en fait une alerte.
+				st, labels := check.OK, map[string]string{"kind": "new_device", "mac": mac, "ip": ip, "vendor": d.Vendor}
+				if p.NewDeviceAlert {
+					st = check.Warning
+				} else {
+					labels[check.LabelNoAlert] = "true"
+				}
 				p.events["new|"+mac] = event{until: now.Add(24 * time.Hour), res: check.Result{
-					Check: "protect", Target: "Nouvel appareil " + mac, Status: check.Warning,
-					Message: fmt.Sprintf("Jamais vu avant : %s, %s, arrivé à %s. Reconnais-le dans l'appli s'il est à toi.", ip, who, now.Format("15:04")),
-					Labels:  map[string]string{"kind": "new_device", "mac": mac, "ip": ip, "vendor": d.Vendor},
+					Check: "protect", Target: "Nouvel appareil " + mac, Status: st,
+					Message: fmt.Sprintf("Jamais vu avant : %s, %s, arrivé à %s.", ip, who, now.Format("15:04")),
+					Labels:  labels,
 				}}
 			}
 		}

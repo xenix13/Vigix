@@ -89,18 +89,25 @@ func TestLearningThenNewDevice(t *testing.T) {
 	f.arp["192.168.1.30"] = "06:00:00:00:00:30" // adresse privée, après 24 h
 	rs = run(t, p, f, 24*time.Hour)
 	n := find(rs, "Nouvel appareil 06:00:00:00:00:30")
-	if n == nil || n.Status != check.Warning || n.Labels["ip"] != "192.168.1.30" || !strings.Contains(n.Message, "privée") {
-		t.Fatalf("nouvel appareil : %+v", n)
+	if n == nil || n.Status != check.OK || n.Labels[check.LabelNoAlert] != "true" || n.Labels["ip"] != "192.168.1.30" || !strings.Contains(n.Message, "privée") {
+		t.Fatalf("nouvel appareil : simple information attendue, %+v", n)
 	}
+	// En option, une vraie alerte.
+	p.NewDeviceAlert = true
+	f.arp["192.168.1.31"] = "06:00:00:00:00:31"
+	if n := find(run(t, p, f, time.Minute), "Nouvel appareil 06:00:00:00:00:31"); n == nil || n.Status != check.Warning || n.Labels[check.LabelNoAlert] != "" {
+		t.Fatalf("alerte demandée : %+v", n)
+	}
+	p.NewDeviceAlert = false
 	// Survit à un redémarrage, puis disparaît une fois reconnu.
 	p2 := New(path, f.env())
-	if len(p2.Devices()) != 4 || !p2.Approve("06:00:00:00:00:30") {
+	if len(p2.Devices()) != 5 || !p2.Approve("06:00:00:00:00:30") {
 		t.Fatalf("état : %+v", p2.Devices())
 	}
 	if !p.Approve("06:00:00:00:00:30") {
 		t.Fatal("approve")
 	}
-	if rs = run(t, p, f, time.Minute); find(rs, "Nouvel appareil") != nil {
+	if rs = run(t, p, f, time.Minute); find(rs, "Nouvel appareil 06:00:00:00:00:30") != nil {
 		t.Fatal("toujours signalé après reconnaissance")
 	}
 }
