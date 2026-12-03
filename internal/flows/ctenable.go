@@ -21,6 +21,8 @@ const (
 }
 `
 	ctIptComment = "vigix-flows"
+	// ctCount existe dès que le module est chargé, même sans /proc/net/nf_conntrack.
+	ctCount = "/proc/sys/net/netfilter/nf_conntrack_count"
 )
 
 // ctSys : accès au système, remplaçable dans les tests.
@@ -63,13 +65,16 @@ func readInt(sys ctSys, path string) int {
 // règle qui active le suivi. cleanup retire ce que l'agent a ajouté (rien sinon).
 func enableConntrack(sys ctSys) (cleanup func(), how string, err error) {
 	noop := func() {}
-	if sys.stat(ctPath) != nil {
-		_ = sys.run("modprobe", "", "nf_conntrack")
-		if sys.stat(ctPath) != nil {
-			return noop, "", fmt.Errorf("module nf_conntrack indisponible sur ce système")
+	if sys.stat(ctCount) != nil {
+		var why string
+		if err := sys.run("modprobe", "", "nf_conntrack"); err != nil {
+			why = " (" + err.Error() + ")"
+		}
+		if sys.stat(ctCount) != nil {
+			return noop, "", fmt.Errorf("module nf_conntrack impossible à charger%s : conteneur LXC ou noyau sans suivi des connexions ?", why)
 		}
 	}
-	if readInt(sys, "/proc/sys/net/netfilter/nf_conntrack_count") > 0 {
+	if readInt(sys, ctCount) > 0 {
 		return noop, "pare-feu existant", nil // déjà utilisé : rien à ajouter
 	}
 	// nftables d'abord (Debian 11+, Proxmox 7+), sinon iptables.
@@ -91,6 +96,6 @@ func enableConntrack(sys ctSys) (cleanup func(), how string, err error) {
 // ctNearlyFull : table de connexions remplie à plus de 80 % (au-delà, le noyau
 // jetterait des paquets : l'agent retire sa règle plutôt que de gêner la machine).
 func ctNearlyFull(sys ctSys) bool {
-	n, max := readInt(sys, "/proc/sys/net/netfilter/nf_conntrack_count"), readInt(sys, "/proc/sys/net/netfilter/nf_conntrack_max")
+	n, max := readInt(sys, ctCount), readInt(sys, "/proc/sys/net/netfilter/nf_conntrack_max")
 	return n > 0 && max > 0 && n*5 > max*4
 }

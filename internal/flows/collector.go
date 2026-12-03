@@ -182,7 +182,7 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 	}
 	var cleanup func()
 	if c.NoConntrackRule {
-		if _, err := os.Stat(ctPath); err != nil {
+		if _, err := os.Stat(ctCount); err != nil {
 			c.note(name, "conntrack", "table de connexions absente (module nf_conntrack non chargé)")
 			return
 		}
@@ -214,10 +214,20 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 			c.note(name, "conntrack", "table de connexions presque pleine : suivi arrêté pour ne pas gêner la machine")
 			logf("flux : table de connexions presque pleine, règle de comptage retirée")
 		}
-		f, err := os.Open(ctPath)
-		if err == nil {
-			flows, hasBytes := parseConntrack(f)
+		// /proc/net/nf_conntrack si le noyau l'expose, sinon netlink (noyau Proxmox).
+		var flows []ctFlow
+		var hasBytes bool
+		var err error
+		if f, e := os.Open(ctPath); e == nil {
+			flows, hasBytes = parseConntrack(f)
 			_ = f.Close()
+		} else {
+			flows, hasBytes, err = netlinkConntrack()
+			if err != nil {
+				c.note(name, "conntrack", "table de connexions illisible : "+err.Error())
+			}
+		}
+		if err == nil {
 			if !hasBytes && len(flows) > 0 {
 				c.note(name, "conntrack", "compteurs d'octets désactivés (sysctl net.netfilter.nf_conntrack_acct=1)")
 			} else {

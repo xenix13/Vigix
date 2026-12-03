@@ -16,8 +16,8 @@ func (f *fakeSys) sys() ctSys {
 	return ctSys{
 		run: func(name, stdin string, args ...string) error {
 			f.calls = append(f.calls, name+" "+strings.Join(args, " "))
-			if name == "modprobe" {
-				f.files[ctPath] = ""
+			if name == "modprobe" && f.ok["modprobe"] {
+				f.files[ctCount] = "0"
 			}
 			if f.ok[name] {
 				return nil
@@ -41,7 +41,7 @@ func (f *fakeSys) sys() ctSys {
 
 func TestEnableConntrack(t *testing.T) {
 	// Proxmox sans pare-feu : module à charger, table vide, nftables présent.
-	f := &fakeSys{files: map[string]string{"/proc/sys/net/netfilter/nf_conntrack_count": "0\n"}, ok: map[string]bool{"nft": true, "modprobe": true}}
+	f := &fakeSys{files: map[string]string{}, ok: map[string]bool{"nft": true, "modprobe": true}}
 	cleanup, how, err := enableConntrack(f.sys())
 	if err != nil || how != "nftables" {
 		t.Fatalf("%v %q", err, how)
@@ -56,13 +56,13 @@ func TestEnableConntrack(t *testing.T) {
 	}
 
 	// Pare-feu déjà actif : rien n'est ajouté.
-	f = &fakeSys{files: map[string]string{ctPath: "", "/proc/sys/net/netfilter/nf_conntrack_count": "42"}, ok: map[string]bool{"nft": true}}
+	f = &fakeSys{files: map[string]string{ctCount: "42"}, ok: map[string]bool{"nft": true}}
 	if _, how, _ := enableConntrack(f.sys()); how != "pare-feu existant" || len(f.calls) != 0 {
 		t.Fatalf("%q %v", how, f.calls)
 	}
 
 	// Sans nftables : iptables.
-	f = &fakeSys{files: map[string]string{ctPath: "", "/proc/sys/net/netfilter/nf_conntrack_count": "0"}, ok: map[string]bool{"iptables": true}}
+	f = &fakeSys{files: map[string]string{ctCount: "0"}, ok: map[string]bool{"iptables": true}}
 	if _, how, err := enableConntrack(f.sys()); err != nil || how != "iptables" {
 		t.Fatalf("%v %q", err, how)
 	}
