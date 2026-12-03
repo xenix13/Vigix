@@ -37,6 +37,10 @@ type Config struct {
 type Flows struct {
 	Disabled bool   `yaml:"disabled"`
 	NetFlow  string `yaml:"netflow,omitempty"` // écoute NetFlow v5/v9/IPFIX (ex. « :2055 ») envoyé par la passerelle
+	// GeoIP : base DB-IP Lite téléchargée chaque mois pour la carte du monde (défaut : activée).
+	NoGeoIP bool `yaml:"no_geoip,omitempty"`
+	// Location : position du site « latitude,longitude » (sinon déduite de l'adresse publique).
+	Location string `yaml:"location,omitempty"`
 }
 
 // Logs règle la collecte des journaux (journald, journaux Windows, syslog reçu).

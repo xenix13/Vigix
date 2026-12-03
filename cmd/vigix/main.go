@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/xenix13/vigix/internal/geo"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
 	"io/fs"
@@ -165,6 +166,12 @@ func runAgent(ctx context.Context, args []string) {
 			opts.History = hist
 			opts.Logs = logStore
 			opts.Flows = flowCol
+			if flowCol != nil && !cfg.Flows.NoGeoIP {
+				dir := filepath.Join(filepath.Dir(*cfgPath), "geo")
+				opts.Geo = geo.New(dir)
+				opts.GeoSeen = geo.OpenSeen(filepath.Join(dir, "seen.json"))
+				opts.Home = homeFromConfig(cfg.Flows.Location)
+			}
 			opts.LogPeers = func() (*federation.Hub, []federation.Member) {
 				hub, _, _, _ := pl.Current()
 				if hub == nil {

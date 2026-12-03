@@ -17,6 +17,7 @@ import (
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/federation"
 	"github.com/xenix13/vigix/internal/flows"
+	"github.com/xenix13/vigix/internal/geo"
 	"github.com/xenix13/vigix/internal/history"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
@@ -100,6 +101,9 @@ type Options struct {
 	// Logs : journaux de l'agent ; LogPeers : hub et agents du site à interroger aussi.
 	Logs     *logs.Store
 	Flows    *flows.Collector
+	Geo      *geo.DB    // carte du monde : base DB-IP Lite
+	GeoSeen  *geo.Seen  // adresses publiques déjà vues (repérer les nouvelles)
+	Home     *geo.Place // position du site fixée dans la configuration
 	LogPeers func() (*federation.Hub, []federation.Member)
 }
 

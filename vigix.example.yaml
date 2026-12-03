@@ -129,3 +129,8 @@ targets:
 # flows:
 #   netflow: ":2055"
 #   # disabled: true
+#   # Carte du monde : base de localisation DB-IP Lite (≈125 Mo, mise à jour chaque mois)
+#   # téléchargée par le hub. Aucune adresse n'est envoyée à un service extérieur.
+#   # no_geoip: true
+#   # Position du site si elle est mal devinée : "latitude,longitude"
+#   # location: "43.30,5.37"

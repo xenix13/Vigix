@@ -4,11 +4,13 @@ import (
 	"context"
 	"log"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/flows"
+	"github.com/xenix13/vigix/internal/geo"
 	"github.com/xenix13/vigix/internal/logs"
 )
 
@@ -86,4 +88,19 @@ func startFlows(ctx context.Context, cfg *config.Config) *flows.Collector {
 		}
 	}
 	return c
+}
+
+// homeFromConfig lit « latitude,longitude » (flows.location).
+func homeFromConfig(v string) *geo.Place {
+	lat, lon, ok := strings.Cut(v, ",")
+	if !ok {
+		return nil
+	}
+	la, err1 := strconv.ParseFloat(strings.TrimSpace(lat), 64)
+	lo, err2 := strconv.ParseFloat(strings.TrimSpace(lon), 64)
+	if err1 != nil || err2 != nil || la < -90 || la > 90 || lo < -180 || lo > 180 {
+		log.Printf("flux : position flows.location illisible (« latitude,longitude » attendu) : %q", v)
+		return nil
+	}
+	return &geo.Place{Lat: la, Lon: lo}
 }
