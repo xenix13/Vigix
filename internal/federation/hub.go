@@ -317,3 +317,26 @@ func NewStatic(id string, members []Member) *Hub {
 
 // LocalIPToward renvoie l'adresse IP locale utilisée pour joindre url.
 func LocalIPToward(url string) string { return localIPToward(url) }
+
+// GetJSON interroge un agent du site (empreinte vérifiée) et décode sa réponse.
+func (h *Hub) GetJSON(ctx context.Context, m Member, path string, out any) error {
+	client := PinnedClient(m.Fingerprint, 20*time.Second)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.URL+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+m.Token)
+	req.Header.Set(HeaderHub, h.ID)
+	resp, err := client.Do(req)
+	if err != nil {
+		return errors.New("pas de réponse")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return errors.New("agent trop ancien (mets-le à jour)")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out)
+}

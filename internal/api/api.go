@@ -18,6 +18,7 @@ import (
 	"github.com/xenix13/vigix/internal/federation"
 	"github.com/xenix13/vigix/internal/history"
 	"github.com/xenix13/vigix/internal/license"
+	"github.com/xenix13/vigix/internal/logs"
 	"github.com/xenix13/vigix/internal/stack"
 )
 
@@ -95,6 +96,9 @@ type Options struct {
 	License *license.Store
 	// OnLicense : appelée après l'enregistrement d'une nouvelle licence (copie sur la pile).
 	OnLicense func()
+	// Logs : journaux de l'agent ; LogPeers : hub et agents du site à interroger aussi.
+	Logs     *logs.Store
+	LogPeers func() (*federation.Hub, []federation.Member)
 }
 
 // Updater met à jour la pile d'agents.
@@ -145,6 +149,8 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 			"summary": counts, "results": results,
 		})
 	})))
+
+	logRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
 	if opt.History != nil {

@@ -92,3 +92,16 @@ targets:
 # map:
 #   uplinks:
 #     "NAS": "Switch bureau"
+
+# --- Journaux ----------------------------------------------------------------------
+# Collectés automatiquement : journald (Linux) et journaux Windows (System,
+# Application, Security). Gardés 7 jours sur l'agent, consultables dans l'appli
+# (le hub rassemble ceux de tous les agents du site).
+# logs:
+#   retention_days: 7
+#   max_mb: 256
+#   # Recevoir le syslog des box, switchs, NAS, pare-feu (à régler sur chaque
+#   # équipement : serveur syslog = adresse de cet agent, port 514, UDP).
+#   syslog: ":514"
+#   # windows_channels: [System, Application, Security]
+#   # disabled: true

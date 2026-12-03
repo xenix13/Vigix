@@ -137,6 +137,8 @@ func runAgent(ctx context.Context, args []string) {
 	tracker := alert.NewTracker(cfg.AlertAfter)
 	tracker.Site = cfg.Site
 
+	logStore := startLogs(ctx, cfg, filepath.Dir(*cfgPath))
+
 	store := &api.Store{}
 	hist := history.New()
 	histPath := filepath.Join(filepath.Dir(*cfgPath), "history.json")
@@ -156,6 +158,14 @@ func runAgent(ctx context.Context, args []string) {
 			opts.License = lic
 			go lic.RenewLoop(ctx, log.Printf)
 			opts.History = hist
+			opts.Logs = logStore
+			opts.LogPeers = func() (*federation.Hub, []federation.Member) {
+				hub, _, _, _ := pl.Current()
+				if hub == nil {
+					return nil, nil
+				}
+				return hub, hub.Accepted()
+			}
 			opts.SetAlert = func(chk, target string, alert bool) error {
 				if err := pl.readOnly(); err != nil {
 					return err

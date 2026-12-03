@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"log"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/logs"
+)
+
+// startLogs ouvre le stockage des journaux et lance les collecteurs
+// (journald, journaux Windows, syslog reçu si configuré).
+func startLogs(ctx context.Context, cfg *config.Config, dir string) *logs.Store {
+	lc := cfg.Logs
+	if lc.Disabled {
+		log.Printf("journaux : collecte désactivée (logs.disabled)")
+		return nil
+	}
+	opt := logs.Options{
+		Retention: time.Duration(lc.RetentionDays) * 24 * time.Hour,
+		MaxBytes:  int64(lc.MaxMB) << 20,
+	}
+	if lc.Debug {
+		opt.MinLevel = logs.Debug
+	}
+	st, err := logs.Open(filepath.Join(dir, "logs"), opt)
+	if err != nil {
+		log.Printf("journaux : stockage impossible : %v", err)
+		return nil
+	}
+	go func() {
+		<-ctx.Done()
+		st.Close()
+	}()
+	go logs.FollowJournal(ctx, filepath.Join(dir, "logs"), st, log.Printf)
+	go logs.FollowEventLog(ctx, filepath.Join(dir, "logs"), lc.Windows, st, log.Printf)
+	if lc.Syslog != "" {
+		names := map[string]string{}
+		for _, t := range cfg.Targets {
+			if t.Name != "" {
+				names[strings.TrimSpace(t.Address)] = t.Name
+			}
+		}
+		if err := logs.ListenSyslog(ctx, lc.Syslog, st, func(ip string) string { return names[ip] }, log.Printf); err != nil {
+			log.Printf("journaux : écoute syslog sur %s impossible : %v", lc.Syslog, err)
+		} else {
+			log.Printf("journaux : réception syslog sur %s (UDP)", lc.Syslog)
+		}
+	}
+	return st
+}

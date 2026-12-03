@@ -29,6 +29,17 @@ type Config struct {
 	Targets    []Target   `yaml:"targets"`
 	Map        Map        `yaml:"map"`
 	Stack      Stack      `yaml:"stack"`
+	Logs       Logs       `yaml:"logs"`
+}
+
+// Logs règle la collecte des journaux (journald, journaux Windows, syslog reçu).
+type Logs struct {
+	Disabled      bool     `yaml:"disabled"`
+	RetentionDays int      `yaml:"retention_days"`             // défaut 7
+	MaxMB         int      `yaml:"max_mb"`                     // place maximale sur disque, défaut 256
+	Syslog        string   `yaml:"syslog,omitempty"`           // écoute syslog UDP (ex. « :514 ») pour les box, switchs, NAS
+	Windows       []string `yaml:"windows_channels,omitempty"` // défaut System, Application, Security
+	Debug         bool     `yaml:"debug"`                      // garder aussi les messages de débogage
 }
 
 // Stack règle la pile d'agents (maître et secours, comme un stack de switchs).
