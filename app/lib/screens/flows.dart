@@ -21,7 +21,10 @@ class FlowsView extends StatefulWidget {
   final SiteController ctrl;
   final Topology topo;
   final Map<String, String> uplinks;
-  const FlowsView({super.key, required this.ctrl, required this.topo, required this.uplinks});
+
+  /// Appui sur un équipement (sinon : fiche de trafic simple).
+  final void Function(FlowNode node, FlowNetwork net)? onNodeTap;
+  const FlowsView({super.key, required this.ctrl, required this.topo, required this.uplinks, this.onNodeTap});
 
   @override
   State<FlowsView> createState() => _FlowsViewState();
@@ -122,7 +125,13 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Vx.border),
               ),
-              child: _FlowCanvas(net: net, dir: _dir, clock: _clock, still: still, onTap: (n) => _details(n, net)),
+              child: _FlowCanvas(
+                net: net,
+                dir: _dir,
+                clock: _clock,
+                still: still,
+                onTap: (n) => widget.onNodeTap != null ? widget.onNodeTap!(n, net) : _details(n, net),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -758,6 +767,34 @@ class _Sources extends StatelessWidget {
               style: t.bodySmall?.copyWith(color: s.note.isNotEmpty ? Vx.warning : null),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// Trafic d'un équipement : ce qu'il reçoit, envoie, et avec qui (fiche de la carte physique).
+class FlowNodeTraffic extends StatelessWidget {
+  final FlowNode node;
+  final FlowNetwork net;
+  const FlowNodeTraffic({super.key, required this.node, required this.net});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final pairs = net.pairsOf(node);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Trafic en ce moment', style: t.labelLarge?.copyWith(color: Vx.muted)),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            _Rate(label: 'Reçoit', value: formatRate(node.rx), color: flowIn),
+            const SizedBox(width: 24),
+            _Rate(label: 'Envoie', value: formatRate(node.tx), color: flowOut),
+          ],
+        ),
+        for (final p in pairs.take(4)) _PairTile(pair: p, net: net),
       ],
     );
   }

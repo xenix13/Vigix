@@ -51,15 +51,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Branché sur…'), findsOneWidget);
     expect(find.text('Brother'), findsOneWidget);
+    expect(find.text('Trafic en ce moment'), findsOneWidget, reason: 'le trafic est dans la même fiche');
     await tester.tap(find.text('Branché sur…'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(RadioListTile<String>, 'Switch bureau'));
     await tester.pumpAndSettle();
-    // repli du switch : ce qui y est branché disparaît
-    await tester.longPress(find.text('Switch bureau'));
-    await tester.pumpAndSettle();
-    expect(find.text('Imprimante'), findsNothing);
-    expect(find.text('NAS Synology'), findsNothing);
+    expect(find.text('Trafic en ce moment'), findsNothing, reason: 'fiche refermée après le choix');
   });
 
   testWidgets('liste : les deux vues', (tester) async {
@@ -68,8 +65,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('pve'), findsOneWidget);
     expect(find.text('nextcloud'), findsNothing); // conteneurs repliés, comme sur le dessin
-    await tester.tap(find.byTooltip('Déplier'));
-    await tester.pumpAndSettle();
+    while (find.byTooltip('Déplier').evaluate().isNotEmpty) {
+      await tester.tap(find.byTooltip('Déplier').first);
+      await tester.pumpAndSettle();
+    }
     expect(find.text('nextcloud'), findsOneWidget);
     await tester.tap(find.text('Physique'));
     await tester.pumpAndSettle();

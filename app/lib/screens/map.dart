@@ -22,7 +22,6 @@ class MapView extends StatefulWidget {
 
 class _MapViewState extends State<MapView> {
   bool _physical = false;
-  bool _flows = false; // vue Flux : trafic en direct sur la carte physique
   bool _world = false; // vue Monde : globe des échanges avec Internet
   bool _list = false; // dessin (par défaut) ou liste
   Map<String, String> _uplinks = {};
@@ -88,20 +87,18 @@ class _MapViewState extends State<MapView> {
                     segments: const [
                       ButtonSegment(value: 0, label: Text('Logique')),
                       ButtonSegment(value: 1, label: Text('Physique')),
-                      ButtonSegment(value: 2, label: Text('Flux')),
-                      ButtonSegment(value: 3, label: Text('Monde')),
+                      ButtonSegment(value: 2, label: Text('Monde')),
                     ],
-                    selected: {_world ? 3 : (_flows ? 2 : (_physical ? 1 : 0))},
+                    selected: {_world ? 2 : (_physical ? 1 : 0)},
                     showSelectedIcon: false,
                     onSelectionChanged: (s) => setState(() {
-                      _world = s.first == 3;
-                      _flows = s.first == 2;
-                      _physical = s.first >= 1;
+                      _world = s.first == 2;
+                      _physical = s.first == 1;
                     }),
                   ),
                 ),
-                if (!_flows && !_world) const SizedBox(width: 8),
-                if (!_flows && !_world)
+                if (!_world) const SizedBox(width: 8),
+                if (!_world)
                   IconButton.outlined(
                     tooltip: _list ? 'Afficher le dessin' : 'Afficher en liste',
                     icon: Icon(_list ? Icons.hub_outlined : Icons.format_list_bulleted),
@@ -112,8 +109,12 @@ class _MapViewState extends State<MapView> {
             const SizedBox(height: 6),
             if (_world)
               Text('Avec qui ton réseau échange sur Internet, et où.', style: t.bodySmall)
-            else if (_flows)
-              Text('Le trafic en direct : chaque point est un échange qui circule.', style: t.bodySmall)
+            else if (_physical && !_list)
+              Text(
+                'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. '
+                'Touche un appareil pour dire sur quoi il est branché.',
+                style: t.bodySmall,
+              )
             else
               Text(
                 _physical
@@ -121,15 +122,10 @@ class _MapViewState extends State<MapView> {
                     : 'Tes hôtes et ce qui tourne dessus.',
                 style: t.bodySmall,
               ),
-            if (_physical && !_flows && !_world && !_uplinksLoaded)
+            if (_physical && !_world && !_uplinksLoaded)
               Text('Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).', style: t.bodySmall),
-            if (!_list && !_flows && !_world)
-              Text(
-                _physical
-                    ? 'Glisse pour te déplacer, pince pour zoomer, appui long pour replier.'
-                    : 'Touche une VM pour voir ses conteneurs ; glisse et pince pour te déplacer.',
-                style: t.bodySmall,
-              ),
+            if (!_list && !_physical && !_world)
+              Text('Touche une VM pour voir ses conteneurs ; glisse et pince pour te déplacer.', style: t.bodySmall),
           ],
         ),
       );
@@ -145,12 +141,22 @@ class _MapViewState extends State<MapView> {
         );
       }
 
-      if (_flows) {
+      if (_physical && !_list) {
         return Column(
           children: [
             toolbar,
             Expanded(
-              child: FlowsView(ctrl: ctrl, topo: topo, uplinks: _uplinks),
+              child: FlowsView(
+                ctrl: ctrl,
+                topo: topo,
+                uplinks: _uplinks,
+                onNodeTap: (n, net) => _details(
+                  context,
+                  n.node,
+                  topo,
+                  extra: FlowNodeTraffic(node: n, net: net),
+                ),
+              ),
             ),
           ],
         );
@@ -298,6 +304,7 @@ class _MapViewState extends State<MapView> {
     NodeKind.vm => Icons.desktop_windows_outlined,
     NodeKind.lxc => Icons.inventory_2_outlined,
     NodeKind.container => Icons.view_in_ar_outlined,
+    NodeKind.service => n.role == 'Sauvegarde' ? Icons.backup_outlined : Icons.apps_outlined,
     NodeKind.group => Icons.folder_outlined,
     NodeKind.device => _deviceIcon(n.role),
   };
@@ -313,7 +320,7 @@ class _MapViewState extends State<MapView> {
     return Icons.devices_other;
   }
 
-  Future<void> _details(BuildContext context, MapNode n, Topology topo) {
+  Future<void> _details(BuildContext context, MapNode n, Topology topo, {Widget? extra}) {
     final ctrl = widget.ctrl;
     final current = _uplinks[n.id];
     return showModalBottomSheet<void>(
@@ -358,6 +365,7 @@ class _MapViewState extends State<MapView> {
                 line('État', n.result?.message ?? n.machine?.link?.message ?? ''),
                 if (n.physical)
                   line('Branché sur', current ?? (n.guessed ? 'supposé : borne Wi-Fi' : 'box (par défaut)')),
+                if (extra != null) ...[const SizedBox(height: 12), extra],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,

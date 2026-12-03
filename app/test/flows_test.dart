@@ -54,7 +54,7 @@ void main() {
     expect(formatRate(1.1e5), '880 kb/s');
   });
 
-  testWidgets('onglet Carte → Flux : carte, débits, qui parle à qui, fiche', (tester) async {
+  testWidgets('onglet Carte → Physique (avec flux) : carte, débits, qui parle à qui, fiche', (tester) async {
     tester.view.physicalSize = const Size(1080, 4200);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -68,7 +68,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Flux'));
+    await tester.tap(find.text('Physique'));
     await tester.pumpAndSettle();
     expect(find.text('Qui parle à qui'), findsOneWidget);
     expect(find.text('Internet ↓'), findsOneWidget);

@@ -1,7 +1,7 @@
 import 'models.dart';
 
 /// Nature d'un élément de la carte (sert à choisir l'icône et le regroupement).
-enum NodeKind { site, gateway, network, machine, vm, lxc, container, device, group }
+enum NodeKind { site, gateway, network, machine, vm, lxc, container, service, device, group }
 
 /// Un élément de la carte du réseau.
 class MapNode {
@@ -98,6 +98,19 @@ class Topology {
             ..result = r
             ..muted = r.muted
             ..role = r.labels['image'] ?? '',
+        );
+      }
+      // Applications de l'hôte : paquets et sauvegardes Synology, services Windows surveillés.
+      for (final r in m.results.where((r) => r.check == 'synology' || r.check == 'services')) {
+        n.children.add(
+          MapNode(r.shortTarget, NodeKind.service, status: r.status)
+            ..result = r
+            ..muted = r.muted
+            ..role = switch (r.labels['kind']) {
+              'sauvegarde' => 'Sauvegarde',
+              'paquet' => r.labels['state'] == 'stopped' ? 'Application (arrêtée)' : 'Application',
+              _ => 'Service Windows',
+            },
         );
       }
       machineNodes[m.host] = n;

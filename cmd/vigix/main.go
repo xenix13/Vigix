@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/xenix13/vigix/internal/checks/synology"
 	"github.com/xenix13/vigix/internal/geo"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
@@ -115,6 +116,7 @@ func runAgent(ctx context.Context, args []string) {
 		docker.New(*dockerSock),
 		proxmox.New(cfg.Proxmox),
 		smart.New(),
+		synology.New(),
 		updates.New(),
 		winsvc.New(cfg.Windows.IgnoreServices),
 		targetsMod,
