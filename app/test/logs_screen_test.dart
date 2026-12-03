@@ -58,4 +58,14 @@ void main() {
     expect(find.textContaining('température'), findsWidgets);
     await _close(tester);
   });
+
+  testWidgets('journaux : alerte en cours, un appui montre ses lignes', (tester) async {
+    await _open(tester);
+    expect(find.text('Échecs de connexion répétés'), findsOneWidget);
+    await tester.tap(find.text('Échecs de connexion répétés'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Échec d\'ouverture de session'), findsWidgets);
+    expect(find.textContaining('Sauvegarde de la VM 104'), findsNothing, reason: 'filtré sur srv-ad');
+    await _close(tester);
+  });
 }

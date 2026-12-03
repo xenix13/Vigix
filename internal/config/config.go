@@ -40,6 +40,20 @@ type Logs struct {
 	Syslog        string   `yaml:"syslog,omitempty"`           // écoute syslog UDP (ex. « :514 ») pour les box, switchs, NAS
 	Windows       []string `yaml:"windows_channels,omitempty"` // défaut System, Application, Security
 	Debug         bool     `yaml:"debug"`                      // garder aussi les messages de débogage
+	// Alerts : règles d'alerte sur les journaux. Absentes : règles par défaut
+	// (message critique, échecs de connexion répétés, sauvegarde échouée).
+	Alerts []LogAlert `yaml:"alerts,omitempty"`
+}
+
+// LogAlert prévient quand assez de lignes correspondent sur une période.
+type LogAlert struct {
+	Name      string   `yaml:"name"`
+	Query     string   `yaml:"query,omitempty"`     // recherche, comme dans l'appli (niveau:, hôte:, mots…)
+	Any       []string `yaml:"any,omitempty"`       // au moins un de ces textes (insensible à la casse)
+	Threshold int      `yaml:"threshold,omitempty"` // lignes nécessaires (défaut 1)
+	Window    Duration `yaml:"window,omitempty"`    // période observée (défaut 15 min)
+	Warning   bool     `yaml:"warning,omitempty"`   // avertissement au lieu de critique
+	Disabled  bool     `yaml:"disabled,omitempty"`
 }
 
 // Stack règle la pile d'agents (maître et secours, comme un stack de switchs).

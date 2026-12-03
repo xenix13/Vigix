@@ -52,3 +52,19 @@ func startLogs(ctx context.Context, cfg *config.Config, dir string) *logs.Store 
 	}
 	return st
 }
+
+// logRules : règles de la configuration, ou celles par défaut.
+func logRules(cfg []config.LogAlert) []logs.Rule {
+	if len(cfg) == 0 {
+		return logs.DefaultRules()
+	}
+	var out []logs.Rule
+	for _, a := range cfg {
+		if a.Disabled || a.Name == "" {
+			continue
+		}
+		out = append(out, logs.Rule{Name: a.Name, Query: a.Query, Any: a.Any, Threshold: a.Threshold,
+			Window: a.Window.Duration, Warning: a.Warning})
+	}
+	return out
+}

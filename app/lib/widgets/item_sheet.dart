@@ -1,3 +1,5 @@
+import '../screens/logs.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -80,6 +82,25 @@ class _ItemSheetState extends State<_ItemSheet> {
               ),
               const SizedBox(height: 12),
               Text(r.message, style: t.bodyMedium),
+              if (r.check == 'journaux') ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                    label: const Text('Voir les lignes'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => LogsScreen(
+                          site: widget.ctrl.site,
+                          query: r.labels['query'],
+                          hosts: [...?r.labels['hosts']?.split(',').where((h) => h.isNotEmpty)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               const Divider(),
               SwitchListTile(

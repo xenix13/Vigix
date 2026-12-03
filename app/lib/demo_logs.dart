@@ -103,7 +103,9 @@ class DemoLogs {
     for (final tok in RegExp(r'\S*"[^"]*"\S*|\S+').allMatches(q).map((m) => m.group(0)!)) {
       final i = tok.indexOf(':');
       final key = i > 0 ? tok.substring(0, i).toLowerCase() : '';
-      final vals = i > 0 ? tok.substring(i + 1).replaceAll('"', '').split(',').where((v) => v.isNotEmpty) : const <String>[];
+      final vals = i > 0
+          ? tok.substring(i + 1).replaceAll('"', '').split(',').where((v) => v.isNotEmpty)
+          : const <String>[];
       if (key == 'niveau') {
         for (final v in vals) {
           final plus = v.endsWith('+');

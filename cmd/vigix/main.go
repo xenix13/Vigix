@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/xenix13/vigix/internal/license"
+	"github.com/xenix13/vigix/internal/logs"
 	"io/fs"
 	"log"
 	"os"
@@ -138,6 +139,9 @@ func runAgent(ctx context.Context, args []string) {
 	tracker.Site = cfg.Site
 
 	logStore := startLogs(ctx, cfg, filepath.Dir(*cfgPath))
+	if logStore != nil { // alertes sur les journaux : un module comme les autres
+		active = append(active, logs.Watch(ctx, logStore, logRules(cfg.Logs.Alerts)))
+	}
 
 	store := &api.Store{}
 	hist := history.New()

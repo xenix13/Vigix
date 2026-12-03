@@ -32,7 +32,9 @@ enum LogPeriod {
 class LogsScreen extends StatefulWidget {
   final Site site;
   final String? host; // ouvert depuis la fiche d'un hôte
-  const LogsScreen({super.key, required this.site, this.host});
+  final List<String> hosts; // ouvert depuis une alerte
+  final String? query;
+  const LogsScreen({super.key, required this.site, this.host, this.hosts = const [], this.query});
 
   @override
   State<LogsScreen> createState() => _LogsScreenState();
@@ -40,10 +42,11 @@ class LogsScreen extends StatefulWidget {
 
 class _LogsScreenState extends State<LogsScreen> {
   late final VigixApi _api = VigixApi(widget.site);
-  final _search = TextEditingController();
+  late final _search = TextEditingController(text: widget.query ?? '');
   LogPeriod _period = LogPeriod.day;
   final Set<String> _levels = {};
-  late final Set<String> _hosts = {?widget.host};
+  late final Set<String> _hosts = {?widget.host, ...widget.hosts};
+  List<Result> _alerts = []; // alertes en cours sur les journaux
   (DateTime, DateTime)? _window; // « voir le contexte » : période fixe
 
   LogResult? _res;
@@ -99,11 +102,16 @@ class _LogsScreenState extends State<LogsScreen> {
     try {
       final res = await _api.logs(query: _query, since: since, until: until);
       final pats = await _api.logPatterns(query: _query, since: since, until: until).catchError((_) => <LogPattern>[]);
+      final alerts = await _api
+          .status()
+          .then((s) => s.results.where((r) => r.check == 'journaux' && r.status != Status.ok && !r.muted).toList())
+          .catchError((_) => <Result>[]);
       if (!mounted) return;
       setState(() {
         _res = res;
         _entries = res.entries;
         _patterns = pats;
+        _alerts = alerts;
         _open = null;
       });
     } catch (e) {
@@ -247,6 +255,7 @@ class _LogsScreenState extends State<LogsScreen> {
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _load(),
             ),
+            for (final a in _alerts) _AlertCard(result: a, onTap: () => _focus(a)),
             const SizedBox(height: 10),
             if (_window != null)
               _ContextBanner(
@@ -315,6 +324,18 @@ class _LogsScreenState extends State<LogsScreen> {
         ),
       ),
     );
+  }
+
+  /// Montre les lignes d'une alerte : sa recherche, sur ses hôtes.
+  void _focus(Result a) {
+    setState(() {
+      _search.text = a.labels['query'] ?? '';
+      _levels.clear();
+      _hosts
+        ..clear()
+        ..addAll(a.labels['hosts']?.split(',').where((h) => h.isNotEmpty) ?? const []);
+    });
+    _load();
   }
 
   void _searchFor(String text) {
@@ -785,6 +806,57 @@ class _Field extends StatelessWidget {
             child: Text(v, style: t.bodySmall?.copyWith(fontFamily: _mono)),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AlertCard extends StatelessWidget {
+  final Result result;
+  final VoidCallback onTap;
+  const _AlertCard({required this.result, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final crit = result.status == Status.critical;
+    final fg = crit ? const Color(0xFFFFB3B3) : Vx.warning;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Material(
+        color: crit ? const Color(0xFF2E1517) : const Color(0xFF2B2210),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: crit ? const Color(0xFF5A2A2E) : const Color(0xFF6B5426)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(result.status.icon, color: result.status.color, size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        result.target,
+                        style: t.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(result.message, maxLines: 3, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: Vx.muted),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

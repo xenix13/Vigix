@@ -105,3 +105,19 @@ targets:
 #   syslog: ":514"
 #   # windows_channels: [System, Application, Security]
 #   # disabled: true
+#   # Alertes sur les journaux. Sans cette liste, trois règles par défaut :
+#   # message critique, 10 échecs de connexion en 5 min, sauvegarde échouée.
+#   # Chaque règle se coupe aussi depuis l'appli, comme n'importe quelle alerte.
+#   alerts:
+#     - name: "Message critique"
+#       query: "niveau:critique"
+#       window: 15m
+#     - name: "Onduleur sur batterie"
+#       any: ["on battery", "sur batterie"]
+#       window: 10m
+#     - name: "Erreurs disque"
+#       query: "niveau:erreur+ hôte:NAS"
+#       any: ["ata", "i/o error", "smart"]
+#       threshold: 3
+#       window: 30m
+#       warning: true

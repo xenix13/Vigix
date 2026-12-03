@@ -145,6 +145,16 @@ class Demo {
       _r('resources', 'cpu', 'ok', 'CPU à 12 %'),
       _r('resources', 'ram', 'ok', 'RAM utilisée à 61 %'),
       _r('resources', 'disque /', 'ok', 'Disque / rempli à 42 %'),
+      _r(
+        'journaux',
+        'Échecs de connexion répétés',
+        'warning',
+        '14 lignes en 5 min sur srv-ad · dernière : Échec d\'ouverture de session pour « administrateur » depuis 192.168.1.77',
+        null,
+        {'hosts': 'srv-ad', 'query': ''},
+      ),
+      _r('journaux', 'Message critique', 'ok', 'Rien à signaler (15 min)'),
+      _r('journaux', 'Sauvegarde échouée', 'ok', 'Rien à signaler (1 h)'),
       _r('proxmox', 'nœud pve', 'ok', 'En ligne depuis 23 j · CPU 9 % · RAM 58 %'),
       _host(null, '192.168.1.10', '3c:a8:2a:10:00:01'),
       _r('proxmox', 'VM srv-docker (100)', 'ok', 'En marche · CPU 4 % · RAM 47 %', null, {
