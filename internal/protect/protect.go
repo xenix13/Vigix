@@ -72,6 +72,7 @@ type Protect struct {
 	lastDHCP string // état du dernier contrôle DHCP
 	lastDNS  check.Result
 	dhcpRes  check.Result
+	active   func() bool
 }
 
 type seenAt struct {
@@ -91,10 +92,60 @@ func New(path string, env Env) *Protect {
 	if p.st.Known == nil {
 		p.st.Known = map[string]*Device{}
 	}
-	if p.st.Started == 0 {
-		p.st.Started = p.env.Now().Unix()
-	}
 	return p
+}
+
+// SetActive : l'agent répond-il pour le site en ce moment (hub, ou maître de la pile) ?
+// Inactif, le module ne mesure rien : un seul agent surveille le réseau.
+func (p *Protect) SetActive(f func() bool) {
+	p.mu.Lock()
+	p.active = f
+	p.mu.Unlock()
+}
+
+// Active : le module surveille le réseau sur cet agent.
+func (p *Protect) Active() bool {
+	p.mu.Lock()
+	f := p.active
+	p.mu.Unlock()
+	return f == nil || f()
+}
+
+// Export : état à copier sur les agents en attente de la pile. Les dates sont
+// arrondies à l'heure pour que la copie ne change pas à chaque tour.
+func (p *Protect) Export() []byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st := p.st
+	st.Known = make(map[string]*Device, len(p.st.Known))
+	for k, d := range p.st.Known {
+		c := *d
+		c.IPs = append([]string(nil), d.IPs...)
+		c.Last -= c.Last % 3600
+		st.Known[k] = &c
+	}
+	b, _ := json.Marshal(st)
+	return b
+}
+
+// Import : état reçu du maître (agent en attente seulement). Si cet agent prend
+// le relais, il connaît déjà le réseau : pas de nouvel apprentissage ni d'alertes en rafale.
+func (p *Protect) Import(b []byte) error {
+	if p.Active() {
+		return nil
+	}
+	var st state
+	if err := json.Unmarshal(b, &st); err != nil {
+		return err
+	}
+	if st.Known == nil {
+		st.Known = map[string]*Device{}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.st = st
+	p.save()
+	return nil
 }
 
 // SystemEnv : vrai réseau.
@@ -113,12 +164,15 @@ func (p *Protect) Name() string { return "protect" }
 func (p *Protect) Detect() bool { return true }
 
 func (p *Protect) learning(now time.Time) bool {
-	return now.Unix()-p.st.Started < int64(p.Learn/time.Second)
+	return p.st.Started == 0 || now.Unix()-p.st.Started < int64(p.Learn/time.Second)
 }
 
 // Run fait un tour de surveillance.
 func (p *Protect) Run(ctx context.Context) ([]check.Result, error) {
 	now := p.env.Now()
+	if !p.Active() {
+		return nil, nil
+	}
 	if p.env.Allowed != nil && !p.env.Allowed() {
 		return []check.Result{{Check: "protect", Target: "Surveillance du réseau", Status: check.Unknown, Time: now,
 			Message: "Non incluse dans l'offre en vigueur (offres Protect ou Complète).",
@@ -138,6 +192,9 @@ func (p *Protect) Run(ctx context.Context) ([]check.Result, error) {
 	}
 
 	p.mu.Lock()
+	if p.st.Started == 0 { // l'apprentissage commence au premier tour actif
+		p.st.Started = now.Unix()
+	}
 	learning := p.learning(now)
 	p.watchDevices(arp, now, learning)
 	p.watchConflicts(arp, now)
@@ -410,8 +467,12 @@ func (p *Protect) Devices() []Device {
 func (p *Protect) Learning() time.Time {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.learning(p.env.Now()) {
+	now := p.env.Now()
+	if !p.learning(now) {
 		return time.Time{}
+	}
+	if p.st.Started == 0 {
+		return now.Add(p.Learn)
 	}
 	return time.Unix(p.st.Started, 0).Add(p.Learn)
 }

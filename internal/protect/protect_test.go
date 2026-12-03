@@ -202,3 +202,46 @@ func TestLocked(t *testing.T) {
 		t.Fatalf("%+v", rs)
 	}
 }
+
+func TestStackFollow(t *testing.T) {
+	f, master, _ := setup(t)
+	run(t, master, f, 0)
+	run(t, master, f, 25*time.Hour) // apprentissage terminé, passerelle apprise
+
+	standby := New(filepath.Join(t.TempDir(), "p.json"), f.env())
+	isMaster := false
+	standby.SetActive(func() bool { return isMaster })
+	if rs := run(t, standby, f, time.Minute); len(rs) != 0 || len(standby.Devices()) != 0 {
+		t.Fatalf("un agent en attente ne doit rien mesurer : %+v", rs)
+	}
+	if err := standby.Import(master.Export()); err != nil || len(standby.Devices()) != 2 {
+		t.Fatalf("import : %v %+v", err, standby.Devices())
+	}
+	// Relève : pas de nouvel apprentissage, les appareils connus ne sont pas « nouveaux »,
+	// et un intrus est signalé tout de suite.
+	isMaster = true
+	f.arp["192.168.1.99"] = "ee:00:00:00:00:99"
+	rs := run(t, standby, f, time.Minute)
+	if s := find(rs, "Surveillance"); s == nil || s.Labels["learning"] != "false" {
+		t.Fatalf("résumé : %+v", s)
+	}
+	if find(rs, "Nouvel appareil aa:") != nil || find(rs, "Nouvel appareil ee:00:00:00:00:99") == nil {
+		t.Fatalf("relève : %+v", rs)
+	}
+	if standby.Import(master.Export()) != nil || len(standby.Devices()) != 3 {
+		t.Fatal("un maître n'importe pas l'état d'un autre")
+	}
+}
+
+func TestLearningStartsWhenActive(t *testing.T) {
+	f, p, _ := setup(t)
+	on := false
+	p.SetActive(func() bool { return on })
+	run(t, p, f, 0)
+	on = true
+	f.arp["192.168.1.40"] = "ab:00:00:00:00:40"
+	rs := run(t, p, f, 48*time.Hour) // longtemps en attente : l'apprentissage commence maintenant
+	if find(rs, "Nouvel appareil") != nil {
+		t.Fatal("alertes sans apprentissage")
+	}
+}

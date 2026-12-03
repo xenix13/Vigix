@@ -125,14 +125,17 @@ func runAgent(ctx context.Context, args []string) {
 		targetsMod,
 		hostinfo.New(),
 	}
-	// Protect tourne sur le hub seulement, pour ne pas recevoir chaque alerte en double.
+	// Protect tourne sur l'agent qui répond pour le site (le hub, ou le maître de
+	// la pile pendant une relève), pour ne pas recevoir chaque alerte en double.
 	var prot *protect.Protect
-	var licRef atomic.Pointer[license.Store] // posée plus bas, lue par le module
-	if cfg.Hub.Enabled && !cfg.Protect.Disabled {
+	var licRef atomic.Pointer[license.Store]             // posée plus bas, lue par le module
+	alone := cfg.Federation.Disabled && !cfg.Hub.Enabled // agent autonome : seul à surveiller
+	if !cfg.Protect.Disabled {
 		oui, _ := discover.LoadOUI(discover.DefaultOUIPath())
 		env := protect.SystemEnv(oui)
 		env.Allowed = func() bool { l := licRef.Load(); return l != nil && l.Status(time.Now()).Has("protect") }
 		prot = protect.New(filepath.Join(filepath.Dir(*cfgPath), "protect.json"), env)
+		prot.SetActive(func() bool { return alone || cfg.Hub.Enabled }) // jusqu'à ce que la pile démarre
 		all = append(all, prot)
 	}
 	var active []check.Check
@@ -183,6 +186,10 @@ func runAgent(ctx context.Context, args []string) {
 			opts.Logs = logStore
 			opts.Flows = flowCol
 			opts.Protect = prot
+			if prot != nil {
+				pl.protect = prot
+				prot.SetActive(func() bool { return alone || pl.isMaster() })
+			}
 			opts.ProtectGuard = func() error { return pl.readOnly() }
 			if flowCol != nil && !cfg.Flows.NoGeoIP {
 				dir := filepath.Join(filepath.Dir(*cfgPath), "geo")

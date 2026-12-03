@@ -20,7 +20,7 @@ func protectRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt
 	mux.Handle("GET /api/protect", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := ProtectView{Devices: []protect.Device{}}
 		if p := opt.Protect; p != nil {
-			v.Enabled, v.Devices = true, p.Devices()
+			v.Enabled, v.Devices = p.Active(), p.Devices()
 			if t := p.Learning(); !t.IsZero() {
 				v.LearningUntil = &t
 			}

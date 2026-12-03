@@ -63,6 +63,8 @@ type State struct {
 	License    string            `json:"license,omitempty"` // licence du site (signée, vérifiée par chaque agent)
 	// LicenseRefresh : clé de site pour renouveler la licence (le secours qui prend le relais continue).
 	LicenseRefresh license.Refresh `json:"license_refresh,omitempty"`
+	// Protect : appareils connus et références du réseau (passerelle, DHCP).
+	Protect json.RawMessage `json:"protect,omitempty"`
 	// History : points ajoutés depuis la copie précédente vers cet agent.
 	History []history.Series `json:"history,omitempty"`
 }

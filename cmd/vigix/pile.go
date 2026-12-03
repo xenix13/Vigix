@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/xenix13/vigix/internal/license"
+	"github.com/xenix13/vigix/internal/protect"
 	"log"
 	"maps"
 	"net"
@@ -48,6 +49,7 @@ type pile struct {
 	remote   *remote
 	prioPath string
 	lic      *license.Store
+	protect  *protect.Protect // surveillance du réseau : active sur le maître seulement
 
 	mu         sync.Mutex
 	master     bool
@@ -337,7 +339,14 @@ func (p *pile) state(peers []stack.Peer) *stack.State {
 		Site: c.Site, Token: c.API.Token, AppPush: c.AppPush, Ntfy: c.Ntfy, Email: c.Email,
 		Telegram: c.Telegram, Webhooks: c.Webhooks, AlertAfter: c.AlertAfter,
 		Targets: c.Targets, Muted: p.ownMuted.list(), Uplinks: p.uplinks(), Peers: peers, License: p.lic.Token(),
-		LicenseRefresh: p.lic.RefreshInfo()}
+		LicenseRefresh: p.lic.RefreshInfo(), Protect: p.protectState()}
+}
+
+func (p *pile) protectState() []byte {
+	if p.protect == nil {
+		return nil
+	}
+	return p.protect.Export()
 }
 
 // Push copie l'état sur les agents en attente (hub maître seulement) :
@@ -465,6 +474,11 @@ func (p *pile) Sync(st *stack.State) error {
 	if r := st.LicenseRefresh; r.Key != "" && r != p.lic.RefreshInfo() {
 		if err := p.lic.SetRefresh(r); err != nil {
 			log.Printf("pile : renouvellement de licence reçu du maître refusé : %v", err)
+		}
+	}
+	if p.protect != nil && len(st.Protect) > 0 {
+		if err := p.protect.Import(st.Protect); err != nil {
+			log.Printf("pile : état de surveillance du réseau reçu illisible : %v", err)
 		}
 	}
 	return p.file.Put(st)
