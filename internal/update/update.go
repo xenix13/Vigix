@@ -137,7 +137,7 @@ func get(ctx context.Context, url string, max int64) ([]byte, error) {
 func Sums(sums, sig []byte) (map[string]string, error) {
 	pub, err := base64.StdEncoding.DecodeString(PublicKey)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return nil, errors.New("mise à jour impossible : cette version de l'agent n'a pas de clé de signature")
+		return nil, errors.New("mise à jour impossible : cet agent a été installé sans clé de vérification. Réinstalle-le une fois à la main avec la dernière version (install.sh, configuration conservée) ; les mises à jour passeront ensuite depuis l'appli")
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
 	if err != nil || !ed25519.Verify(pub, sums, raw) {
