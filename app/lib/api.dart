@@ -97,6 +97,12 @@ class VigixApi {
       .toList();
 
   /// Historique des valeurs chiffrées. agent : nom de la machine, « - » pour le hub, null pour tout.
+  /// Échanges réseau en direct (débits entre adresses, trafic Internet).
+  Future<FlowView> flows() async {
+    final j = await _call('GET', '/api/flows') as Map<String, dynamic>?;
+    return j == null ? const FlowView() : FlowView.fromJson(j);
+  }
+
   /// Recherche dans les journaux du site (le hub rassemble ceux de tous les agents).
   Future<LogResult> logs({String query = '', DateTime? since, DateTime? until, int limit = 200}) async {
     final q = <String, String>{

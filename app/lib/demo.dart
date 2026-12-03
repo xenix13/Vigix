@@ -1,3 +1,4 @@
+import 'demo_flows.dart';
 import 'demo_logs.dart';
 
 import 'dart:math' as math;
@@ -82,6 +83,7 @@ class Demo {
       parent.isEmpty ? _uplinks.remove(body['node']) : _uplinks[body['node'] as String] = parent;
       return body;
     }
+    if (path == '/api/flows') return DemoFlows.view();
     if (path.startsWith('/api/logs/patterns')) return DemoLogs.patterns(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/logs')) return DemoLogs.search(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);

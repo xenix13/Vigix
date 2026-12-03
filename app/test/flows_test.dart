@@ -1,0 +1,81 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vigix/demo.dart';
+import 'package:vigix/models.dart';
+import 'package:vigix/screens/flows.dart';
+import 'package:vigix/screens/home.dart' show demoSite;
+import 'package:vigix/screens/map.dart';
+import 'package:vigix/site_controller.dart';
+import 'package:vigix/topology.dart';
+
+void main() {
+  test('débits posés sur le bon chemin de la carte', () {
+    final status = SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>);
+    final topo = Topology.from(status);
+    expect(topo.ipOwner['192.168.1.20'], 'pve', reason: 'une VM est rangée sous son hyperviseur');
+    expect(topo.ipName['192.168.1.20'], 'srv-docker');
+    final view = FlowView(
+      pairs: const [
+        FlowPair('155.133.248.10', '192.168.1.70', 1e6, 2e4), // Internet → poste de Marc
+        FlowPair('192.168.1.20', '192.168.1.70', 5e5, 0), // VM sur pve → poste de Marc
+      ],
+      names: const {'155.133.248.10': 'cache8-par1.steamcontent.com'},
+    );
+    final net = FlowNetwork.build(topo.physical(const {'Poste de Marc': 'Switch bureau'}), topo, view);
+    FlowNode node(String id) => net.nodes.firstWhere((n) => n.node.id == id);
+    final marc = node('Poste de Marc'), sw = node('Switch bureau'), box = node('Box internet'), pve = node('pve');
+    expect(marc.down, 1.5e6, reason: 'tout ce qu\'il reçoit descend vers lui');
+    expect(marc.rx, 1.5e6);
+    expect(sw.down, 1.5e6, reason: 'Internet et pve passent par le switch du bureau');
+    expect(box.down, 1e6, reason: 'seul le trafic Internet descend de la box');
+    expect(box.up, 2e4);
+    expect(pve.up, 5e5, reason: 'pve envoie vers le poste');
+    expect(pve.tx, 5e5);
+    expect(net.localRate, 5e5);
+    expect(net.nameOf('155.133.248.10'), 'steamcontent.com');
+    expect(net.nameOf('192.168.1.20'), 'srv-docker');
+    expect(net.pairsOf(pve).length, 1);
+  });
+
+  test('adresses publiques', () {
+    for (final (ip, pub) in [
+      ('8.8.8.8', true),
+      ('192.168.1.1', false),
+      ('10.1.2.3', false),
+      ('172.20.0.1', false),
+      ('100.80.0.1', false),
+      ('2a01:e0a::1', true),
+      ('fd00::1', false),
+    ]) {
+      expect(isPublicIp(ip), pub, reason: ip);
+    }
+    expect(formatRate(3e6), '24 Mb/s');
+    expect(formatRate(1.1e5), '880 kb/s');
+  });
+
+  testWidgets('onglet Carte → Flux : carte, débits, qui parle à qui, fiche', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4200);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final ctrl = SiteController(demoSite());
+    addTearDown(ctrl.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MapView(ctrl: ctrl)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Flux'));
+    await tester.pumpAndSettle();
+    expect(find.text('Qui parle à qui'), findsOneWidget);
+    expect(find.text('Internet ↓'), findsOneWidget);
+    expect(find.textContaining('Poste de Marc  ⇄  steamcontent.com'), findsWidgets);
+    expect(find.textContaining('NetFlow 192.168.1.1'), findsOneWidget);
+    await tester.tap(find.text('Poste de Marc').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Reçoit'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

@@ -1,0 +1,764 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../models.dart';
+import '../site_controller.dart';
+import '../theme/palette.dart';
+import '../topology.dart';
+
+/// Couleurs des points : ce qui descend vers les appareils (entrant) et ce qui remonte (sortant).
+const flowIn = Color(0xFFE4DFFF);
+const flowOut = Color(0xFFFFB86B);
+
+enum FlowDir { both, inbound, outbound }
+
+/// Vue Flux : carte du réseau de haut en bas (Internet, box, switchs, appareils),
+/// avec des points qui circulent selon le trafic réel mesuré.
+class FlowsView extends StatefulWidget {
+  final SiteController ctrl;
+  final Topology topo;
+  final Map<String, String> uplinks;
+  const FlowsView({super.key, required this.ctrl, required this.topo, required this.uplinks});
+
+  @override
+  State<FlowsView> createState() => _FlowsViewState();
+}
+
+class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMixin {
+  FlowView? _view;
+  String? _error;
+  Timer? _timer;
+  FlowDir _dir = FlowDir.both;
+  late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 600));
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _clock.stop();
+    } else if (!_clock.isAnimating) {
+      _clock.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _clock.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final v = await widget.ctrl.api.flows();
+      if (mounted) {
+        setState(() {
+          _view = v;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _view;
+    final t = Theme.of(context).textTheme;
+    final root = widget.topo.physical(widget.uplinks);
+    final FlowNetwork? net = v == null ? null : FlowNetwork.build(root, widget.topo, v);
+    final still = MediaQuery.of(context).disableAnimations;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 32),
+      children: [
+        if (v != null) _Kpis(view: v, local: net!.localRate),
+        const SizedBox(height: 10),
+        SegmentedButton<FlowDir>(
+          segments: const [
+            ButtonSegment(value: FlowDir.both, label: Text('Les deux')),
+            ButtonSegment(value: FlowDir.inbound, label: Text('Entrant')),
+            ButtonSegment(value: FlowDir.outbound, label: Text('Sortant')),
+          ],
+          selected: {_dir},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => setState(() => _dir = s.first),
+        ),
+        const SizedBox(height: 10),
+        if (_error != null && v == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
+          )
+        else if (v == null)
+          const Padding(
+            padding: EdgeInsets.all(40),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          if (!v.measuring) _NoData(view: v),
+          LayoutBuilder(
+            builder: (context, box) => Container(
+              // hauteur ajustée au dessin (réduit pour tenir en largeur), 480 au plus
+              height: math.min(480, net!.size.height * math.min(1.0, (box.maxWidth - 2) / net.size.width) + 16),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                gradient: const RadialGradient(
+                  center: Alignment(0, -0.7),
+                  radius: 1.1,
+                  colors: [Color(0xFF1A1830), Color(0xFF121118)],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Vx.border),
+              ),
+              child: _FlowCanvas(net: net, dir: _dir, clock: _clock, still: still, onTap: (n) => _details(n, net)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const _Legend(),
+          if (v.errors.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Sans réponse : ${v.errors.keys.join(', ')}. Leurs échanges ne sont pas comptés.',
+                style: t.bodySmall?.copyWith(color: Vx.warning),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Text('Qui parle à qui', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text('En ce moment, du plus gros au plus petit.', style: t.bodySmall?.copyWith(color: Vx.muted)),
+          const SizedBox(height: 6),
+          if (v.pairs.isEmpty) Text('Aucun échange mesuré pour l\'instant.', style: t.bodyMedium),
+          for (final p in v.pairs.take(8)) _PairTile(pair: p, net: net!),
+          const SizedBox(height: 16),
+          _Sources(view: v),
+        ],
+      ],
+    );
+  }
+
+  void _details(FlowNode n, FlowNetwork net) {
+    final t = Theme.of(context).textTheme;
+    final pairs = net.pairsOf(n);
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(n.node.label, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              if (n.node.subtitle.isNotEmpty) Text(n.node.subtitle, style: t.bodySmall),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  _Rate(label: 'Reçoit', value: formatRate(n.rx), color: flowIn),
+                  const SizedBox(width: 24),
+                  _Rate(label: 'Envoie', value: formatRate(n.tx), color: flowOut),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (pairs.isEmpty) Text('Pas d\'échange mesuré en ce moment.', style: t.bodyMedium),
+              for (final p in pairs.take(6)) _PairTile(pair: p, net: net),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Un équipement de la carte et son trafic.
+class FlowNode {
+  final MapNode node;
+  final FlowNode? parent;
+  final int depth;
+  final List<FlowNode> children = [];
+  Offset pos = Offset.zero;
+  double rx = 0, tx = 0; // octets par seconde reçus / envoyés par l'équipement (et ce qu'il héberge)
+  double down = 0, up = 0; // sur le lien vers son parent : descendant (entrant) / montant (sortant)
+  FlowNode(this.node, this.parent, this.depth);
+
+  double get radius => switch (node.kind) {
+    NodeKind.site => 26,
+    NodeKind.gateway || NodeKind.network || NodeKind.group => 23,
+    NodeKind.machine => 23,
+    _ => 18,
+  };
+
+  bool get wireless => node.guessed || _wirelessRole(node.role);
+  static bool _wirelessRole(String r) {
+    final l = r.toLowerCase();
+    return l.contains('téléphone') || l.contains('tablette') || l.contains('portable') || l.contains('montre');
+  }
+}
+
+/// Carte et débits : chaque échange est posé sur le chemin entre ses deux bouts.
+class FlowNetwork {
+  final FlowNode root;
+  final List<FlowNode> nodes = [];
+  final Size size;
+  final FlowView view;
+  final Map<String, FlowNode> _byIp;
+  final Topology topo;
+  double localRate = 0;
+
+  FlowNetwork._(this.root, this.size, this.view, this._byIp, this.topo);
+
+  static const slot = 92.0;
+  static const level = 132.0;
+  static const label = 40.0; // place du nom sous chaque équipement
+
+  factory FlowNetwork.build(MapNode tree, Topology topo, FlowView view) {
+    final all = <FlowNode>[];
+    final byId = <String, FlowNode>{};
+    FlowNode wrap(MapNode m, FlowNode? parent, int depth) {
+      final n = FlowNode(m, parent, depth);
+      all.add(n);
+      byId[m.id] = n;
+      for (final c in m.children) {
+        n.children.add(wrap(c, n, depth + 1));
+      }
+      return n;
+    }
+
+    final root = wrap(tree, null, 0);
+    // Placement : feuilles côte à côte, parents au milieu de leurs enfants.
+    var leaf = 0;
+    var deepest = 0;
+    void place(FlowNode n) {
+      deepest = math.max(deepest, n.depth);
+      final y = 40 + n.depth * level;
+      if (n.children.isEmpty) {
+        n.pos = Offset(slot / 2 + leaf++ * slot, y);
+        return;
+      }
+      for (final c in n.children) {
+        place(c);
+      }
+      n.pos = Offset((n.children.first.pos.dx + n.children.last.pos.dx) / 2, y);
+    }
+
+    place(root);
+    final size = Size(math.max(leaf, 1) * slot, 40 + deepest * level + 70);
+
+    final gateway = root.children.isEmpty ? root : root.children.first;
+    final byIp = <String, FlowNode>{};
+    for (final e in topo.ipOwner.entries) {
+      final n = byId[e.value];
+      if (n != null) byIp[e.key] = n;
+    }
+    for (final n in all) {
+      if (n.node.ip.isNotEmpty) byIp.putIfAbsent(n.node.ip, () => n);
+    }
+    final net = FlowNetwork._(root, size, view, byIp, topo)..nodes.addAll(all);
+
+    FlowNode locate(String ip) => isPublicIp(ip) ? root : (byIp[ip] ?? gateway);
+    List<FlowNode> chain(FlowNode n) => [for (FlowNode? x = n; x != null; x = x.parent) x];
+
+    for (final p in view.pairs) {
+      final a = locate(p.a), b = locate(p.b);
+      if (!isPublicIp(p.a) && !isPublicIp(p.b)) net.localRate += p.total;
+      a.tx += p.ab;
+      a.rx += p.ba;
+      b.tx += p.ba;
+      b.rx += p.ab;
+      if (a == b) continue;
+      final ca = chain(a), cb = chain(b);
+      final common = ca.firstWhere(cb.contains, orElse: () => root);
+      // Côté a : a → b remonte (sortant), b → a descend (entrant).
+      for (final x in ca.takeWhile((x) => x != common)) {
+        x.up += p.ab;
+        x.down += p.ba;
+      }
+      for (final x in cb.takeWhile((x) => x != common)) {
+        x.up += p.ba;
+        x.down += p.ab;
+      }
+    }
+    return net;
+  }
+
+  /// Nom lisible d'une adresse : équipement connu, nom DNS, ou l'adresse.
+  String nameOf(String ip) {
+    final known = topo.ipName[ip];
+    if (known != null) return known;
+    final dns = view.names[ip];
+    if (dns != null) return _shortDns(dns);
+    return ip;
+  }
+
+  static String _shortDns(String h) {
+    final p = h.split('.');
+    if (h.length <= 22 || p.length <= 2) return h; // court : en entier
+    return p.sublist(p.length - 2).join('.');
+  }
+
+  /// Échanges qui concernent un équipement (et ce qu'il héberge).
+  List<FlowPair> pairsOf(FlowNode n) {
+    bool mine(String ip) => n == root ? isPublicIp(ip) : _byIp[ip] == n;
+    final out = view.pairs.where((p) => mine(p.a) || mine(p.b)).toList()..sort((a, b) => b.total.compareTo(a.total));
+    return out;
+  }
+}
+
+class _FlowCanvas extends StatelessWidget {
+  final FlowNetwork net;
+  final FlowDir dir;
+  final Animation<double> clock;
+  final bool still;
+  final ValueChanged<FlowNode> onTap;
+  const _FlowCanvas({
+    required this.net,
+    required this.dir,
+    required this.clock,
+    required this.still,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final size = net.size;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final fit = math.min(1.0, box.maxWidth / size.width);
+        return InteractiveViewer(
+          constrained: false,
+          minScale: 0.3,
+          maxScale: 2.5,
+          boundaryMargin: const EdgeInsets.all(200),
+          child: SizedBox(
+            width: math.max(size.width * fit, box.maxWidth),
+            height: math.max(size.height * fit, box.maxHeight),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: size.width * fit,
+                height: size.height * fit,
+                child: FittedBox(
+                  child: SizedBox(
+                    width: size.width,
+                    height: size.height,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: RepaintBoundary(child: CustomPaint(painter: _LinksPainter(net, dir, clock, still))),
+                        ),
+                        for (final n in net.nodes) _NodeWidget(node: n, onTap: () => onTap(n)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Path _link(FlowNode n) {
+  final p = n.parent!;
+  final x1 = p.pos.dx, y1 = p.pos.dy + p.radius + FlowNetwork.label; // sous le nom du parent
+  final x2 = n.pos.dx, y2 = n.pos.dy - n.radius - 3;
+  final path = Path()..moveTo(x1, y1);
+  if ((x1 - x2).abs() < 1) return path..lineTo(x2, y2);
+  final ym = (y1 + y2) / 2;
+  const r = 12.0;
+  final s = x2 > x1 ? 1.0 : -1.0;
+  final rr = math.min(r, (x2 - x1).abs() / 2);
+  return path
+    ..lineTo(x1, ym - rr)
+    ..quadraticBezierTo(x1, ym, x1 + s * rr, ym)
+    ..lineTo(x2 - s * rr, ym)
+    ..quadraticBezierTo(x2, ym, x2, ym + rr)
+    ..lineTo(x2, y2);
+}
+
+class _LinksPainter extends CustomPainter {
+  final FlowNetwork net;
+  final FlowDir dir;
+  final Animation<double> clock;
+  final bool still;
+  _LinksPainter(this.net, this.dir, this.clock, this.still) : super(repaint: clock);
+
+  static const speed = 64.0; // px par seconde
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = clock.value * 600;
+    for (final n in net.nodes) {
+      if (n.parent == null) continue;
+      final path = _link(n);
+      final wifi = n.wireless;
+      final line = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = n.depth == 1 ? 3 : 2.2
+        ..color = (wifi ? Vx.wifi : Vx.accent).withValues(alpha: wifi ? 0.55 : 0.45);
+      if (wifi) {
+        _dashed(canvas, path, line);
+      } else {
+        canvas.drawPath(path, line);
+      }
+      if (still) continue;
+      final metric = path.computeMetrics().firstOrNull;
+      if (metric == null || metric.length < 4) continue;
+      if (dir != FlowDir.outbound) _dots(canvas, metric, n.down, t, false, flowIn, Vx.accent);
+      if (dir != FlowDir.inbound) _dots(canvas, metric, n.up, t, true, flowOut, const Color(0xFFFF9646));
+    }
+  }
+
+  /// Plus de débit = plus de points (et un peu plus gros).
+  void _dots(Canvas c, ui.PathMetric m, double rate, double t, bool reverse, Color color, Color glow) {
+    final mbps = rate * 8 / 1e6;
+    if (mbps < 0.02) return;
+    final count = math.max(1, math.min(10, (math.sqrt(mbps) * 1.3).round()));
+    final r = mbps < 1 ? 2.0 : (mbps < 20 ? 2.6 : 3.2);
+    final glowPaint = Paint()
+      ..color = glow.withValues(alpha: 0.55)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+    final dot = Paint()..color = color;
+    final period = m.length / speed;
+    for (var i = 0; i < count; i++) {
+      var u = ((t / period) + i / count) % 1.0;
+      if (reverse) u = 1 - u;
+      final p = m.getTangentForOffset(u * m.length)?.position;
+      if (p == null) continue;
+      c.drawCircle(p, r + 2.5, glowPaint);
+      c.drawCircle(p, r, dot);
+    }
+  }
+
+  void _dashed(Canvas c, Path p, Paint paint) {
+    for (final m in p.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 11) {
+        c.drawPath(m.extractPath(d, math.min(d + 5, m.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LinksPainter old) => old.net != net || old.dir != dir || old.still != still;
+}
+
+class _NodeWidget extends StatelessWidget {
+  final FlowNode node;
+  final VoidCallback onTap;
+  const _NodeWidget({required this.node, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final n = node.node;
+    final r = node.radius;
+    // État propre à l'équipement (pas celui de tout ce qui est branché derrière).
+    var w = n.muted ? Status.ok : n.status;
+    if (n.kind == NodeKind.machine && n.inherited.severity > w.severity) w = n.inherited;
+    if (n.kind == NodeKind.site) w = Status.ok;
+    final (Color border, Color bg) = switch (n.kind) {
+      _ when w == Status.critical => (Vx.critical, const Color(0xFF2E1517)),
+      _ when w == Status.warning => (Vx.warning, const Color(0xFF2B2210)),
+      NodeKind.site || NodeKind.gateway || NodeKind.network || NodeKind.group => (Vx.accent, const Color(0xFF1E1B30)),
+      NodeKind.machine => (Vx.ok, const Color(0xFF132018)),
+      _ when node.wireless || n.role.startsWith('Borne') => (Vx.wifi, const Color(0xFF2A1621)),
+      _ => (const Color(0xFF3A3746), const Color(0xFF1B1A22)),
+    };
+    final t = Theme.of(context).textTheme;
+    final traffic = n.kind != NodeKind.site && node.rx + node.tx > 2500; // plus de 20 kb/s
+    return Positioned(
+      left: node.pos.dx - 46,
+      top: node.pos.dy - r,
+      width: 92,
+      child: Semantics(
+        button: true,
+        label: '${n.label}, reçoit ${formatRate(node.rx)}, envoie ${formatRate(node.tx)}',
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Column(
+            children: [
+              Container(
+                width: r * 2,
+                height: r * 2,
+                decoration: BoxDecoration(
+                  color: bg,
+                  shape: n.kind == NodeKind.site || n.role.startsWith('Borne') ? BoxShape.circle : BoxShape.rectangle,
+                  borderRadius: n.kind == NodeKind.site || n.role.startsWith('Borne')
+                      ? null
+                      : BorderRadius.circular(r > 20 ? 12 : 9),
+                  border: Border.all(color: border, width: 1.5),
+                ),
+                child: Icon(flowIcon(n), size: r > 20 ? 22 : 16, color: n.kind == NodeKind.device ? Vx.text : border),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                n.label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: t.labelSmall?.copyWith(fontWeight: FontWeight.w600, height: 1.15),
+              ),
+              if (traffic)
+                Text(
+                  node.rx >= node.tx ? '↓ ${formatRate(node.rx)}' : '↑ ${formatRate(node.tx)}',
+                  style: t.labelSmall?.copyWith(fontSize: 10, color: node.rx >= node.tx ? flowIn : flowOut),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+IconData flowIcon(MapNode n) {
+  final r = n.role.toLowerCase();
+  return switch (n.kind) {
+    NodeKind.site => Icons.cloud_outlined,
+    NodeKind.gateway => Icons.router_outlined,
+    NodeKind.machine => Icons.dns_outlined,
+    _ when r.contains('borne') => Icons.wifi,
+    _ when r.contains('switch') => Icons.settings_ethernet,
+    _ when r.contains('nas') => Icons.storage_outlined,
+    _ when r.contains('téléphone') || r.contains('tablette') => Icons.smartphone,
+    _ when r.contains('poste') || r.contains('pc') => Icons.desktop_windows_outlined,
+    _ when r.contains('imprimante') => Icons.print_outlined,
+    _ when r.contains('caméra') => Icons.videocam_outlined,
+    _ when r.contains('tv') || r.contains('télé') => Icons.tv,
+    _ when r.contains('gestion') => Icons.developer_board,
+    _ when r.contains('dns') => Icons.dns_outlined,
+    _ => Icons.devices_other,
+  };
+}
+
+class _Kpis extends StatelessWidget {
+  final FlowView view;
+  final double local;
+  const _Kpis({required this.view, required this.local});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(String label, String value, Color color) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: Vx.panel,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Vx.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Vx.muted)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Row(
+      spacing: 8,
+      children: [
+        tile('Internet ↓', formatRate(view.wanIn), flowIn),
+        tile('Internet ↑', formatRate(view.wanOut), flowOut),
+        tile('Local', formatRate(local), Vx.text),
+      ],
+    );
+  }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).textTheme.bodySmall?.copyWith(color: Vx.muted);
+    Widget dot(Color c) => Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+    );
+    return Wrap(
+      spacing: 14,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            dot(flowIn),
+            Text('Entrant', style: s),
+          ],
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            dot(flowOut),
+            Text('Sortant', style: s),
+          ],
+        ),
+        Text('Plus de points = plus de débit · pointillés roses : Wi-Fi', style: s),
+      ],
+    );
+  }
+}
+
+class _Rate extends StatelessWidget {
+  final String label, value;
+  final Color color;
+  const _Rate({required this.label, required this.value, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: t.labelSmall?.copyWith(color: Vx.muted)),
+        Text(
+          value,
+          style: t.titleMedium?.copyWith(color: color, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+}
+
+String portName(int port) => switch (port) {
+  22 => 'SSH',
+  53 => 'DNS',
+  80 => 'Web',
+  443 => 'Web sécurisé',
+  445 => 'Partage de fichiers',
+  3389 => 'Bureau à distance',
+  8006 => 'Proxmox',
+  9100 => 'Impression',
+  32400 => 'Plex',
+  8096 => 'Jellyfin',
+  1194 || 51820 => 'VPN',
+  _ => port > 0 ? 'port $port' : '',
+};
+
+class _PairTile extends StatelessWidget {
+  final FlowPair pair;
+  final FlowNetwork net;
+  const _PairTile({required this.pair, required this.net});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    // Côté local à gauche, Internet à droite.
+    var p = pair;
+    if (isPublicIp(p.a) && !isPublicIp(p.b)) p = FlowPair(p.b, p.a, p.ba, p.ab, port: p.port);
+    final what = [portName(p.port), if (isPublicIp(p.b)) 'Internet'].where((s) => s.isNotEmpty).join(' · ');
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Vx.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${net.nameOf(p.a)}  ⇄  ${net.nameOf(p.b)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                if (what.isNotEmpty) Text(what, style: t.bodySmall?.copyWith(color: Vx.muted)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('↓ ${formatRate(p.ba)}', style: t.labelMedium?.copyWith(color: flowIn)),
+              Text('↑ ${formatRate(p.ab)}', style: t.labelMedium?.copyWith(color: flowOut)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoData extends StatelessWidget {
+  final FlowView view;
+  const _NoData({required this.view});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Vx.accentBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Vx.accentLine),
+      ),
+      child: Text(
+        'Aucun échange mesuré pour l\'instant. Les agents Linux mesurent leurs propres échanges ; '
+        'pour voir tout le réseau, fais envoyer NetFlow ou IPFIX par ta passerelle vers le hub '
+        '(UDP 2055, réglage flows → netflow dans sa configuration).',
+        style: t.bodySmall,
+      ),
+    );
+  }
+}
+
+class _Sources extends StatelessWidget {
+  final FlowView view;
+  const _Sources({required this.view});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    if (view.sources.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Mesuré par', style: t.labelLarge?.copyWith(color: Vx.muted)),
+        const SizedBox(height: 4),
+        for (final s in view.sources)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Text(
+              '• ${s.name}${s.note.isNotEmpty ? ' — ${s.note}' : (s.last == null ? ' — rien reçu' : '')}',
+              style: t.bodySmall?.copyWith(color: s.note.isNotEmpty ? Vx.warning : null),
+            ),
+          ),
+      ],
+    );
+  }
+}

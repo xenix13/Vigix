@@ -648,3 +648,121 @@ class LogPattern {
     (j['l'] as num?)?.toInt() ?? 6,
   );
 }
+
+/// Débit entre deux adresses (octets par seconde), /api/flows.
+class FlowPair {
+  final String a, b;
+  final double ab, ba; // a → b, b → a
+  final int proto, port;
+  const FlowPair(this.a, this.b, this.ab, this.ba, {this.proto = 0, this.port = 0});
+
+  factory FlowPair.fromJson(Map<String, dynamic> j) => FlowPair(
+    j['a'] as String? ?? '',
+    j['b'] as String? ?? '',
+    (j['ab'] as num?)?.toDouble() ?? 0,
+    (j['ba'] as num?)?.toDouble() ?? 0,
+    proto: (j['proto'] as num?)?.toInt() ?? 0,
+    port: (j['port'] as num?)?.toInt() ?? 0,
+  );
+
+  double get total => ab + ba;
+}
+
+/// Source de mesure des flux (NetFlow d'une passerelle, connexions d'un agent).
+class FlowSource {
+  final String name, kind, note;
+  final DateTime? last;
+  const FlowSource(this.name, this.kind, this.note, this.last);
+}
+
+/// Réponse de /api/flows.
+class FlowView {
+  final List<FlowPair> pairs; // en direct
+  final List<FlowPair> top; // octets sur la dernière heure
+  final double wanIn, wanOut; // octets par seconde
+  final List<(DateTime, double, double)> hist; // Internet, par minute
+  final Map<String, String> names; // noms DNS des adresses publiques
+  final List<FlowSource> sources;
+  final Map<String, String> errors;
+
+  const FlowView({
+    this.pairs = const [],
+    this.top = const [],
+    this.wanIn = 0,
+    this.wanOut = 0,
+    this.hist = const [],
+    this.names = const {},
+    this.sources = const [],
+    this.errors = const {},
+  });
+
+  factory FlowView.fromJson(Map<String, dynamic> j) {
+    final wan = j['wan'] as Map<String, dynamic>? ?? const {};
+    DateTime? ms(Object? v) => v is num && v > 0 ? DateTime.fromMillisecondsSinceEpoch(v.toInt()) : null;
+    return FlowView(
+      pairs: [for (final p in j['pairs'] as List<dynamic>? ?? []) FlowPair.fromJson(p as Map<String, dynamic>)],
+      top: [for (final p in j['top'] as List<dynamic>? ?? []) FlowPair.fromJson(p as Map<String, dynamic>)],
+      wanIn: (wan['in'] as num?)?.toDouble() ?? 0,
+      wanOut: (wan['out'] as num?)?.toDouble() ?? 0,
+      hist: [
+        for (final h in j['hist'] as List<dynamic>? ?? [])
+          (
+            ms((h as Map)['t']) ?? DateTime.now(),
+            (h['in'] as num?)?.toDouble() ?? 0,
+            (h['out'] as num?)?.toDouble() ?? 0,
+          ),
+      ],
+      names: {for (final e in (j['names'] as Map<String, dynamic>? ?? {}).entries) e.key: '${e.value}'},
+      sources: [
+        for (final s in j['sources'] as List<dynamic>? ?? [])
+          FlowSource(
+            (s as Map)['name'] as String? ?? '',
+            s['kind'] as String? ?? '',
+            s['note'] as String? ?? '',
+            ms(s['last']),
+          ),
+      ],
+      errors: {for (final e in (j['errors'] as Map<String, dynamic>? ?? {}).entries) e.key: '${e.value}'},
+    );
+  }
+
+  /// Au moins une source a mesuré quelque chose.
+  bool get measuring => sources.any((s) => s.last != null);
+}
+
+/// Adresse publique (Internet), même règle que l'agent.
+bool isPublicIp(String ip) {
+  final p = ip.split('.');
+  if (p.length == 4) {
+    final n = p.map((x) => int.tryParse(x) ?? -1).toList();
+    if (n.any((x) => x < 0 || x > 255)) return false;
+    final (a, b) = (n[0], n[1]);
+    if (a == 10 || a == 127 || a == 0 || a >= 224) return false;
+    if (a == 172 && b >= 16 && b <= 31) return false;
+    if (a == 192 && b == 168) return false;
+    if (a == 169 && b == 254) return false;
+    if (a == 100 && b >= 64 && b <= 127) return false;
+    return true;
+  }
+  final l = ip.toLowerCase();
+  if (!l.contains(':')) return false;
+  return !(l.startsWith('fe8') ||
+      l.startsWith('fe9') ||
+      l.startsWith('fea') ||
+      l.startsWith('feb') ||
+      l.startsWith('fc') ||
+      l.startsWith('fd') ||
+      l.startsWith('ff') ||
+      l == '::1' ||
+      l.startsWith('::'));
+}
+
+/// Débit lisible (octets par seconde → bits).
+String formatRate(double bytesPerSec) {
+  final b = bytesPerSec * 8;
+  String n(double v) => (v < 10 ? v.toStringAsFixed(1) : v.round().toString()).replaceAll('.', ',');
+  if (b >= 1e9) return '${n(b / 1e9)} Gb/s';
+  if (b >= 1e6) return '${n(b / 1e6)} Mb/s';
+  if (b >= 1e3) return '${(b / 1e3).round()} kb/s';
+  return '${b.round()} b/s';
+}

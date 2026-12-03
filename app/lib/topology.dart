@@ -69,6 +69,13 @@ class Topology {
 
   Topology._(this.site);
 
+  /// Adresse IP → nom de l'équipement physique qui la porte (une VM pointe vers
+  /// son hyperviseur) : sert à placer les flux sur la carte physique.
+  final Map<String, String> ipOwner = {};
+
+  /// Adresse IP → nom le plus précis connu (machine, VM, appareil).
+  final Map<String, String> ipName = {};
+
   factory Topology.from(SiteStatus s) {
     final t = Topology._(s.site.isEmpty ? 'Site' : s.site);
     final machineNodes = <String, MapNode>{};
@@ -132,6 +139,21 @@ class Topology {
         owner.children.insert(0, g);
       }
     }
+    // Adresses des machines ; celles d'un agent rangé dans une VM vont à l'hyperviseur.
+    for (final e in machineIps.entries) {
+      var host = e.key;
+      for (final g in t.guests) {
+        if (g.machine != null && g.machine == e.key.machine && guestOwner[g] != null) host = guestOwner[g]!;
+      }
+      for (final ip in e.value) {
+        t.ipOwner[ip] = host.id;
+        t.ipName[ip] = e.key.id;
+      }
+    }
+    for (final g in t.guests) {
+      if (g.ip.isNotEmpty && guestOwner[g] != null) t.ipOwner[g.ip] = guestOwner[g]!.id;
+      if (g.ip.isNotEmpty) t.ipName.putIfAbsent(g.ip, () => g.label);
+    }
 
     // Appareils du réseau : rattachés à un agent ou à une VM s'ils les désignent.
     for (final r in s.results.where((r) => r.check == 'cible')) {
@@ -153,9 +175,17 @@ class Topology {
         if (d.mac.isNotEmpty && guestMacs[g]!.contains(d.mac)) same = g;
       }
       if (same != null) {
+        if (d.ip.isNotEmpty) {
+          t.ipOwner.putIfAbsent(d.ip, () => guestOwner[same]?.id ?? same!.id);
+          t.ipName.putIfAbsent(d.ip, () => same!.label);
+        }
         if (same.ip.isEmpty) same.ip = d.ip;
         if (same.vendor.isEmpty) same.vendor = d.vendor;
         continue;
+      }
+      if (d.ip.isNotEmpty) {
+        t.ipOwner[d.ip] = d.id;
+        t.ipName[d.ip] = d.label;
       }
       if (t.gateway == null && _isGateway(d.role)) {
         t.gateway = MapNode(d.id, NodeKind.gateway, status: d.status)
