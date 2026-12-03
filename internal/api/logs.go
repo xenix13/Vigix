@@ -26,6 +26,9 @@ func logRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Opt
 		return
 	}
 	mux.Handle("GET /api/logs", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if locked(opt, "network", w, r) {
+			return
+		}
 		q, raw := logQuery(r)
 		res := st.Search(q)
 		if r.URL.Query().Get("local") != "1" {
@@ -43,6 +46,9 @@ func logRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Opt
 		writeJSON(w, res)
 	})))
 	mux.Handle("GET /api/logs/patterns", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if locked(opt, "network", w, r) {
+			return
+		}
 		q, raw := logQuery(r)
 		acc := map[string]*logs.Pattern{}
 		for _, p := range st.Patterns(q, 50) {

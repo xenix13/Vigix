@@ -52,7 +52,18 @@ type Hub struct {
 
 	mu      sync.Mutex
 	members map[string]*Member
+	limit   func() int // agents interrogés au plus (0 : illimité), selon l'offre
 }
+
+// SetLimit fixe le nombre d'agents que le hub interroge (offre gratuite : hôtes limités).
+func (h *Hub) SetLimit(f func() int) {
+	h.mu.Lock()
+	h.limit = f
+	h.mu.Unlock()
+}
+
+// LockedMessage : agent validé mais hors de l'offre en vigueur.
+const LockedMessage = "Hors offre : l'offre gratuite surveille 3 hôtes. Une offre payante débloque les autres."
 
 const maxPending = 50
 
@@ -189,7 +200,22 @@ func (h *Hub) Poll(ctx context.Context) []check.Result {
 			accepted = append(accepted, *m)
 		}
 	}
+	limit := 0
+	if h.limit != nil {
+		limit = h.limit()
+	}
 	h.mu.Unlock()
+	// Au-delà de l'offre : les premiers validés restent surveillés, les suivants non.
+	var locked []Member
+	if limit > 0 && len(accepted) > limit {
+		sort.Slice(accepted, func(i, j int) bool {
+			if !accepted[i].Requested.Equal(accepted[j].Requested) {
+				return accepted[i].Requested.Before(accepted[j].Requested)
+			}
+			return accepted[i].ID < accepted[j].ID
+		})
+		accepted, locked = accepted[:limit], accepted[limit:]
+	}
 
 	type res struct {
 		id      string
@@ -236,6 +262,11 @@ func (h *Hub) Poll(ctx context.Context) []check.Result {
 		}
 		h.mu.Unlock()
 		out = append(out, status)
+	}
+	for _, m := range locked {
+		out = append(out, check.Result{Check: "agent", Target: "agent " + m.Host, Time: now, Status: check.Unknown,
+			Message: LockedMessage,
+			Labels:  map[string]string{"agent": m.Host, "agent_id": m.ID, "locked": "true", check.LabelNoAlert: "true"}})
 	}
 	return out
 }

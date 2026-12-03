@@ -254,6 +254,7 @@ class _AccountScreenState extends State<AccountScreen> {
             'valid' => ('${planName(l.plan)}${l.trial ? ' (essai)' : ''}', Vx.ok),
             'grace' => ('${planName(l.plan)} · à renouveler', Vx.warning),
             'expired' => ('licence échue · Gratuite', Vx.critical),
+            'dev' => ('version de développement · tout débloqué', Vx.accentSoft),
             _ => ('sans licence · Gratuite', Vx.muted),
           };
     return Text(text, style: t.bodySmall?.copyWith(color: color));

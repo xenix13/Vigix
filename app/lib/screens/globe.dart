@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../site_controller.dart';
 import '../theme/palette.dart';
+import '../widgets/common.dart';
 import '../topology.dart';
 import '../widgets/land_mask.dart';
 import 'flows.dart' show flowIn, flowOut, FlowDir;
@@ -25,7 +26,7 @@ class GlobeView extends StatefulWidget {
 
 class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMixin {
   GeoView? _view;
-  String? _error;
+  Object? _error;
   Timer? _timer;
   FlowDir _dir = FlowDir.both;
   String? _selected;
@@ -68,7 +69,7 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
       });
       if (first && v.home != null) _cam.lookAt(v.home!.lat, v.home!.lon, instant: true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -100,10 +101,7 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
     if (v == null) {
       return Center(
         child: _error != null
-            ? Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
-              )
+            ? Padding(padding: const EdgeInsets.all(24), child: ErrorText(_error!))
             : const CircularProgressIndicator(),
       );
     }

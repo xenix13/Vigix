@@ -98,6 +98,16 @@ type Status struct {
 // Free : niveau gratuit (doit suivre server/src/plans.ts).
 var Free = Status{State: "none", Plan: "free", MaxHosts: 3, Features: []string{}}
 
+// AllFeatures : fonctions réservées aux offres payantes.
+var AllFeatures = []string{"network", "protect", "stack"}
+
+// Unlocked : version compilée sans clé de licence (développement, pré-versions
+// avant la mise en place des comptes) : rien n'est bridé.
+func Unlocked() bool { return PublicKey == "" }
+
+// Dev : offre en vigueur d'une version sans clé de licence.
+var Dev = Status{State: "dev", Plan: "complete", MaxHosts: 0, Features: AllFeatures}
+
 // Store garde la licence du site sur disque (license.json, 0600).
 type Store struct {
 	path string
@@ -274,6 +284,11 @@ func (s *Store) Status(now time.Time) Status {
 	in := s.info
 	auto := s.ref.URL != ""
 	s.mu.Unlock()
+	if Unlocked() {
+		st := Dev
+		st.Features = append([]string(nil), AllFeatures...)
+		return st
+	}
 	if in == nil {
 		st := Free
 		st.AutoRenew = auto

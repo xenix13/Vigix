@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../site_controller.dart';
 import '../theme/palette.dart';
+import '../widgets/common.dart';
 import '../topology.dart';
 
 /// Couleurs des points : ce qui descend vers les appareils (entrant) et ce qui remonte (sortant).
@@ -32,7 +33,7 @@ class FlowsView extends StatefulWidget {
 
 class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMixin {
   FlowView? _view;
-  String? _error;
+  Object? _error;
   Timer? _timer;
   FlowDir _dir = FlowDir.both;
   late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 600));
@@ -71,7 +72,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -100,10 +101,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
         ),
         const SizedBox(height: 10),
         if (_error != null && v == null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
-          )
+          Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: ErrorText(_error!))
         else if (v == null)
           const Padding(
             padding: EdgeInsets.all(40),

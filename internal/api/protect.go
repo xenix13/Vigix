@@ -18,6 +18,9 @@ type ProtectView struct {
 
 func protectRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Options) {
 	mux.Handle("GET /api/protect", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if locked(opt, "protect", w, r) {
+			return
+		}
 		v := ProtectView{Devices: []protect.Device{}}
 		if p := opt.Protect; p != nil {
 			v.Enabled, v.Devices = p.Active(), p.Devices()
@@ -28,6 +31,9 @@ func protectRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt
 		writeJSON(w, v)
 	})))
 	mux.Handle("POST /api/protect/approve", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if locked(opt, "protect", w, r) {
+			return
+		}
 		if opt.Protect == nil {
 			writeError(w, http.StatusNotFound, errors.New("surveillance du réseau inactive sur cet agent"))
 			return

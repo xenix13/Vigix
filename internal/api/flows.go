@@ -20,10 +20,16 @@ func flowRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Op
 		return
 	}
 	mux.Handle("GET /api/flows", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if locked(opt, "network", w, r) {
+			return
+		}
 		writeJSON(w, siteFlows(r, opt))
 	})))
 	if opt.Geo != nil {
 		mux.Handle("GET /api/geo", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if locked(opt, "network", w, r) {
+				return
+			}
 			opt.Geo.Ensure()
 			writeJSON(w, geoView(siteFlows(r, opt), opt.Geo, opt.GeoSeen, opt.Home))
 		})))

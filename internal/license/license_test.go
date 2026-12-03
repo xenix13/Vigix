@@ -152,3 +152,21 @@ func TestRenouvellementParLAgent(t *testing.T) {
 		t.Fatalf("clé refusée : %v", err)
 	}
 }
+
+func TestUnlockedSansCle(t *testing.T) {
+	old := PublicKey
+	PublicKey = ""
+	t.Cleanup(func() { PublicKey = old })
+	st := Open(t.TempDir()).Status(time.Now())
+	if st.State != "dev" || st.MaxHosts != 0 || !st.Has("network") || !st.Has("protect") || !st.Has("stack") {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestGratuitAvecCle(t *testing.T) {
+	keys(t)
+	st := Open(t.TempDir()).Status(time.Now())
+	if st.Plan != "free" || st.MaxHosts != 3 || st.Has("network") || st.Has("stack") {
+		t.Fatalf("%+v", st)
+	}
+}

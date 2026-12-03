@@ -179,6 +179,10 @@ func runAgent(ctx context.Context, args []string) {
 			upGet, upSet := uplinkStore(*cfgPath, cfg.Map.Uplinks)
 			lic := license.Open(filepath.Dir(*cfgPath))
 			licRef.Store(lic)
+			opts.Feature = func(f string) bool { return lic.Status(time.Now()).Has(f) }
+			if hub != nil {
+				hub.SetLimit(func() int { return memberLimit(lic) })
+			}
 			pl = newPile(cfg, *cfgPath, opts.ID, fp, store, hist, tracker, hub, notifier, muted, upGet, lic)
 			opts.License = lic
 			go lic.RenewLoop(ctx, log.Printf)
@@ -240,6 +244,11 @@ func runAgent(ctx context.Context, args []string) {
 		results := collect(ctx, append(active, extra...))
 		if hub != nil { // le maître ajoute les mesures de tous les agents
 			results = append(results, hub.Poll(ctx)...)
+		}
+		// L'agent qui répond pour le site applique l'offre ; un agent interrogé par
+		// son hub transmet tout, le hub (qui porte la licence) décide.
+		if hub != nil || cfg.Federation.Disabled {
+			results = applyPlan(results, licRef.Load())
 		}
 		mutedNow.apply(results)
 		store.Set(results)

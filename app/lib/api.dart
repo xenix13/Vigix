@@ -7,6 +7,12 @@ import 'demo.dart';
 
 export 'net/pinned_stub.dart' if (dart.library.io) 'net/pinned_io.dart' show VigixException;
 
+/// Fonction non incluse dans l'offre du site (réponse 402 de l'agent).
+class LockedFeature extends VigixException {
+  final String feature; // network | protect | stack
+  const LockedFeature(super.message, this.feature);
+}
+
 /// Client de l'API d'un agent ou d'un hub Vigix.
 class VigixApi {
   final Site site;
@@ -103,6 +109,10 @@ class VigixApi {
     if (code == 401) throw const VigixException('Jeton refusé : refais l\'appairage avec « vigix pair ».');
     if (code == 404 || code == 405) {
       throw const VigixException('Fonction indisponible : mets à jour l\'agent, ou ce n\'est pas le hub du site.');
+    }
+    if (code == 402) {
+      final j = jsonDecode(body) as Map?;
+      throw LockedFeature('${j?['error'] ?? 'Non inclus dans l\'offre du site.'}', '${j?['feature'] ?? ''}');
     }
     if (code == 400) {
       final msg = (jsonDecode(body) as Map?)?['error'];

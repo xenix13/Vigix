@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xenix13/vigix/internal/federation"
 	"github.com/xenix13/vigix/internal/flows"
 	"github.com/xenix13/vigix/internal/geo"
 )
@@ -68,5 +69,21 @@ func TestLocalURLs(t *testing.T) {
 	}
 	if !virtual("docker0") || !virtual("br-3f2a") || virtual("eth0") || virtual("vmbr0") {
 		t.Fatal("virtual")
+	}
+}
+
+func TestFeatureGate(t *testing.T) {
+	opt := Options{Feature: func(f string) bool { return f == "protect" }}
+	req := httptest.NewRequest("GET", "/api/flows", nil)
+	w := httptest.NewRecorder()
+	if !locked(opt, "network", w, req) || w.Code != http.StatusPaymentRequired || !strings.Contains(w.Body.String(), `"feature":"network"`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if locked(opt, "protect", httptest.NewRecorder(), req) {
+		t.Fatal("fonction incluse bloquée")
+	}
+	req.Header.Set(federation.HeaderHub, "hub")
+	if locked(opt, "network", httptest.NewRecorder(), req) {
+		t.Fatal("le hub interroge ses agents sans licence propre")
 	}
 }

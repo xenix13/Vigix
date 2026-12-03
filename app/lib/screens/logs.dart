@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../theme/palette.dart';
+import '../widgets/common.dart';
 
 const _mono = 'monospace';
 
@@ -54,7 +55,7 @@ class _LogsScreenState extends State<LogsScreen> {
   List<LogPattern> _patterns = [];
   bool _loading = true;
   bool _loadingMore = false;
-  String? _error;
+  Object? _error;
   int? _open;
   bool _live = true;
   Timer? _timer;
@@ -115,7 +116,7 @@ class _LogsScreenState extends State<LogsScreen> {
         _open = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = e);
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -288,11 +289,7 @@ class _LogsScreenState extends State<LogsScreen> {
             const SizedBox(height: 12),
             if (res != null) _Histogram(bars: res.hist, total: res.total),
             if (_loading) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
-              ),
+            if (_error != null) Padding(padding: const EdgeInsets.only(top: 16), child: ErrorText(_error!)),
             if (_patterns.isNotEmpty && _window == null) _Patterns(patterns: _patterns, onPick: _searchFor),
             const SizedBox(height: 8),
             if (!_loading && _error == null && _entries.isEmpty)

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../models.dart';
+import '../theme/palette.dart';
 
 /// Nom lisible de chaque module de l'agent.
 String moduleName(String check) => switch (check) {
@@ -109,10 +111,10 @@ class ResultTile extends StatelessWidget {
   }
 }
 
-class ErrorView extends StatelessWidget {
-  final Object? error;
-  final VoidCallback onRetry;
-  const ErrorView({super.key, required this.error, required this.onRetry});
+/// Fonction réservée à une offre payante : explication à la place d'une erreur.
+class LockedPanel extends StatelessWidget {
+  final LockedFeature locked;
+  const LockedPanel(this.locked, {super.key});
 
   @override
   Widget build(BuildContext context) => Center(
@@ -121,19 +123,69 @@ class ErrorView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.cloud_off, size: 48, color: Theme.of(context).colorScheme.error),
-          const SizedBox(height: 16),
-          Text('Impossible de joindre le site', style: Theme.of(context).textTheme.titleMedium),
+          const Icon(Icons.lock_outline, size: 44, color: Vx.accent),
+          const SizedBox(height: 14),
+          Text(switch (locked.feature) {
+            'network' => 'Offre Network',
+            'protect' => 'Offre Protect',
+            _ => 'Offre payante',
+          }, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          Text('$error', textAlign: TextAlign.center),
+          Text(
+            locked.message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Vx.muted, height: 1.4),
+          ),
           const SizedBox(height: 8),
-          const Text('Hors du réseau local ? Connecte-toi d\'abord au VPN du site.', textAlign: TextAlign.center),
-          const SizedBox(height: 20),
-          FilledButton.tonal(onPressed: onRetry, child: const Text('Réessayer')),
+          const Text(
+            'Essai gratuit de 15 jours depuis Compte, puis l\'abonnement se choisit au même endroit.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Vx.dim, fontSize: 12),
+          ),
         ],
       ),
     ),
   );
+}
+
+/// Erreur en ligne : texte rouge, ou panneau d'offre si la fonction n'est pas incluse.
+class ErrorText extends StatelessWidget {
+  final Object error;
+  const ErrorText(this.error, {super.key});
+
+  @override
+  Widget build(BuildContext context) => error is LockedFeature
+      ? LockedPanel(error as LockedFeature)
+      : Text('$error', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Vx.critical));
+}
+
+class ErrorView extends StatelessWidget {
+  final Object? error;
+  final VoidCallback onRetry;
+  const ErrorView({super.key, required this.error, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => error is LockedFeature
+      ? LockedPanel(error as LockedFeature)
+      : Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.cloud_off, size: 48, color: Theme.of(context).colorScheme.error),
+                const SizedBox(height: 16),
+                Text('Impossible de joindre le site', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Text('$error', textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                const Text('Hors du réseau local ? Connecte-toi d\'abord au VPN du site.', textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                FilledButton.tonal(onPressed: onRetry, child: const Text('Réessayer')),
+              ],
+            ),
+          ),
+        );
 }
 
 class StaleBanner extends StatelessWidget {

@@ -109,6 +109,8 @@ type Options struct {
 	GeoSeen  *geo.Seen  // adresses publiques déjà vues (repérer les nouvelles)
 	Home     *geo.Place // position du site fixée dans la configuration
 	LogPeers func() (*federation.Hub, []federation.Member)
+	// Feature : l'offre en vigueur inclut-elle cette fonction (network, protect, stack) ?
+	Feature func(string) bool
 	// Addresses : adresses actuelles de l'API (calculées à chaque demande).
 	Addresses func() []string
 	// Protect : surveillance du réseau (hub) ; ProtectGuard refuse les changements hors du primaire.

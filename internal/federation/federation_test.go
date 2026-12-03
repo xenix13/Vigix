@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xenix13/vigix/internal/check"
 )
@@ -104,5 +105,35 @@ func TestParse(t *testing.T) {
 		if _, ok := Parse([]byte(bad)); ok {
 			t.Errorf("annonce invalide acceptée : %s", bad)
 		}
+	}
+}
+
+func TestPollLimit(t *testing.T) {
+	var seen string
+	srv := agent(t, tok, &seen)
+	h := OpenHub(t.TempDir(), "hub-0001")
+	for i, host := range []string{"a-premier", "b-deuxieme", "c-troisieme"} {
+		h.Join(JoinRequest{ID: "agent-000" + string(rune('1'+i)), Host: host, URL: srv.URL, Fingerprint: fpOf(srv), Token: tok})
+		h.Accept(host)
+		time.Sleep(2 * time.Millisecond) // ordre de validation
+	}
+	h.SetLimit(func() int { return 2 })
+	res := h.Poll(context.Background())
+	var locked []string
+	polled := 0
+	for _, r := range res {
+		if r.Check == "agent" && r.Labels["locked"] == "true" {
+			locked = append(locked, r.Labels["agent"])
+		}
+		if r.Check == "resources" {
+			polled++
+		}
+	}
+	if polled != 2 || len(locked) != 1 || locked[0] != "c-troisieme" {
+		t.Fatalf("limite : %d interrogés, hors offre %v", polled, locked)
+	}
+	h.SetLimit(func() int { return 0 })
+	if res := h.Poll(context.Background()); len(res) != 6 {
+		t.Fatalf("sans limite : %d", len(res))
 	}
 }

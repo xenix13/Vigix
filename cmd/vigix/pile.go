@@ -183,6 +183,14 @@ func (p *pile) tick(ctx context.Context) {
 	if len(peers) < 2 { // seul : le hub reste maître, un membre attend son hub
 		return
 	}
+	if !p.lic.Status(time.Now()).Has("stack") { // pile non incluse : pas de relève
+		if p.ownHub != nil {
+			p.setRole(ctx, true, p.id, peers)
+		} else {
+			p.setRole(ctx, false, p.masterID, peers)
+		}
+		return
+	}
 	tok := p.token()
 	var wg sync.WaitGroup
 	for _, peer := range peers {
@@ -281,6 +289,7 @@ func (p *pile) setRole(ctx context.Context, master bool, masterID string, peers 
 			}
 		}
 		p.pollHub = federation.NewStatic(p.id, members)
+		p.pollHub.SetLimit(func() int { return memberLimit(p.lic) })
 		p.notifier = alert.FromConfig(st.Config())
 		// les éléments de cet agent étaient préfixés « [hôte] » chez le maître
 		var keys []string
@@ -359,7 +368,7 @@ func (p *pile) Push(ctx context.Context) {
 	master := p.master
 	p.mu.Unlock()
 	peers := p.peers()
-	if !master || len(peers) < 2 {
+	if !master || len(peers) < 2 || !p.lic.Status(time.Now()).Has("stack") {
 		return
 	}
 	base := p.state(peers)
