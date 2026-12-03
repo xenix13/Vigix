@@ -1,5 +1,5 @@
 // Logique HTTP du serveur de comptes, indépendante de Cloudflare (testable sous Node).
-import { checkSecret, hashSecret, randomCode, randomToken, sha256, same, signLicense } from './crypto.ts';
+import { b64url, checkSecret, escrowOpen, escrowSeal, fromB64, hashSecret, randomCode, randomToken, sha256, same, signLicense } from './crypto.ts';
 import type { DB } from './db.ts';
 import { DAY, PERIOD, PLANS, TRIAL, TRIAL_PLAN, isPaidPlan, type Plan } from './plans.ts';
 
@@ -9,6 +9,7 @@ export interface Deps {
   sendCode: ((email: string, code: string) => Promise<void>) | null; // null : pas d'envoi d'e-mails
   devMode: boolean; // sans envoi d'e-mails, renvoie le code de réinitialisation dans la réponse
   adminToken?: string; // active /v1/admin/* (en attendant le prestataire de paiement)
+  escrowKey?: string; // ESCROW_KEY : garde une copie chiffrée de la clé de chaque coffre
   now?: () => number; // millisecondes
 }
 
@@ -39,6 +40,7 @@ interface Account {
   auth_hash: string;
   kdf_iter: number;
   trial_used: number;
+  escrow: string | null;
 }
 interface Sub {
   plan: string;
@@ -106,7 +108,7 @@ async function route(req: Request, d: Deps): Promise<Response> {
 
   switch (`${req.method} ${path}`) {
     case 'GET /v1/health':
-      return json(200, { ok: true, email: d.sendCode ? 'on' : d.devMode ? 'test' : 'off' });
+      return json(200, { ok: true, email: d.sendCode ? 'on' : d.devMode ? 'test' : 'off', escrow: !!d.escrowKey });
 
     case 'POST /v1/auth/prelogin': {
       // Itérations côté appli ; valeur par défaut pour une adresse inconnue (rien n'est révélé).
@@ -127,12 +129,15 @@ async function route(req: Request, d: Deps): Promise<Response> {
         .bind(id, mail, await hashSecret(auth), kdf, new Date(now * 1000).toISOString())
         .run();
       await db.prepare('INSERT INTO vaults (account_id, version, wrapped_key, data, updated) VALUES (?, 1, ?, \'\', ?)').bind(id, wrapped, now).run();
+      if (d.escrowKey && b.vault_key) {
+        await db.prepare('UPDATE accounts SET escrow = ? WHERE id = ?').bind(await escrowSeal(d.escrowKey, id, vaultKey(b.vault_key)), id).run();
+      }
       // Essai de 15 jours, sans renouvellement : ensuite, offre gratuite sauf souscription.
       await db
         .prepare('INSERT INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew) VALUES (?, ?, 1, ?, ?, 0)')
         .bind(id, TRIAL_PLAN, now, now + TRIAL)
         .run();
-      return json(200, { token: await newSession(id), email: mail, wrapped_key: wrapped, vault_version: 1 });
+      return json(200, { token: await newSession(id), email: mail, wrapped_key: wrapped, vault_version: 1, escrow: !!(d.escrowKey && b.vault_key) });
     }
 
     case 'POST /v1/auth/login': {
@@ -143,7 +148,15 @@ async function route(req: Request, d: Deps): Promise<Response> {
       const a = await accountByEmail(mail);
       if (!a || !(await checkSecret(auth, a.auth_hash))) throw new HttpError(401, 'Adresse ou mot de passe incorrect.');
       const v = await db.prepare('SELECT version, wrapped_key FROM vaults WHERE account_id = ?').bind(a.id).first<{ version: number; wrapped_key: string }>();
-      return json(200, { token: await newSession(a.id), email: a.email, wrapped_key: v?.wrapped_key, vault_version: v?.version });
+      return json(200, { token: await newSession(a.id), email: a.email, wrapped_key: v?.wrapped_key, vault_version: v?.version, escrow: !d.escrowKey || !!a.escrow });
+    }
+
+    case 'POST /v1/vault/escrow': {
+      // Copie de récupération de la clé du coffre (comptes créés avant, ou après une réinitialisation).
+      const a = await authed();
+      if (!d.escrowKey) throw new HttpError(404, 'Introuvable.');
+      await db.prepare('UPDATE accounts SET escrow = ? WHERE id = ?').bind(await escrowSeal(d.escrowKey, a.id, vaultKey(b.vault_key)), a.id).run();
+      return json(200, { ok: true });
     }
 
     case 'POST /v1/auth/logout': {
@@ -181,8 +194,10 @@ async function route(req: Request, d: Deps): Promise<Response> {
       return json(200, { sent: false, test_code: code });
     }
 
-    case 'POST /v1/auth/reset/finish': {
-      // Nouveau mot de passe : l'ancienne clé du coffre est perdue, son contenu aussi.
+    case 'POST /v1/auth/reset/verify': {
+      // Code reçu par e-mail : ouvre une réinitialisation de 15 min. Si l'adresse est
+      // vraiment prouvée (e-mail envoyé, pas le mode test) et qu'une copie existe,
+      // la clé du coffre est rendue : les sites sont conservés.
       const mail = email(b.email);
       const c = await db.prepare('SELECT hash, expires, attempts FROM codes WHERE email = ?').bind(mail).first<{ hash: string; expires: number; attempts: number }>();
       if (!c || c.expires < now || c.attempts >= 5) throw new HttpError(400, 'Code expiré. Demande un nouveau code.');
@@ -193,12 +208,39 @@ async function route(req: Request, d: Deps): Promise<Response> {
       const a = await accountByEmail(mail);
       if (!a) throw new HttpError(400, 'Code expiré. Demande un nouveau code.');
       await db.prepare('DELETE FROM codes WHERE email = ?').bind(mail).run();
+      const tok = randomToken();
+      await db.prepare('INSERT INTO resets (hash, account_id, expires) VALUES (?, ?, ?)').bind(await sha256(tok), a.id, now + CODE_TTL).run();
+      let vault: string | null = null;
+      if (a.escrow && d.escrowKey && d.sendCode) {
+        try {
+          vault = b64url(await escrowOpen(d.escrowKey, a.id, a.escrow));
+        } catch {
+          vault = null;
+        }
+      }
+      return json(200, { reset_token: tok, vault_key: vault, keeps_sites: vault !== null });
+    }
+
+    case 'POST /v1/auth/reset/finish': {
+      // Nouveau mot de passe. keep : la clé du coffre a été rendue et rechiffrée par
+      // l'appli, le contenu reste ; sinon le coffre repart de zéro.
+      const r = await db.prepare('SELECT account_id, expires FROM resets WHERE hash = ?').bind(await sha256(str(b.reset_token, 200, 'Requête invalide.'))).first<{ account_id: string; expires: number }>();
+      if (!r || r.expires < now) throw new HttpError(400, 'Réinitialisation expirée. Recommence.');
+      const a = await db.prepare('SELECT * FROM accounts WHERE id = ?').bind(r.account_id).first<Account>();
+      if (!a) throw new HttpError(400, 'Réinitialisation expirée. Recommence.');
+      await db.prepare('DELETE FROM resets WHERE account_id = ?').bind(a.id).run();
+      const keep = b.keep === true && !!a.escrow && !!d.escrowKey && !!d.sendCode;
       await db.prepare('UPDATE accounts SET auth_hash = ?, kdf_iter = ? WHERE id = ?').bind(await hashSecret(secret(b.auth_hash)), kdfIter(b.kdf_iter), a.id).run();
       const wrapped = str(b.wrapped_key, 512, 'Clé du coffre invalide.');
-      await db.prepare("UPDATE vaults SET wrapped_key = ?, data = '', version = version + 1, updated = ? WHERE account_id = ?").bind(wrapped, now, a.id).run();
+      if (keep) {
+        await db.prepare('UPDATE vaults SET wrapped_key = ? WHERE account_id = ?').bind(wrapped, a.id).run();
+      } else {
+        await db.prepare("UPDATE vaults SET wrapped_key = ?, data = '', version = version + 1, updated = ? WHERE account_id = ?").bind(wrapped, now, a.id).run();
+        await db.prepare('UPDATE accounts SET escrow = NULL WHERE id = ?').bind(a.id).run(); // l'appli renverra la nouvelle
+      }
       await db.prepare('DELETE FROM sessions WHERE account_id = ?').bind(a.id).run();
       const v = await db.prepare('SELECT version FROM vaults WHERE account_id = ?').bind(a.id).first<{ version: number }>();
-      return json(200, { token: await newSession(a.id), email: mail, wrapped_key: wrapped, vault_version: v?.version });
+      return json(200, { token: await newSession(a.id), email: a.email, wrapped_key: wrapped, vault_version: v?.version, kept: keep, escrow: keep || !d.escrowKey });
     }
 
     case 'GET /v1/vault': {
@@ -267,7 +309,7 @@ async function route(req: Request, d: Deps): Promise<Response> {
     case 'DELETE /v1/account': {
       const a = await authed();
       if (!(await checkSecret(secret(b.auth_hash), a.auth_hash))) throw new HttpError(403, 'Mot de passe incorrect.');
-      for (const t of ['sessions', 'site_keys', 'vaults', 'subscriptions']) await db.prepare(`DELETE FROM ${t} WHERE account_id = ?`).bind(a.id).run();
+      for (const t of ['sessions', 'site_keys', 'vaults', 'subscriptions', 'resets']) await db.prepare(`DELETE FROM ${t} WHERE account_id = ?`).bind(a.id).run();
       await db.prepare('DELETE FROM accounts WHERE id = ?').bind(a.id).run();
       return json(200, { ok: true });
     }
@@ -326,6 +368,16 @@ function email(v: unknown): string {
 function str(v: unknown, max: number, msg: string): string {
   if (typeof v !== 'string' || v.length === 0 || v.length > max) throw new HttpError(400, msg);
   return v;
+}
+function vaultKey(v: unknown): Uint8Array {
+  let k: Uint8Array;
+  try {
+    k = fromB64(String(v ?? ''));
+  } catch {
+    throw new HttpError(400, 'Clé du coffre invalide.');
+  }
+  if (k.length !== 32) throw new HttpError(400, 'Clé du coffre invalide.');
+  return k;
 }
 const secret = (v: unknown) => {
   const s = str(v, 200, 'Requête invalide.');

@@ -8,7 +8,7 @@ Petit serveur (Cloudflare Worker + base D1), gratuit dans les limites de Cloudfl
 - l'**abonnement** : essai de 15 jours, puis périodes de 31 jours renouvelées jusqu'à résiliation ;
 - la **licence signée** (Ed25519) que les agents vérifient hors ligne et renouvellent seuls.
 
-## Sécurité du compte
+## Sécurité du compte et mot de passe oublié
 
 Le mot de passe ne quitte jamais l'appli. Elle en tire une clé (PBKDF2-SHA256,
 300 000 tours, sel = e-mail), puis deux sous-clés :
@@ -17,9 +17,17 @@ Le mot de passe ne quitte jamais l'appli. Elle en tire une clé (PBKDF2-SHA256,
 - une **clé de chiffrement**, qui chiffre la clé du coffre.
 
 Les sites, jetons d'accès aux agents compris, sont chiffrés dans l'appli (AES-256-GCM)
-avant l'envoi : le serveur, et donc toi, ne peut pas les lire. Conséquence : un mot de
-passe oublié se réinitialise, mais le coffre repart de zéro (l'appli y renvoie les sites
-qu'elle a encore). L'abonnement n'est pas touché.
+avant l'envoi. Comme une console cloud (Nebula, UniFi Site Manager…), le serveur garde en
+plus une **copie de la clé du coffre**, chiffrée avec sa propre clé `ESCROW_KEY` : après
+un mot de passe oublié, une fois l'adresse e-mail prouvée par un code, il rend cette clé
+à l'appli et **les sites sont conservés**, même sur un téléphone neuf.
+
+Contrepartie, à connaître : quelqu'un qui obtiendrait à la fois la base et la clé
+`ESCROW_KEY` (donc ton compte Cloudflare) pourrait lire les sites de tes clients. Protège
+ce compte (double authentification).
+
+La clé n'est jamais rendue en mode test (code affiché dans l'appli, pas d'e-mail) : là, le
+coffre repart de zéro et l'appli y renvoie les sites qu'elle a encore.
 
 ## Abonnement
 
@@ -45,7 +53,8 @@ En attendant, `POST /v1/admin/subscribe` fait office de paiement reçu (voir plu
 | `POST /v1/auth/register` | création du compte et de l'essai |
 | `POST /v1/auth/prelogin`, `POST /v1/auth/login` | connexion (10 essais par 15 min) |
 | `POST /v1/auth/password` | changement de mot de passe (coffre conservé) |
-| `POST /v1/auth/reset/start`, `/finish` | mot de passe oublié, par code e-mail |
+| `POST /v1/auth/reset/start`, `/verify`, `/finish` | mot de passe oublié, par code e-mail (sites conservés) |
+| `POST /v1/vault/escrow` | copie de récupération de la clé du coffre |
 | `GET` / `PUT /v1/vault` | coffre chiffré, écriture conditionnelle (409 si une autre appli a écrit) |
 | `GET /v1/subscription`, `POST …/cancel`, `POST …/resume` | abonnement |
 | `GET /v1/license` | licence signée (session de l'appli ou clé de site) |
@@ -55,8 +64,8 @@ En attendant, `POST /v1/admin/subscribe` fait office de paiement reçu (voir plu
 
 **Mode test** (`DEV_MODE = "1"`, par défaut) : sans envoi d'e-mails, le code de
 réinitialisation s'affiche dans l'appli. N'importe qui pourrait alors réinitialiser
-le mot de passe d'un autre compte : **à couper dès que l'envoi d'e-mails est en place,
-et avant de vendre une offre.**
+le mot de passe d'un autre compte (sans récupérer ses sites, la clé n'étant jamais rendue
+dans ce mode) : **à couper dès que l'envoi d'e-mails est en place, et avant de vendre une offre.**
 
 ## Mise en ligne (une fois)
 
@@ -85,7 +94,12 @@ Il faut Node.js et, sous Windows, **Git Bash** (fourni avec Git) pour les comman
    ```bash
    openssl rand -base64 32 | tee /dev/stderr | npx wrangler secret put ADMIN_TOKEN
    ```
-   Note-le dans ton gestionnaire de mots de passe. Range `vigix-license.pem` dans ton gestionnaire de mots de passe puis supprime-le du disque : ne le mets jamais dans le dépôt.
+   Note-le dans ton gestionnaire de mots de passe. Puis la clé qui protège les copies de
+   récupération (à ne jamais changer ensuite, sinon les anciennes copies deviennent illisibles) :
+   ```bash
+   openssl rand -base64 32 | tee /dev/stderr | npx wrangler secret put ESCROW_KEY
+   ```
+   Garde-la aussi dans ton gestionnaire de mots de passe. Range `vigix-license.pem` dans ton gestionnaire de mots de passe puis supprime-le du disque : ne le mets jamais dans le dépôt.
 5. Déploie :
    ```bash
    npx wrangler deploy

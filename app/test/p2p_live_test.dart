@@ -9,22 +9,27 @@ import 'package:vigix/models.dart';
 
 void main() {
   final env = Platform.environment['VIGIX_P2P_SITE'];
-  test('hors du réseau local : passage par le pair-à-pair', () async {
-    final [topic, key, token, fp] = env!.split('|');
-    final site = Site(
-      id: 'p2p',
-      name: 'distant',
-      url: 'https://192.0.2.1:9100', // injoignable, comme depuis l'extérieur
-      token: token,
-      fingerprint: fp,
-      pushServer: 'https://ntfy.sh',
-      pushTopic: topic,
-      pushKey: key,
-    );
-    final sw = Stopwatch()..start();
-    final s = await VigixApi(site).status();
-    print('statut reçu en ${sw.elapsedMilliseconds} ms par ${VigixApi.activeUrl(site)}');
-    expect(s.results, isNotEmpty);
-    expect(VigixApi.activeUrl(site), VigixApi.p2p);
-  }, skip: env == null ? 'VIGIX_P2P_SITE non défini' : null, timeout: const Timeout(Duration(minutes: 2)));
+  test(
+    'hors du réseau local : passage par le pair-à-pair',
+    () async {
+      final [topic, key, token, fp] = env!.split('|');
+      final site = Site(
+        id: 'p2p',
+        name: 'distant',
+        url: 'https://192.0.2.1:9100', // injoignable, comme depuis l'extérieur
+        token: token,
+        fingerprint: fp,
+        pushServer: 'https://ntfy.sh',
+        pushTopic: topic,
+        pushKey: key,
+      );
+      final sw = Stopwatch()..start();
+      final s = await VigixApi(site).status();
+      print('statut reçu en ${sw.elapsedMilliseconds} ms par ${VigixApi.activeUrl(site)}');
+      expect(s.results, isNotEmpty);
+      expect(VigixApi.activeUrl(site), VigixApi.p2p);
+    },
+    skip: env == null ? 'VIGIX_P2P_SITE non défini' : null,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

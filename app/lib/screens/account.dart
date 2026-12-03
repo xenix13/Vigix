@@ -582,6 +582,7 @@ class _ResetScreenState extends State<_ResetScreen> {
   final _pw2 = TextEditingController();
   bool _asked = false;
   String? _testCode;
+  ResetTicket? _ticket;
   bool _busy = false;
   String? _error;
 
@@ -601,20 +602,12 @@ class _ResetScreenState extends State<_ResetScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final ticket = _ticket;
     return Scaffold(
       appBar: AppBar(title: const Text('Mot de passe oublié')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const _Note(
-            icon: Icons.warning_amber_rounded,
-            color: Vx.warning,
-            text:
-                'Tes sites synchronisés sont chiffrés avec l\'ancien mot de passe : ils ne peuvent pas être '
-                'récupérés. Ceux présents dans cette appli seront renvoyés sur le compte ; les autres '
-                'seront à rajouter. Ton abonnement est conservé.',
-          ),
-          const SizedBox(height: 16),
           TextField(
             controller: _email,
             enabled: !_asked && !_busy,
@@ -633,7 +626,7 @@ class _ResetScreenState extends State<_ResetScreen> {
                     }),
               child: const Text('Recevoir un code'),
             )
-          else ...[
+          else if (ticket == null) ...[
             if (_testCode != null)
               _Note(
                 icon: Icons.science_outlined,
@@ -647,19 +640,47 @@ class _ResetScreenState extends State<_ResetScreen> {
               ),
             const SizedBox(height: 12),
             TextField(
+              key: const Key('reset-code'),
               controller: _code,
               keyboardType: TextInputType.number,
               maxLength: 6,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(labelText: 'Code à 6 chiffres', border: OutlineInputBorder()),
             ),
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () => _go(() async {
+                      _ticket = await widget.account.verifyReset(_email.text, _code.text);
+                    }),
+              child: const Text('Valider le code'),
+            ),
+          ] else ...[
+            if (ticket.keepsSites)
+              const _Note(
+                icon: Icons.verified_outlined,
+                color: Vx.ok,
+                text: 'Adresse vérifiée. Tes sites et ton abonnement sont conservés : choisis un nouveau mot de passe.',
+              )
+            else
+              const _Note(
+                icon: Icons.warning_amber_rounded,
+                color: Vx.warning,
+                text:
+                    'Tes sites synchronisés ne peuvent pas être récupérés ici (mode test sans envoi d\'e-mails, '
+                    'ou compte sans copie de récupération). Ceux présents dans cette appli seront renvoyés sur '
+                    'le compte ; les autres seront à rajouter. Ton abonnement est conservé.',
+              ),
+            const SizedBox(height: 12),
             TextField(
+              key: const Key('reset-pw'),
               controller: _pw,
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Nouveau mot de passe', border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             TextField(
+              key: const Key('reset-pw2'),
               controller: _pw2,
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Confirme le mot de passe', border: OutlineInputBorder()),
@@ -670,7 +691,7 @@ class _ResetScreenState extends State<_ResetScreen> {
                   ? null
                   : () => _go(() async {
                       if (_pw.text != _pw2.text) throw AccountException('Les deux mots de passe ne correspondent pas.');
-                      await widget.account.finishReset(_email.text, _code.text, _pw.text);
+                      await widget.account.finishReset(_email.text, ticket, _pw.text);
                       if (context.mounted) Navigator.of(context).pop();
                     }),
               child: const Text('Changer le mot de passe'),

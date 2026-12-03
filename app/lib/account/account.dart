@@ -96,6 +96,14 @@ class CodeRequest {
   CodeRequest(this.sent, this.testCode);
 }
 
+/// Réinitialisation en cours : jeton, et clé du coffre si le serveur a pu la rendre.
+class ResetTicket {
+  final String token;
+  final List<int>? vaultKey;
+  ResetTicket(this.token, this.vaultKey);
+  bool get keepsSites => vaultKey != null;
+}
+
 /// Compte Vigix de l'appli : connexion par mot de passe, sites synchronisés et
 /// chiffrés de bout en bout, abonnement, licence transmise aux sites.
 class AccountService extends ChangeNotifier {
@@ -212,6 +220,7 @@ class AccountService extends ChangeNotifier {
         'auth_hash': keys.authHash,
         'wrapped_key': await sealBytes(keys.encKey, vaultKey),
         'kdf_iter': defaultKdfIterations,
+        'vault_key': base64.encode(vaultKey), // copie de récupération, gardée chiffrée par le serveur
       },
     );
     await _signedIn(j, base64.encode(vaultKey));
@@ -239,6 +248,12 @@ class AccountService extends ChangeNotifier {
     _license = null;
     _licenseIssued = null;
     await _save();
+    if (j['escrow'] == false) {
+      // Compte sans copie de récupération : on l'ajoute, pour garder les sites si le mot de passe est oublié.
+      try {
+        await _call('POST', '/v1/vault/escrow', auth: true, body: {'vault_key': vaultKey});
+      } catch (_) {}
+    }
     await sync();
     await refresh();
     await pushTo(store?.sites ?? const []);
@@ -271,26 +286,39 @@ class AccountService extends ChangeNotifier {
     return CodeRequest(j['sent'] == true, j['test_code'] as String?);
   }
 
-  /// Mot de passe oublié, étape 2 : nouveau mot de passe. Le coffre repart de
-  /// zéro (l'ancien ne peut plus être déchiffré) ; les sites de cette appli y sont renvoyés.
-  Future<void> finishReset(String address, String code, String newPassword) async {
+  /// Mot de passe oublié, étape 2 : le code reçu. Indique si les sites seront conservés.
+  Future<ResetTicket> verifyReset(String address, String code) async {
+    final j = await _call(
+      'POST',
+      '/v1/auth/reset/verify',
+      body: {'email': address.trim().toLowerCase(), 'code': code.trim()},
+    );
+    final vk = j['vault_key'] as String?;
+    return ResetTicket(j['reset_token'] as String, vk == null ? null : base64.decode(base64.normalize(vk)));
+  }
+
+  /// Mot de passe oublié, étape 3 : nouveau mot de passe. Si le serveur a rendu
+  /// la clé du coffre, elle est rechiffrée et les sites restent ; sinon le coffre
+  /// repart de zéro et les sites de cette appli y sont renvoyés.
+  Future<bool> finishReset(String address, ResetTicket ticket, String newPassword) async {
     final bad = checkPassword(newPassword);
     if (bad != null) throw AccountException(bad);
     final e = address.trim().toLowerCase();
     final keys = await deriveKeys(e, newPassword, defaultKdfIterations);
-    final vaultKey = randomKey();
+    final vaultKey = ticket.vaultKey ?? randomKey();
     final j = await _call(
       'POST',
       '/v1/auth/reset/finish',
       body: {
-        'email': e,
-        'code': code.trim(),
+        'reset_token': ticket.token,
+        'keep': ticket.vaultKey != null,
         'auth_hash': keys.authHash,
         'wrapped_key': await sealBytes(keys.encKey, vaultKey),
         'kdf_iter': defaultKdfIterations,
       },
     );
     await _signedIn(j, base64.encode(vaultKey));
+    return j['kept'] == true;
   }
 
   // --- Synchronisation des sites ---

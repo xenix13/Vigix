@@ -8,6 +8,7 @@ const seed = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(3
 const AUTH = 'a'.repeat(43);
 const AUTH2 = 'b'.repeat(43);
 const DAY = 86400;
+const ESCROW = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
 
 function setup(extra: Partial<Deps> = {}) {
   const db = memoryDB();
@@ -142,27 +143,61 @@ test("clé de site : l'agent renouvelle sa licence, et ne peut rien d'autre", as
   assert.equal((await call('GET', '/v1/subscription', undefined, key)).status, 401);
 });
 
-test('mot de passe oublié : nouveau mot de passe, coffre vidé, sessions fermées', async () => {
-  const { call, register } = setup();
+test('mot de passe oublié en mode test : nouveau mot de passe, coffre vidé, sessions fermées', async () => {
+  const { call, register } = setup({ escrowKey: ESCROW });
   const old = await register();
   await call('PUT', '/v1/vault', { base_version: 1, data: 'sites' }, old);
   const start = await call('POST', '/v1/auth/reset/start', { email: 'moi@exemple.fr' });
   assert.match(start.body.test_code, /^\d{6}$/);
-  // Adresse inconnue : même réponse, pas de code.
   assert.equal((await call('POST', '/v1/auth/reset/start', { email: 'x@y.fr' })).body.test_code, undefined);
-  assert.equal((await call('POST', '/v1/auth/reset/finish', { email: 'moi@exemple.fr', code: '999999x', auth_hash: AUTH2, wrapped_key: 'k2', kdf_iter: 300000 })).status, 400);
-  const fin = await call('POST', '/v1/auth/reset/finish', { email: 'moi@exemple.fr', code: start.body.test_code, auth_hash: AUTH2, wrapped_key: 'k2', kdf_iter: 300000 });
+  assert.equal((await call('POST', '/v1/auth/reset/verify', { email: 'moi@exemple.fr', code: '999999x' })).status, 400);
+  const v = await call('POST', '/v1/auth/reset/verify', { email: 'moi@exemple.fr', code: start.body.test_code });
+  assert.equal(v.status, 200);
+  assert.equal(v.body.vault_key, null, 'mode test : la clé du coffre n\'est jamais rendue');
+  const fin = await call('POST', '/v1/auth/reset/finish', { reset_token: v.body.reset_token, keep: true, auth_hash: AUTH2, wrapped_key: 'k2', kdf_iter: 300000 });
   assert.equal(fin.status, 200);
+  assert.equal(fin.body.kept, false);
   assert.equal((await call('GET', '/v1/vault', undefined, old)).status, 401);
-  const v = await call('GET', '/v1/vault', undefined, fin.body.token);
-  assert.equal(v.body.data, '');
-  assert.equal(v.body.wrapped_key, 'k2');
+  const vault = await call('GET', '/v1/vault', undefined, fin.body.token);
+  assert.equal(vault.body.data, '');
+  assert.equal(vault.body.wrapped_key, 'k2');
   assert.equal((await call('POST', '/v1/auth/login', { email: 'moi@exemple.fr', auth_hash: AUTH2 })).status, 200);
-  // L'abonnement, lui, n'a pas bougé.
   assert.equal((await call('GET', '/v1/subscription', undefined, fin.body.token)).body.status, 'trial');
-  // Sans envoi d'e-mails ni mode test : indisponible.
+  // Jeton de réinitialisation à usage unique.
+  assert.equal((await call('POST', '/v1/auth/reset/finish', { reset_token: v.body.reset_token, auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 })).status, 400);
   const { call: c2 } = setup({ devMode: false });
   assert.equal((await c2('POST', '/v1/auth/reset/start', { email: 'moi@exemple.fr' })).status, 503);
+});
+
+test('mot de passe oublié avec e-mail : les sites sont conservés', async () => {
+  const sent: string[] = [];
+  const { call } = setup({ escrowKey: ESCROW, devMode: false, sendCode: async (_e, c) => void sent.push(c) });
+  const vaultKey = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const r = await call('POST', '/v1/auth/register', { email: 'moi@exemple.fr', auth_hash: AUTH, wrapped_key: 'k1', kdf_iter: 300000, vault_key: vaultKey });
+  assert.equal(r.body.escrow, true);
+  await call('PUT', '/v1/vault', { base_version: 1, data: 'sites chiffrés' }, r.body.token);
+  await call('POST', '/v1/auth/reset/start', { email: 'moi@exemple.fr' });
+  const v = await call('POST', '/v1/auth/reset/verify', { email: 'moi@exemple.fr', code: sent[0] });
+  assert.equal(v.body.keeps_sites, true);
+  assert.equal(v.body.vault_key, vaultKey, 'la même clé de coffre est rendue');
+  const fin = await call('POST', '/v1/auth/reset/finish', { reset_token: v.body.reset_token, keep: true, auth_hash: AUTH2, wrapped_key: 'k-rechiffrée', kdf_iter: 300000 });
+  assert.equal(fin.body.kept, true);
+  const vault = await call('GET', '/v1/vault', undefined, fin.body.token);
+  assert.equal(vault.body.data, 'sites chiffrés');
+  assert.equal(vault.body.wrapped_key, 'k-rechiffrée');
+});
+
+test('copie de récupération ajoutée à un compte existant', async () => {
+  const { call, db } = setup({ escrowKey: ESCROW });
+  const r = await call('POST', '/v1/auth/register', { email: 'a@b.fr', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 });
+  assert.equal(r.body.escrow, false);
+  const l = await call('POST', '/v1/auth/login', { email: 'a@b.fr', auth_hash: AUTH });
+  assert.equal(l.body.escrow, false, 'l\'appli doit l\'envoyer');
+  assert.equal((await call('POST', '/v1/vault/escrow', { vault_key: 'court' }, l.body.token)).status, 400);
+  assert.equal((await call('POST', '/v1/vault/escrow', { vault_key: b64url(new Uint8Array(32)) }, l.body.token)).status, 200);
+  assert.equal((await call('POST', '/v1/auth/login', { email: 'a@b.fr', auth_hash: AUTH })).body.escrow, true);
+  const row = db.raw.prepare('SELECT escrow FROM accounts').get() as any;
+  assert.ok(row.escrow && !row.escrow.includes('AAAAAAAA'), 'stockée chiffrée');
 });
 
 test('changement de mot de passe : coffre conservé', async () => {

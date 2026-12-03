@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   auth_hash  TEXT NOT NULL,             -- "pbkdf2$itérations$sel$empreinte"
   kdf_iter   INTEGER NOT NULL,          -- itérations côté appli
   trial_used INTEGER NOT NULL DEFAULT 0,
+  escrow     TEXT,                      -- clé du coffre chiffrée avec ESCROW_KEY (récupération après oubli)
   created    TEXT NOT NULL
 );
 
@@ -55,6 +56,13 @@ CREATE TABLE IF NOT EXISTS codes (
   hash     TEXT NOT NULL,
   expires  INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0
+);
+
+-- Réinitialisations en cours : après le code e-mail, avant le nouveau mot de passe.
+CREATE TABLE IF NOT EXISTS resets (
+  hash       TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  expires    INTEGER NOT NULL
 );
 
 -- Limitation des abus (connexions, créations de compte, codes).

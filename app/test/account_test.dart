@@ -34,6 +34,7 @@ class FakeServer {
           'auth': b['auth_hash'],
           'kdf': b['kdf_iter'],
           'wrapped': b['wrapped_key'],
+          'escrow': b['vault_key'],
           'version': 1,
           'data': '',
           'sub': {'plan': 'complete', 'status': 'trial', 'period_end': _now() + 15 * 86400},
@@ -46,6 +47,18 @@ class FakeServer {
       case 'POST /v1/auth/logout':
         sessions.remove(token);
         return ok({'ok': true});
+      case 'POST /v1/auth/reset/start':
+        return ok({'sent': true});
+      case 'POST /v1/auth/reset/verify':
+        if (b['code'] != '424242') return err(400, 'Code incorrect.');
+        return ok({'reset_token': 'r-${b['email']}', 'vault_key': accounts[b['email']]?['escrow']});
+      case 'POST /v1/auth/reset/finish':
+        final mail = (b['reset_token'] as String).substring(2);
+        final a = accounts[mail]!;
+        a['auth'] = b['auth_hash'];
+        a['wrapped'] = b['wrapped_key'];
+        if (b['keep'] != true) a['data'] = '';
+        return _session(mail);
     }
     if (acc == null) return err(401, 'Session expirée. Reconnecte-toi.');
     switch ('$method $path') {
@@ -194,6 +207,26 @@ void main() {
     await phone.signOut();
     expect(phone.signedIn, isFalse);
     expect(phoneStore.sites, isNotEmpty); // les sites restent dans l'appli
+  });
+
+  test('mot de passe oublié sur un nouvel appareil : les sites sont conservés', () async {
+    final srv = FakeServer();
+    final (store, phone) = await app(srv, {});
+    await store.add(site('maison', 'Maison'));
+    await phone.register('moi@exemple.fr', 'mot de passe solide');
+    // Nouveau téléphone, mot de passe oublié.
+    final (fresh, acc) = await app(srv, {});
+    await acc.requestReset('moi@exemple.fr');
+    await expectLater(acc.verifyReset('moi@exemple.fr', '000000'), throwsA(isA<AccountException>()));
+    final ticket = await acc.verifyReset('moi@exemple.fr', '424242');
+    expect(ticket.keepsSites, isTrue);
+    await acc.finishReset('moi@exemple.fr', ticket, 'un tout nouveau mot');
+    expect(fresh.sites.map((s) => s.name), ['Maison']);
+    expect(fresh.sites.single.token, 't-maison');
+    // Et l'ancien mot de passe ne sert plus.
+    final (_, other) = await app(srv, {});
+    await expectLater(other.login('moi@exemple.fr', 'mot de passe solide'), throwsA(isA<AccountException>()));
+    await other.login('moi@exemple.fr', 'un tout nouveau mot');
   });
 
   test('mot de passe trop court refusé avant tout envoi', () async {

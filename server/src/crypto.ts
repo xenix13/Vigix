@@ -82,3 +82,24 @@ export async function signLicense(key: CryptoKey, payload: object): Promise<stri
   const sig = await crypto.subtle.sign({ name: 'Ed25519' }, key, enc.encode(body));
   return `${body}.${b64url(new Uint8Array(sig))}`;
 }
+
+// Clé de récupération du serveur (ESCROW_KEY, 32 octets en base64) : chiffre une
+// copie de la clé du coffre de chaque compte, pour rendre ses sites après un oubli
+// du mot de passe (une fois l'adresse e-mail prouvée).
+async function escrowKey(b64: string): Promise<CryptoKey> {
+  const raw = fromB64(b64);
+  if (raw.length !== 32) throw new Error('ESCROW_KEY : 32 octets attendus');
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+export async function escrowSeal(keyB64: string, accountId: string, vaultKey: Uint8Array): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(accountId) }, await escrowKey(keyB64), vaultKey);
+  return `${b64url(iv)}.${b64url(new Uint8Array(ct))}`;
+}
+
+export async function escrowOpen(keyB64: string, accountId: string, sealed: string): Promise<Uint8Array> {
+  const [iv, ct] = sealed.split('.');
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(iv), additionalData: enc.encode(accountId) }, await escrowKey(keyB64), fromB64(ct));
+  return new Uint8Array(pt);
+}

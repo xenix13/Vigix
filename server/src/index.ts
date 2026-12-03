@@ -6,6 +6,7 @@ export interface Env {
   DB: D1Database;
   LICENSE_SIGNING_KEY: string; // secret : graine Ed25519 en base64 (32 octets)
   ADMIN_TOKEN?: string; // secret : active /v1/admin/subscribe
+  ESCROW_KEY?: string; // secret : 32 octets en base64, garde de quoi rendre les sites après un oubli du mot de passe
   RESEND_API_KEY?: string; // secret : quand un domaine est prêt
   MAIL_FROM?: string; // ex. "Vigix <compte@vigix.fr>"
   DEV_MODE?: string; // "1" : code de réinitialisation renvoyé dans la réponse si aucun envoi n'est configuré
@@ -38,6 +39,7 @@ export default {
         sendCode,
         devMode: env.DEV_MODE === '1',
         adminToken: env.ADMIN_TOKEN,
+        escrowKey: env.ESCROW_KEY,
       });
     } catch (e) {
       console.error(e);
