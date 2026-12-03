@@ -66,3 +66,58 @@ class DemoFlows {
     };
   }
 }
+
+/// Globe du site de démonstration (même format que /api/geo).
+class DemoGeo {
+  static final _r = Random();
+
+  static const _points = [
+    // ip, lat, lon, ville, pays, opérateur, entrant, sortant, local, nouvelle
+    ('155.133.248.10', 48.86, 2.35, 'Paris', 'France', 'Valve Corporation', 6.2e6, 9e4, '192.168.1.70', false),
+    ('86.242.17.4', 43.6, 1.44, 'Toulouse', 'France', 'Orange', 3e4, 1.1e6, '192.168.1.20', false),
+    ('52.97.146.2', 53.35, -6.26, 'Dublin', 'Irlande', 'Microsoft Corporation', 2.2e5, 4e4, '192.168.1.21', false),
+    ('104.16.12.4', 50.11, 8.68, 'Francfort', 'Allemagne', 'Cloudflare, Inc.', 3.4e5, 1.2e5, '192.168.1.20', false),
+    ('1.1.1.1', 43.3, 5.37, 'Marseille', 'France', 'Cloudflare, Inc.', 9e3, 4e3, '192.168.1.53', false),
+    (
+      '45.57.1.2',
+      52.37,
+      4.9,
+      'Amsterdam',
+      'Pays-Bas',
+      'Netflix Streaming Services Inc.',
+      2.9e6,
+      5e4,
+      '192.168.1.70',
+      false,
+    ),
+    ('51.79.21.8', 45.31, -73.87, 'Beauharnois', 'Canada', 'OVH SAS', 2e4, 1.5e5, '192.168.1.10', true),
+    ('17.248.150.3', 37.33, -122.03, 'Cupertino', 'États-Unis', 'Apple Inc.', 6e4, 2e5, '192.168.1.81', false),
+    ('103.4.5.6', 1.35, 103.82, 'Singapour', 'Singapour', 'Hébergeur inconnu', 1e3, 3.5e5, '192.168.1.60', true),
+  ];
+
+  static Map<String, dynamic> view() {
+    double j(double v) => v * (0.75 + _r.nextDouble() * 0.5);
+    return {
+      'state': 'ready',
+      'attribution': 'IP Geolocation by DB-IP (db-ip.com)',
+      'home': {'lat': 43.30, 'lon': 5.37, 'city': 'Marseille', 'cc': 'FR', 'country': 'France'},
+      'unknown': 2,
+      'points': [
+        for (final p in _points)
+          {
+            'ip': p.$1,
+            'lat': p.$2,
+            'lon': p.$3,
+            'city': p.$4,
+            'country': p.$5,
+            'org': p.$6,
+            'in': j(p.$7),
+            'out': j(p.$8),
+            'hour': ((p.$7 + p.$8) * 3000).round(),
+            'local': p.$9,
+            'new': p.$10,
+          },
+      ],
+    };
+  }
+}

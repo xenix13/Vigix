@@ -84,6 +84,7 @@ class Demo {
       return body;
     }
     if (path == '/api/flows') return DemoFlows.view();
+    if (path == '/api/geo') return DemoGeo.view();
     if (path.startsWith('/api/logs/patterns')) return DemoLogs.patterns(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/logs')) return DemoLogs.search(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);

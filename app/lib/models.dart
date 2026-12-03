@@ -766,3 +766,84 @@ String formatRate(double bytesPerSec) {
   if (b >= 1e3) return '${(b / 1e3).round()} kb/s';
   return '${b.round()} b/s';
 }
+
+/// Une adresse publique avec qui le site échange, située sur le globe (/api/geo).
+class GeoPoint {
+  final String ip, name, city, cc, country, org, local;
+  final double lat, lon, inRate, outRate; // octets/s
+  final int hour; // octets sur l'heure
+  final int asn;
+  final bool isNew;
+
+  const GeoPoint({
+    required this.ip,
+    required this.lat,
+    required this.lon,
+    this.name = '',
+    this.city = '',
+    this.cc = '',
+    this.country = '',
+    this.org = '',
+    this.local = '',
+    this.inRate = 0,
+    this.outRate = 0,
+    this.hour = 0,
+    this.asn = 0,
+    this.isNew = false,
+  });
+
+  factory GeoPoint.fromJson(Map<String, dynamic> j) => GeoPoint(
+    ip: j['ip'] as String? ?? '',
+    lat: (j['lat'] as num?)?.toDouble() ?? 0,
+    lon: (j['lon'] as num?)?.toDouble() ?? 0,
+    name: j['name'] as String? ?? '',
+    city: j['city'] as String? ?? '',
+    cc: j['cc'] as String? ?? '',
+    country: j['country'] as String? ?? '',
+    org: j['org'] as String? ?? '',
+    local: j['local'] as String? ?? '',
+    inRate: (j['in'] as num?)?.toDouble() ?? 0,
+    outRate: (j['out'] as num?)?.toDouble() ?? 0,
+    hour: (j['hour'] as num?)?.toInt() ?? 0,
+    asn: (j['asn'] as num?)?.toInt() ?? 0,
+    isNew: j['new'] == true,
+  );
+
+  /// Nom à afficher : opérateur, sinon nom DNS, sinon l'adresse.
+  String get label => org.isNotEmpty ? _shortOrg(org) : (name.isNotEmpty ? name : ip);
+  String get place => [city, country].where((s) => s.isNotEmpty).join(', ');
+  double get live => inRate + outRate;
+
+  static String _shortOrg(String o) => o
+      .replaceAll(RegExp(r',?\s+(Inc\.?|LLC|Ltd\.?|S\.?A\.?S?\.?|GmbH|B\.V\.|Corporation|Corp\.?|Limited)$'), '')
+      .trim();
+}
+
+/// Réponse de /api/geo.
+class GeoView {
+  final String state, note, attribution;
+  final GeoPoint? home;
+  final List<GeoPoint> points;
+  final int unknown;
+
+  const GeoView({
+    this.state = 'off',
+    this.note = '',
+    this.attribution = '',
+    this.home,
+    this.points = const [],
+    this.unknown = 0,
+  });
+
+  factory GeoView.fromJson(Map<String, dynamic> j) {
+    final h = j['home'] as Map<String, dynamic>?;
+    return GeoView(
+      state: j['state'] as String? ?? 'off',
+      note: j['note'] as String? ?? '',
+      attribution: j['attribution'] as String? ?? '',
+      home: h == null ? null : GeoPoint.fromJson({...h, 'ip': ''}),
+      points: [for (final p in j['points'] as List<dynamic>? ?? []) GeoPoint.fromJson(p as Map<String, dynamic>)],
+      unknown: (j['unknown'] as num?)?.toInt() ?? 0,
+    );
+  }
+}

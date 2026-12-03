@@ -125,6 +125,12 @@ class VigixApi {
     return j == null ? const FlowView() : FlowView.fromJson(j);
   }
 
+  /// Adresses publiques situées sur le globe.
+  Future<GeoView> geo() async {
+    final j = await _call('GET', '/api/geo') as Map<String, dynamic>?;
+    return j == null ? const GeoView() : GeoView.fromJson(j);
+  }
+
   /// Recherche dans les journaux du site (le hub rassemble ceux de tous les agents).
   Future<LogResult> logs({String query = '', DateTime? since, DateTime? until, int limit = 200}) async {
     final q = <String, String>{

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vigix/demo.dart';
 import 'package:vigix/models.dart';
 import 'package:vigix/screens/flows.dart';
+import 'package:vigix/screens/globe.dart';
 import 'package:vigix/screens/home.dart' show demoSite;
 import 'package:vigix/screens/map.dart';
 import 'package:vigix/site_controller.dart';
@@ -76,6 +77,48 @@ void main() {
     await tester.tap(find.text('Poste de Marc').first);
     await tester.pumpAndSettle();
     expect(find.text('Reçoit'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('globe : terres et étiquettes', () {
+    final land = landPoints();
+    expect(land.length, greaterThan(1500));
+    for (final v in land.take(50)) {
+      expect((v[0] * v[0] + v[1] * v[1] + v[2] * v[2] - 1).abs(), lessThan(1e-9));
+    }
+    const p = GeoPoint(ip: '1.2.3.4', lat: 0, lon: 0, org: 'Netflix Streaming Services Inc.', city: 'Amsterdam');
+    expect(p.label, 'Netflix Streaming Services');
+    expect(const GeoPoint(ip: '1.2.3.4', lat: 0, lon: 0, name: 'a.b.c').label, 'a.b.c');
+  });
+
+  testWidgets('onglet Carte → Monde : globe, adresses repérées, fiche', (tester) async {
+    tester.view.physicalSize = const Size(1080, 5200);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final ctrl = SiteController(demoSite());
+    addTearDown(ctrl.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MapView(ctrl: ctrl)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Monde'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adresses publiques repérées'), findsOneWidget);
+    expect(find.text('11'), findsOneWidget); // 9 situées + 2 inconnues
+    expect(find.textContaining('Valve'), findsWidgets);
+    expect(find.textContaining('DB-IP'), findsOneWidget);
+    await tester.tap(find.textContaining('OVH').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Beauharnois, Canada'), findsOneWidget);
+    expect(find.textContaining('Échange surtout avec pve'), findsOneWidget);
+    // Filtre : les sortants seulement (Plex à distance, sauvegarde OVH…).
+    await tester.tap(find.text('Sortants'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Valve'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

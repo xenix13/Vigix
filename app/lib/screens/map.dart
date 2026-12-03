@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/topology_graph.dart';
 import 'flows.dart';
+import 'globe.dart';
 import 'machines.dart';
 
 /// Onglet Carte : vue logique (qui fait quoi) et vue physique (qui est branché où).
@@ -22,6 +23,7 @@ class MapView extends StatefulWidget {
 class _MapViewState extends State<MapView> {
   bool _physical = false;
   bool _flows = false; // vue Flux : trafic en direct sur la carte physique
+  bool _world = false; // vue Monde : globe des échanges avec Internet
   bool _list = false; // dessin (par défaut) ou liste
   Map<String, String> _uplinks = {};
   final Set<String> _collapsed = {};
@@ -87,17 +89,19 @@ class _MapViewState extends State<MapView> {
                       ButtonSegment(value: 0, label: Text('Logique')),
                       ButtonSegment(value: 1, label: Text('Physique')),
                       ButtonSegment(value: 2, label: Text('Flux')),
+                      ButtonSegment(value: 3, label: Text('Monde')),
                     ],
-                    selected: {_flows ? 2 : (_physical ? 1 : 0)},
+                    selected: {_world ? 3 : (_flows ? 2 : (_physical ? 1 : 0))},
                     showSelectedIcon: false,
                     onSelectionChanged: (s) => setState(() {
+                      _world = s.first == 3;
                       _flows = s.first == 2;
                       _physical = s.first >= 1;
                     }),
                   ),
                 ),
-                if (!_flows) const SizedBox(width: 8),
-                if (!_flows)
+                if (!_flows && !_world) const SizedBox(width: 8),
+                if (!_flows && !_world)
                   IconButton.outlined(
                     tooltip: _list ? 'Afficher le dessin' : 'Afficher en liste',
                     icon: Icon(_list ? Icons.hub_outlined : Icons.format_list_bulleted),
@@ -106,7 +110,9 @@ class _MapViewState extends State<MapView> {
               ],
             ),
             const SizedBox(height: 6),
-            if (_flows)
+            if (_world)
+              Text('Avec qui ton réseau échange sur Internet, et où.', style: t.bodySmall)
+            else if (_flows)
               Text('Le trafic en direct : chaque point est un échange qui circule.', style: t.bodySmall)
             else
               Text(
@@ -115,9 +121,9 @@ class _MapViewState extends State<MapView> {
                     : 'Tes hôtes et ce qui tourne dessus.',
                 style: t.bodySmall,
               ),
-            if (_physical && !_uplinksLoaded)
+            if (_physical && !_flows && !_world && !_uplinksLoaded)
               Text('Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).', style: t.bodySmall),
-            if (!_list && !_flows)
+            if (!_list && !_flows && !_world)
               Text(
                 _physical
                     ? 'Glisse pour te déplacer, pince pour zoomer, appui long pour replier.'
@@ -127,6 +133,17 @@ class _MapViewState extends State<MapView> {
           ],
         ),
       );
+
+      if (_world) {
+        return Column(
+          children: [
+            toolbar,
+            Expanded(
+              child: GlobeView(ctrl: ctrl, topo: topo),
+            ),
+          ],
+        );
+      }
 
       if (_flows) {
         return Column(
