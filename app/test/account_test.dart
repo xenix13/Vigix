@@ -15,6 +15,7 @@ import 'package:vigix/store.dart';
 class FakeServer {
   final accounts = <String, Map<String, dynamic>>{}; // email → compte
   final sessions = <String, String>{}; // jeton → email
+  final checkouts = <String>[];
   int _n = 0;
 
   Future<(int, String)> call(String method, String url, {String? token, Object? body}) async {
@@ -25,6 +26,15 @@ class FakeServer {
     final me = sessions[token];
     final acc = me == null ? null : accounts[me];
     switch ('$method $path') {
+      case 'GET /v1/plans':
+        return ok({
+          'payment': true,
+          'plans': [
+            {'plan': 'network', 'price_eur': 4, 'period_days': 31, 'available': true},
+            {'plan': 'protect', 'price_eur': 4, 'period_days': 31, 'available': true},
+            {'plan': 'complete', 'price_eur': 6, 'period_days': 31, 'available': true},
+          ],
+        });
       case 'POST /v1/auth/prelogin':
         return ok({'kdf_iter': accounts[b['email']]?['kdf'] ?? 300000});
       case 'POST /v1/auth/register':
@@ -84,6 +94,11 @@ class FakeServer {
       case 'POST /v1/subscription/cancel':
         (acc['sub'] as Map)['status'] = 'canceled';
         return ok(acc['sub']);
+      case 'POST /v1/billing/checkout':
+        checkouts.add(b['plan'] as String);
+        return ok({'url': 'https://checkout.stripe.com/c/${b['plan']}'});
+      case 'POST /v1/billing/portal':
+        return ok({'url': 'https://billing.stripe.com/p/1'});
       case 'GET /v1/license':
         return ok({'license': 'corps.signature', 'account_id': acc['id'], 'issued': _now(), 'plan': 'complete'});
     }
@@ -250,6 +265,9 @@ void main() {
   });
 
   testWidgets('écran Mon compte : création, essai, résiliation', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
     final srv = FakeServer();
     late SiteStore store;
     late AccountService acc;
@@ -279,9 +297,39 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await tester.pumpAndSettle();
-    expect(find.text('Complète'), findsOneWidget);
+    expect(find.text('Complète'), findsNWidgets(2)); // offre en cours + carte de l'offre à acheter
     expect(find.text('Essai'), findsOneWidget);
     expect(find.textContaining('Essai gratuit : encore 15 jours'), findsOneWidget);
     expect(find.text('Sites synchronisés'), findsOneWidget);
+    // Pendant l'essai : les offres en vente, avec leur prix.
+    expect(find.text('Pour continuer après l\'essai :'), findsOneWidget);
+    expect(find.text('4 € / 31 jours'), findsNWidgets(2));
+    expect(find.text('6 € / 31 jours'), findsOneWidget);
+    expect(find.text('Choisir'), findsNWidgets(3));
+  });
+
+  test('paiement : page Stripe, puis nouvelle offre détectée au retour', () async {
+    final srv = FakeServer();
+    final (store, acc) = await app(srv, {});
+    await acc.register('moi@exemple.fr', 'mot de passe solide');
+    final plans = await acc.plans();
+    expect(plans.map((p) => '${p.plan} ${p.price}'), ['network 4 €', 'protect 4 €', 'complete 6 €']);
+    expect(await acc.checkoutUrl('network'), 'https://checkout.stripe.com/c/network');
+    expect(srv.checkouts, ['network']);
+
+    // Rien de changé (paiement abandonné).
+    expect(await acc.afterPayment(tries: 2, every: Duration.zero), isFalse);
+    // Stripe a prévenu le serveur : nouvelle offre, transmise aux sites.
+    srv.accounts['moi@exemple.fr']!['sub'] = <String, dynamic>{
+      'plan': 'network',
+      'status': 'active',
+      'period_end': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 31 * 86400,
+      'billing': true,
+    };
+    expect(await acc.afterPayment(tries: 2, every: Duration.zero), isTrue);
+    expect(acc.subscription.plan, 'network');
+    expect(acc.subscription.billing, isTrue);
+    expect(await acc.portalUrl(), 'https://billing.stripe.com/p/1');
+    expect(store.sites, isEmpty);
   });
 }

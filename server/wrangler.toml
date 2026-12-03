@@ -6,6 +6,10 @@ compatibility_date = "2026-11-01"
 # Mode test : tant qu'aucun domaine n'envoie les e-mails, le code s'affiche dans l'appli.
 # Passe à "0" dès que RESEND_API_KEY et MAIL_FROM sont en place.
 DEV_MODE = "1"
+# Paiement Stripe (voir README) : identifiants des prix de 31 jours, par offre.
+# STRIPE_PRICE_NETWORK = "price_…"
+# STRIPE_PRICE_PROTECT = "price_…"
+# STRIPE_PRICE_COMPLETE = "price_…"
 
 [[d1_databases]]
 binding = "DB"

@@ -9,6 +9,11 @@ export interface Env {
   ESCROW_KEY?: string; // secret : 32 octets en base64, garde de quoi rendre les sites après un oubli du mot de passe
   RESEND_API_KEY?: string; // secret : quand un domaine est prêt
   MAIL_FROM?: string; // ex. "Vigix <compte@vigix.fr>"
+  STRIPE_SECRET_KEY?: string; // secret : sk_live_… (ou sk_test_… pour essayer)
+  STRIPE_WEBHOOK_SECRET?: string; // secret : whsec_… du webhook
+  STRIPE_PRICE_NETWORK?: string; // variables : identifiants price_… (31 jours)
+  STRIPE_PRICE_PROTECT?: string;
+  STRIPE_PRICE_COMPLETE?: string;
   DEV_MODE?: string; // "1" : code de réinitialisation renvoyé dans la réponse si aucun envoi n'est configuré
 }
 
@@ -40,6 +45,14 @@ export default {
         devMode: env.DEV_MODE === '1',
         adminToken: env.ADMIN_TOKEN,
         escrowKey: env.ESCROW_KEY,
+        stripe:
+          env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET
+            ? {
+                secret: env.STRIPE_SECRET_KEY,
+                webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+                prices: { network: env.STRIPE_PRICE_NETWORK, protect: env.STRIPE_PRICE_PROTECT, complete: env.STRIPE_PRICE_COMPLETE },
+              }
+            : undefined,
       });
     } catch (e) {
       console.error(e);

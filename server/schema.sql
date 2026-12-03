@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   kdf_iter   INTEGER NOT NULL,          -- itérations côté appli
   trial_used INTEGER NOT NULL DEFAULT 0,
   escrow     TEXT,                      -- clé du coffre chiffrée avec ESCROW_KEY (récupération après oubli)
+  stripe_customer TEXT,                 -- client Stripe (paiement)
   created    TEXT NOT NULL
 );
 
@@ -31,8 +32,8 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   period_start INTEGER NOT NULL,        -- secondes Unix
   period_end   INTEGER NOT NULL,
   auto_renew   INTEGER NOT NULL,        -- 0 : résilié, s'arrête à period_end
-  provider     TEXT,                    -- prestataire de paiement (plus tard)
-  provider_ref TEXT
+  provider     TEXT,                    -- 'stripe' (vide : essai ou activation manuelle)
+  provider_ref TEXT                     -- identifiant de l'abonnement chez le prestataire
 );
 
 -- Sessions des applis (empreinte du jeton seulement).

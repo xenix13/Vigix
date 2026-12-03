@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../account/account.dart';
 import '../api.dart';
@@ -25,6 +26,9 @@ class _AccountScreenState extends State<AccountScreen> {
   String? _error;
   String? _info;
   Map<String, SiteLicense?> _sites = {};
+  List<PlanOffer> _plans = [];
+  bool _paying = false; // page de paiement ouverte dans le navigateur
+  late final AppLifecycleListener _life = AppLifecycleListener(onResume: _back);
 
   AccountService get _acc => widget.account;
 
@@ -32,19 +36,63 @@ class _AccountScreenState extends State<AccountScreen> {
   void initState() {
     super.initState();
     _acc.addListener(_changed);
+    _life;
     if (_acc.signedIn) {
       _loadSites();
       _acc.refreshSubscription().catchError((_) => _acc.subscription);
+      _loadPlans();
     }
+  }
+
+  bool _plansAsked = false;
+  void _loadPlans() {
+    if (_plansAsked) return;
+    _plansAsked = true;
+    _acc.plans().then(
+      (p) {
+        if (mounted) setState(() => _plans = p);
+      },
+      onError: (_) {
+        _plansAsked = false;
+      },
+    );
   }
 
   @override
   void dispose() {
+    _life.dispose();
     _acc.removeListener(_changed);
     super.dispose();
   }
 
+  /// Ouvre une page Stripe dans le navigateur.
+  Future<void> _openStripe(Future<String> Function() url, {bool payment = false}) => _run(() async {
+    final u = Uri.parse(await url());
+    if (!await launchUrl(u, mode: LaunchMode.externalApplication)) {
+      throw AccountException('Impossible d\'ouvrir le navigateur.');
+    }
+    _paying = true;
+  }, done: payment ? 'Termine le paiement dans le navigateur, puis reviens ici.' : null);
+
+  /// Retour dans l'appli après la page Stripe.
+  void _back() {
+    if (!_paying || !mounted) return;
+    _paying = false;
+    _run(
+      () async {
+        final changed = await _acc.afterPayment();
+        await _loadSites();
+        if (!changed) {
+          throw AccountException('Aucun changement pour l\'instant. Si tu as payé, rouvre cet écran dans une minute.');
+        }
+      },
+      busy: 'Vérification du paiement…',
+      done: 'Offre ${planName(_acc.subscription.plan)} active, transmise à tes sites.',
+    );
+  }
+
   void _changed() {
+    if (_acc.signedIn) _loadPlans(); // connexion faite depuis cet écran
     if (mounted) setState(() {});
   }
 
@@ -145,18 +193,58 @@ class _AccountScreenState extends State<AccountScreen> {
           const SizedBox(height: 4),
           Text(line, style: t.bodyMedium?.copyWith(color: color)),
           const SizedBox(height: 12),
-          if (sub.status == 'active')
-            OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Résilier l\'abonnement'))
-          else if (sub.status == 'canceled')
-            FilledButton(
-              onPressed: _busy ? null : () => _run(_acc.resume, done: 'Abonnement repris.'),
-              child: const Text('Reprendre l\'abonnement'),
+          if (sub.status == 'active' || sub.status == 'canceled')
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (sub.status == 'active')
+                  OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Résilier l\'abonnement'))
+                else
+                  FilledButton(
+                    onPressed: _busy ? null : () => _run(_acc.resume, done: 'Abonnement repris.'),
+                    child: const Text('Reprendre l\'abonnement'),
+                  ),
+                if (sub.billing)
+                  TextButton.icon(
+                    icon: const Icon(Icons.credit_card, size: 18),
+                    label: const Text('Gérer le paiement'),
+                    onPressed: _busy ? null : () => _openStripe(_acc.portalUrl),
+                  ),
+              ],
             )
-          else
+          else if (_plans.isEmpty)
             Text(
               'Abonnement mensuel, renouvelé automatiquement jusqu\'à résiliation. Le paiement arrive bientôt.',
               style: t.bodySmall?.copyWith(color: Vx.muted),
+            )
+          else ...[
+            Text(
+              sub.trial ? 'Pour continuer après l\'essai :' : 'Choisis une offre :',
+              style: t.bodyMedium?.copyWith(color: Vx.muted),
             ),
+            const SizedBox(height: 8),
+            for (final o in _plans)
+              _PlanTile(
+                offer: o,
+                onPick: _busy ? null : () => _openStripe(() => _acc.checkoutUrl(o.plan), payment: true),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              'Paiement par carte avec Stripe, renouvelé tous les 31 jours jusqu\'à résiliation. '
+              'Résiliable à tout moment depuis cet écran.',
+              style: t.bodySmall?.copyWith(color: Vx.muted),
+            ),
+            if (sub.billing)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.receipt_outlined, size: 18),
+                  label: const Text('Factures et carte'),
+                  onPressed: _busy ? null : () => _openStripe(_acc.portalUrl),
+                ),
+              ),
+          ],
         ],
       ),
       _Section(
@@ -703,6 +791,55 @@ class _ResetScreenState extends State<_ResetScreen> {
             const SizedBox(height: 12),
             Text(_error!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanTile extends StatelessWidget {
+  final PlanOffer offer;
+  final VoidCallback? onPick;
+  const _PlanTile({required this.offer, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final best = offer.plan == 'complete';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: best ? Vx.accentBg : Vx.raised,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: best ? Vx.accentLine : Vx.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(planName(offer.plan), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(
+                      '${offer.price} / ${offer.periodDays} jours',
+                      style: t.bodySmall?.copyWith(color: Vx.accentSoft),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(offer.description, style: t.bodySmall?.copyWith(color: Vx.muted, height: 1.35)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          best
+              ? FilledButton(onPressed: onPick, child: const Text('Choisir'))
+              : FilledButton.tonal(onPressed: onPick, child: const Text('Choisir')),
         ],
       ),
     );

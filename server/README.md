@@ -43,8 +43,10 @@ et redemandent leur licence chaque jour. Si l'abonnement se renouvelle mais que 
 est injoignable, ils gardent l'offre 14 jours ; s'il est résilié, ils passent en gratuit
 à la date exacte de fin.
 
-Le prélèvement automatique passera par un prestataire de paiement (Stripe, Google Play…).
-En attendant, `POST /v1/admin/subscribe` fait office de paiement reçu (voir plus bas).
+Le prélèvement automatique passe par **Stripe** (voir « Paiement par carte » plus bas) :
+l'appli ouvre la page de paiement Stripe, et Stripe prévient le serveur à chaque paiement,
+renouvellement, résiliation ou échec. Prix : Network 4 €, Protect 4 €, Complète 6 €,
+tous les 31 jours. Sans Stripe configuré, `POST /v1/admin/subscribe` reste possible (voir plus bas).
 
 ## Routes
 
@@ -56,7 +58,12 @@ En attendant, `POST /v1/admin/subscribe` fait office de paiement reçu (voir plu
 | `POST /v1/auth/reset/start`, `/verify`, `/finish` | mot de passe oublié, par code e-mail (sites conservés) |
 | `POST /v1/vault/escrow` | copie de récupération de la clé du coffre |
 | `GET` / `PUT /v1/vault` | coffre chiffré, écriture conditionnelle (409 si une autre appli a écrit) |
-| `GET /v1/subscription`, `POST …/cancel`, `POST …/resume` | abonnement |
+| `GET /v1/subscription`, `POST …/cancel`, `POST …/resume` | abonnement (résiliation transmise à Stripe) |
+| `GET /v1/plans` | offres et prix affichés dans l'appli |
+| `POST /v1/billing/checkout` | page de paiement Stripe pour une offre |
+| `POST /v1/billing/portal` | espace Stripe du client : carte, factures, changement d'offre |
+| `POST /v1/stripe/webhook` | événements Stripe (signature vérifiée) |
+| `GET /paiement/ok`, `/annule`, `/retour` | pages de retour après Stripe |
 | `GET /v1/license` | licence signée (session de l'appli ou clé de site) |
 | `POST /v1/sites/key` | clé de site pour un agent |
 | `DELETE /v1/account` | suppression du compte |
@@ -111,7 +118,43 @@ Il faut Node.js et, sous Windows, **Git Bash** (fourni avec Git) pour les comman
 
    Les versions publiées ensuite contiennent l'écran « Mon compte » actif, et des agents qui savent vérifier les licences.
 
-## Enregistrer un paiement (en attendant le prestataire)
+## Paiement par carte (Stripe)
+
+Stripe ne coûte rien tant qu'il n'y a pas de vente (commission par paiement). Pour
+encaisser pour de vrai, Stripe demande ton identité et un statut (micro-entreprise par
+exemple) : en attendant, tout fonctionne en **mode test** avec de fausses cartes.
+
+1. Crée un compte sur stripe.com et reste en **mode test** (interrupteur en haut).
+2. **Catalogue de produits** → crée trois produits : « Vigix Network », « Vigix Protect »,
+   « Vigix Complète ». Pour chacun, un prix **récurrent**, en EUR (4, 4 et 6), période
+   **personnalisée : tous les 31 jours**. Note les trois identifiants `price_…`.
+3. Dans `wrangler.toml`, section `[vars]` :
+   ```toml
+   STRIPE_PRICE_NETWORK = "price_…"
+   STRIPE_PRICE_PROTECT = "price_…"
+   STRIPE_PRICE_COMPLETE = "price_…"
+   ```
+4. **Développeurs → Webhooks → Ajouter une destination** : adresse
+   `https://<adresse du serveur>/v1/stripe/webhook`, événements
+   `checkout.session.completed`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`,
+   `invoice.payment_failed`. Copie le **secret de signature** (`whsec_…`).
+5. **Paramètres → Facturation → Portail client** : active-le (modifier le moyen de paiement,
+   voir les factures, résilier ; changement d'offre entre les trois produits si tu veux).
+6. Les deux secrets, que tu tapes toi-même :
+   ```bash
+   npx wrangler secret put STRIPE_SECRET_KEY      # sk_test_… (Développeurs → Clés API)
+   npx wrangler secret put STRIPE_WEBHOOK_SECRET  # whsec_… de l'étape 4
+   npx wrangler deploy
+   ```
+7. Essai : dans l'appli, Compte → Choisir → carte `4242 4242 4242 4242`, date future,
+   n'importe quel code. Retourne dans l'appli : l'offre passe active et part vers tes sites.
+
+Pour vendre : refais les étapes 2 à 6 en **mode production** (nouveaux `price_…`,
+`sk_live_…`, nouveau webhook). Le serveur relit toujours l'abonnement chez Stripe :
+l'ordre ou la répétition des événements n'a pas d'importance.
+
+## Enregistrer un paiement à la main (sans Stripe)
 
 ```bash
 # 31 jours d'offre Complète (ajoutés à la période en cours si c'est la même offre)

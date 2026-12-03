@@ -1,7 +1,8 @@
 // Logique HTTP du serveur de comptes, indépendante de Cloudflare (testable sous Node).
 import { b64url, checkSecret, escrowOpen, escrowSeal, fromB64, hashSecret, randomCode, randomToken, sha256, same, signLicense } from './crypto.ts';
 import type { DB } from './db.ts';
-import { DAY, PERIOD, PLANS, TRIAL, TRIAL_PLAN, isPaidPlan, type Plan } from './plans.ts';
+import { DAY, PERIOD, PLANS, PRICES_EUR, TRIAL, TRIAL_PLAN, isPaidPlan, type Plan } from './plans.ts';
+import { stripeApi, subscriptionOf, syncSubscription, verifyWebhook, type StripeConfig } from './stripe.ts';
 
 export interface Deps {
   db: DB;
@@ -10,6 +11,7 @@ export interface Deps {
   devMode: boolean; // sans envoi d'e-mails, renvoie le code de réinitialisation dans la réponse
   adminToken?: string; // active /v1/admin/* (en attendant le prestataire de paiement)
   escrowKey?: string; // ESCROW_KEY : garde une copie chiffrée de la clé de chaque coffre
+  stripe?: StripeConfig; // paiement ; absent : abonnement activé à la main (admin)
   now?: () => number; // millisecondes
 }
 
@@ -41,6 +43,7 @@ interface Account {
   kdf_iter: number;
   trial_used: number;
   escrow: string | null;
+  stripe_customer?: string | null;
 }
 interface Sub {
   plan: string;
@@ -48,6 +51,8 @@ interface Sub {
   period_start: number;
   period_end: number;
   auto_renew: number;
+  provider?: string | null;
+  provider_ref?: string | null;
 }
 
 export async function handle(req: Request, d: Deps): Promise<Response> {
@@ -74,6 +79,8 @@ async function route(req: Request, d: Deps): Promise<Response> {
   const db = d.db;
   const path = new URL(req.url).pathname;
   const ip = req.headers.get('cf-connecting-ip') ?? 'local';
+  if (req.method === 'POST' && path === '/v1/stripe/webhook') return stripeWebhook(req, d, now);
+  if (req.method === 'GET' && path.startsWith('/paiement/')) return paymentPage(path);
   const b = req.method === 'GET' ? {} : await body(req);
 
   const limit = async (key: string, window: number, max: number, msg: string) => {
@@ -266,14 +273,71 @@ async function route(req: Request, d: Deps): Promise<Response> {
     case 'GET /v1/subscription':
       return json(200, view(await sub((await authed()).id), now));
 
+    case 'GET /v1/plans':
+      return json(200, {
+        payment: !!d.stripe,
+        plans: (['network', 'protect', 'complete'] as const).map((p) => ({
+          plan: p,
+          price_eur: PRICES_EUR[p],
+          period_days: PERIOD / DAY,
+          features: PLANS[p].features,
+          available: !!d.stripe?.prices[p],
+        })),
+      });
+
     case 'POST /v1/subscription/cancel':
     case 'POST /v1/subscription/resume': {
       const a = await authed();
       const s = await sub(a.id);
       if (!s || s.trial || s.period_end <= now) throw new HttpError(400, "Aucun abonnement en cours.");
-      await db.prepare('UPDATE subscriptions SET auto_renew = ? WHERE account_id = ?').bind(path.endsWith('resume') ? 1 : 0, a.id).run();
-      // TODO prestataire : prévenir le prestataire de paiement (arrêt / reprise des prélèvements).
+      const resume = path.endsWith('resume');
+      if (s.provider === 'stripe' && s.provider_ref && d.stripe) {
+        // Prélèvements arrêtés (ou repris) chez Stripe ; l'offre reste active jusqu'à la fin de la période.
+        await stripeApi(d.stripe, 'POST', `subscriptions/${encodeURIComponent(s.provider_ref)}`, { cancel_at_period_end: resume ? 'false' : 'true' });
+        await syncSubscription(d.stripe, db, s.provider_ref, now);
+      } else {
+        await db.prepare('UPDATE subscriptions SET auto_renew = ? WHERE account_id = ?').bind(resume ? 1 : 0, a.id).run();
+      }
       return json(200, view(await sub(a.id), now));
+    }
+
+    case 'POST /v1/billing/checkout': {
+      const a = await authed();
+      if (!d.stripe) throw new HttpError(503, 'Le paiement en ligne n\'est pas encore ouvert.');
+      const plan = String(b.plan);
+      const price = isPaidPlan(plan) ? d.stripe.prices[plan] : undefined;
+      if (!price) throw new HttpError(400, 'Offre inconnue.');
+      const s = await sub(a.id);
+      if (s?.provider === 'stripe' && s.auto_renew && s.period_end > now) {
+        throw new HttpError(409, 'Tu as déjà un abonnement : change d\'offre ou de carte depuis « Gérer le paiement ».');
+      }
+      await limit(`checkout:${a.id}`, 3600, 20, 'Trop de tentatives, réessaie plus tard.');
+      const origin = new URL(req.url).origin;
+      const session = await stripeApi(d.stripe, 'POST', 'checkout/sessions', {
+        mode: 'subscription',
+        'line_items[0][price]': price,
+        'line_items[0][quantity]': '1',
+        client_reference_id: a.id,
+        'subscription_data[metadata][account_id]': a.id,
+        'metadata[account_id]': a.id,
+        ...(a.stripe_customer ? { customer: a.stripe_customer } : { customer_email: a.email }),
+        allow_promotion_codes: 'true',
+        locale: 'fr',
+        success_url: `${origin}/paiement/ok`,
+        cancel_url: `${origin}/paiement/annule`,
+      });
+      return json(200, { url: session.url });
+    }
+
+    case 'POST /v1/billing/portal': {
+      const a = await authed();
+      if (!d.stripe || !a.stripe_customer) throw new HttpError(400, 'Aucun paiement enregistré pour ce compte.');
+      const p = await stripeApi(d.stripe, 'POST', 'billing_portal/sessions', {
+        customer: a.stripe_customer,
+        locale: 'fr',
+        return_url: `${new URL(req.url).origin}/paiement/retour`,
+      });
+      return json(200, { url: p.url });
     }
 
     case 'GET /v1/license': {
@@ -345,11 +409,44 @@ export async function extend(db: DB, accountId: string, plan: Exclude<Plan, 'fre
 
 /** Abonnement tel que l'appli l'affiche (offre gratuite une fois la période passée). */
 function view(s: Sub | null, now: number) {
+  const billing = s?.provider === 'stripe'; // « Gérer le paiement » disponible
   if (!s || s.period_end <= now || !isPaidPlan(s.plan)) {
-    return { plan: 'free' as Plan, status: 'free', trial: false, auto_renew: false, period_end: 0 };
+    return { plan: 'free' as Plan, status: 'free', trial: false, auto_renew: false, period_end: 0, billing };
   }
   const status = s.trial ? 'trial' : s.auto_renew ? 'active' : 'canceled';
-  return { plan: s.plan as Plan, status, trial: !!s.trial, auto_renew: !!s.auto_renew, period_end: s.period_end };
+  return { plan: s.plan as Plan, status, trial: !!s.trial, auto_renew: !!s.auto_renew, period_end: s.period_end, billing };
+}
+
+/** Événements Stripe : paiement, renouvellement, résiliation, changement d'offre. */
+async function stripeWebhook(req: Request, d: Deps, now: number): Promise<Response> {
+  if (!d.stripe) return json(404, { error: 'Introuvable.' });
+  const raw = await req.text();
+  if (!(await verifyWebhook(raw, req.headers.get('stripe-signature') ?? '', d.stripe.webhookSecret, now))) {
+    return json(400, { error: 'Signature invalide.' });
+  }
+  let event: any;
+  try {
+    event = JSON.parse(raw);
+  } catch {
+    return json(400, { error: 'Événement illisible.' });
+  }
+  const subId = subscriptionOf(event);
+  if (subId) await syncSubscription(d.stripe, d.db, subId, now); // une erreur : Stripe renverra l'événement
+  return json(200, { received: true });
+}
+
+/** Pages de retour après la page de paiement Stripe (ouverte dans le navigateur). */
+function paymentPage(path: string): Response {
+  const [title, text] =
+    path === '/paiement/ok'
+      ? ['Paiement reçu', 'Merci ! Ton abonnement est actif. Retourne dans l\'appli Vigix : tes sites passent sur la nouvelle offre dans la minute.']
+      : path === '/paiement/annule'
+        ? ['Paiement annulé', 'Rien n\'a été prélevé. Tu peux fermer cette page et retourner dans l\'appli Vigix.']
+        : ['C\'est noté', 'Tu peux fermer cette page et retourner dans l\'appli Vigix.'];
+  const html = `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vigix · ${title}</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0F0E13;color:#EEEDF2;font:16px system-ui,sans-serif">
+<main style="max-width:420px;padding:32px;text-align:center"><div style="font-size:44px;color:#8B7CFF">V</div><h1 style="font-size:22px">${title}</h1><p style="color:#9A97A8;line-height:1.5">${text}</p></main></body></html>`;
+  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 
 async function body(req: Request): Promise<Record<string, unknown>> {

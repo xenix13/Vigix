@@ -14,3 +14,6 @@ export const DAY = 24 * 3600;
 export const PERIOD = 31 * DAY; // un mois d'abonnement
 export const TRIAL = 15 * DAY; // essai à la création du compte
 export const TRIAL_PLAN: Plan = 'complete';
+
+// Prix affichés (en euros, par période de 31 jours). Les vrais prix sont ceux de Stripe.
+export const PRICES_EUR: Record<Exclude<Plan, 'free'>, number> = { network: 4, protect: 4, complete: 6 };

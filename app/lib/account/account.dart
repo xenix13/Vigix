@@ -54,13 +54,39 @@ String planName(String plan) => switch (plan) {
   _ => 'Gratuite',
 };
 
+/// Offre proposée à l'achat (GET /v1/plans).
+class PlanOffer {
+  final String plan;
+  final num priceEur;
+  final int periodDays;
+  final bool available;
+
+  const PlanOffer({required this.plan, required this.priceEur, this.periodDays = 31, this.available = true});
+
+  factory PlanOffer.fromJson(Map<String, dynamic> j) => PlanOffer(
+    plan: j['plan'] as String? ?? '',
+    priceEur: j['price_eur'] as num? ?? 0,
+    periodDays: (j['period_days'] as num?)?.toInt() ?? 31,
+    available: j['available'] == true,
+  );
+
+  String get price => '${priceEur == priceEur.roundToDouble() ? priceEur.toInt() : priceEur} €';
+
+  String get description => switch (plan) {
+    'network' => 'Carte du réseau avec les flux, journaux, globe, pile d\'agents, hôtes illimités.',
+    'protect' => 'Sécurité du réseau (nouvel appareil, usurpation, DHCP, DNS), pile d\'agents, hôtes illimités.',
+    _ => 'Tout Network et Protect réunis.',
+  };
+}
+
 /// Abonnement du compte : essai, actif (renouvelé), résilié (jusqu'à la fin de la période) ou gratuit.
 class Subscription {
   final String plan;
   final String status; // trial | active | canceled | free
   final DateTime? periodEnd;
+  final bool billing; // payé par carte (Stripe) : « Gérer le paiement » disponible
 
-  const Subscription({this.plan = 'free', this.status = 'free', this.periodEnd});
+  const Subscription({this.plan = 'free', this.status = 'free', this.periodEnd, this.billing = false});
 
   factory Subscription.fromJson(Map<String, dynamic> j) {
     final end = (j['period_end'] as num?)?.toInt() ?? 0;
@@ -68,6 +94,7 @@ class Subscription {
       plan: j['plan'] as String? ?? 'free',
       status: j['status'] as String? ?? 'free',
       periodEnd: end > 0 ? DateTime.fromMillisecondsSinceEpoch(end * 1000) : null,
+      billing: j['billing'] == true,
     );
   }
 
@@ -75,7 +102,10 @@ class Subscription {
     'plan': plan,
     'status': status,
     'period_end': (periodEnd?.millisecondsSinceEpoch ?? 0) ~/ 1000,
+    'billing': billing,
   };
+
+  String get _key => '$plan|$status|${periodEnd?.millisecondsSinceEpoch}';
 
   bool get trial => status == 'trial';
 
@@ -389,6 +419,40 @@ class AccountService extends ChangeNotifier {
   Future<void> resume() async {
     subscription = Subscription.fromJson(await _call('POST', '/v1/subscription/resume', auth: true));
     await refresh();
+  }
+
+  /// Offres en vente ; vide si le paiement en ligne n'est pas encore ouvert.
+  Future<List<PlanOffer>> plans() async {
+    final j = await _call('GET', '/v1/plans');
+    if (j['payment'] != true) return const [];
+    return [
+      for (final p in j['plans'] as List<dynamic>? ?? [])
+        if (PlanOffer.fromJson(p as Map<String, dynamic>) case final o when o.available) o,
+    ];
+  }
+
+  /// Page de paiement Stripe pour cette offre (à ouvrir dans le navigateur).
+  Future<String> checkoutUrl(String plan) async =>
+      (await _call('POST', '/v1/billing/checkout', auth: true, body: {'plan': plan}))['url'] as String;
+
+  /// Espace Stripe : carte, factures, changement d'offre.
+  Future<String> portalUrl() async =>
+      (await _call('POST', '/v1/billing/portal', auth: true, body: {}))['url'] as String;
+
+  /// Retour du navigateur après un paiement : Stripe prévient le serveur en
+  /// quelques secondes. Dès que l'abonnement a changé, la nouvelle licence part
+  /// vers les sites. Renvoie vrai si quelque chose a changé.
+  Future<bool> afterPayment({int tries = 6, Duration every = const Duration(seconds: 3)}) async {
+    final before = subscription._key;
+    for (var i = 0; i < tries; i++) {
+      if (i > 0) await Future<void>.delayed(every);
+      await refresh();
+      if (subscription._key != before) {
+        await pushTo(store?.sites ?? const []);
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Licence à jour et état de l'abonnement.
