@@ -117,7 +117,21 @@ jobs:
       - run: flutter pub get
       - name: Tests
         run: flutter test
+      - name: Clé de signature Android
+        env:
+          KS: ${{ secrets.VIGIX_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::error::Secret VIGIX_ANDROID_KEYSTORE_BASE64 absent : sans clé fixe, Android refuse de mettre l'appli à jour (voir docs/android-signature.md)"
+            exit 1
+          fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/vigix.jks"
+          echo "VIGIX_ANDROID_KEYSTORE=$RUNNER_TEMP/vigix.jks" >> "$GITHUB_ENV"
       - name: "APK (un par type de processeur, plus léger)"
+        env:
+          VIGIX_ANDROID_STORE_PASSWORD: ${{ secrets.VIGIX_ANDROID_STORE_PASSWORD }}
+          VIGIX_ANDROID_KEY_PASSWORD: ${{ secrets.VIGIX_ANDROID_KEY_PASSWORD }}
+          VIGIX_ANDROID_KEY_ALIAS: ${{ vars.VIGIX_ANDROID_KEY_ALIAS || 'vigix' }}
         run: |
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm \
             --build-name=${{ inputs.version }} --build-number=${{ github.run_number }} \
@@ -125,6 +139,12 @@ jobs:
             --dart-define=VIGIX_ACCOUNTS_URL=${{ vars.VIGIX_ACCOUNTS_URL }}
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../vigix-android.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../vigix-android-armv7.apk
+          # Vérifie que l'APK porte bien la clé fixe (et pas une clé de débogage).
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs ../vigix-android.apk | grep -i "certificate DN" | tee /dev/stderr | grep -qv "Android Debug"
+      - name: Nettoyage de la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/vigix.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: android

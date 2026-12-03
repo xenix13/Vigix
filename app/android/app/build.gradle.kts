@@ -30,11 +30,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // Clé de signature fixe : Android n'accepte une mise à jour que si elle est signée
+    // par la même clé que l'appli installée. La CI la reçoit par des secrets GitHub
+    // (voir docs/android-signature.md) ; sans eux (développement), clé de débogage.
+    val keystore = System.getenv("VIGIX_ANDROID_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    signingConfigs {
+        if (keystore != null && keystore.exists()) {
+            create("release") {
+                storeFile = keystore
+                storePassword = System.getenv("VIGIX_ANDROID_STORE_PASSWORD")
+                keyAlias = System.getenv("VIGIX_ANDROID_KEY_ALIAS") ?: "vigix"
+                keyPassword = System.getenv("VIGIX_ANDROID_KEY_PASSWORD") ?: System.getenv("VIGIX_ANDROID_STORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }
