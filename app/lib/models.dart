@@ -847,3 +847,51 @@ class GeoView {
     );
   }
 }
+
+/// Appareil vu sur le réseau par Protect.
+class ProtectDevice {
+  final String mac, vendor;
+  final List<String> ips;
+  final DateTime first, last;
+  final bool approved, private;
+
+  const ProtectDevice({
+    required this.mac,
+    this.vendor = '',
+    this.ips = const [],
+    required this.first,
+    required this.last,
+    this.approved = false,
+    this.private = false,
+  });
+
+  factory ProtectDevice.fromJson(Map<String, dynamic> j) {
+    DateTime t(Object? v) => DateTime.fromMillisecondsSinceEpoch(((v as num?)?.toInt() ?? 0) * 1000);
+    return ProtectDevice(
+      mac: j['mac'] as String? ?? '',
+      vendor: j['vendor'] as String? ?? '',
+      ips: [for (final ip in j['ips'] as List<dynamic>? ?? []) '$ip'],
+      first: t(j['first']),
+      last: t(j['last']),
+      approved: j['approved'] as bool? ?? false,
+      private: j['private'] as bool? ?? false,
+    );
+  }
+
+  String get ip => ips.isEmpty ? '' : ips.first;
+}
+
+/// Réponse de /api/protect.
+class ProtectView {
+  final bool enabled;
+  final DateTime? learningUntil;
+  final List<ProtectDevice> devices;
+
+  const ProtectView({this.enabled = false, this.learningUntil, this.devices = const []});
+
+  factory ProtectView.fromJson(Map<String, dynamic> j) => ProtectView(
+    enabled: j['enabled'] as bool? ?? false,
+    learningUntil: DateTime.tryParse(j['learning_until'] as String? ?? '')?.toLocal(),
+    devices: [for (final d in j['devices'] as List<dynamic>? ?? []) ProtectDevice.fromJson(d as Map<String, dynamic>)],
+  );
+}

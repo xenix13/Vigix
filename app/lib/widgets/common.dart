@@ -12,6 +12,7 @@ String moduleName(String check) => switch (check) {
   'services' => 'Services Windows',
   'cible' => 'Appareils',
   'journaux' => 'Journaux',
+  'protect' => 'Sécurité du réseau',
   _ => check,
 };
 
@@ -23,6 +24,7 @@ IconData moduleIcon(String check) => switch (check) {
   'mises à jour' => Icons.system_update_alt,
   'services' => Icons.settings_applications_outlined,
   'journaux' => Icons.receipt_long_outlined,
+  'protect' => Icons.shield_outlined,
   _ => Icons.circle_outlined,
 };
 

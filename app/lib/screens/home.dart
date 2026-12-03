@@ -16,6 +16,7 @@ import 'devices.dart';
 import 'machines.dart';
 import 'map.dart';
 import 'logs.dart';
+import 'security.dart';
 import 'about.dart';
 import '../update/update_check.dart';
 import '../theme/palette.dart';
@@ -262,6 +263,25 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             actions: [
+              ListenableBuilder(
+                listenable: ctrl,
+                builder: (context, _) {
+                  final issues = securityIssues(ctrl.status?.results ?? const []);
+                  return IconButton(
+                    tooltip: 'Sécurité',
+                    icon: Badge(
+                      isLabelVisible: issues.isNotEmpty,
+                      label: Text('${issues.length}'),
+                      backgroundColor: issues.any((r) => r.status == Status.critical) ? Vx.critical : Vx.warning,
+                      child: const Icon(Icons.shield_outlined),
+                    ),
+                    onPressed: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SecurityScreen(site: site)));
+                      ctrl.refresh();
+                    },
+                  );
+                },
+              ),
               IconButton(
                 tooltip: 'Journaux',
                 icon: const Icon(Icons.receipt_long_outlined),

@@ -131,6 +131,15 @@ class VigixApi {
     return j == null ? const GeoView() : GeoView.fromJson(j);
   }
 
+  /// Sécurité du réseau : appareils vus par le hub.
+  Future<ProtectView> protect() async {
+    final j = await _call('GET', '/api/protect') as Map<String, dynamic>?;
+    return j == null ? const ProtectView() : ProtectView.fromJson(j);
+  }
+
+  /// Reconnaît un appareil : son alerte « nouvel appareil » disparaît.
+  Future<void> approveDevice(String mac) => _call('POST', '/api/protect/approve', payload: {'mac': mac});
+
   /// Recherche dans les journaux du site (le hub rassemble ceux de tous les agents).
   Future<LogResult> logs({String query = '', DateTime? since, DateTime? until, int limit = 200}) async {
     final q = <String, String>{

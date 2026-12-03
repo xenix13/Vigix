@@ -1,4 +1,5 @@
 import '../screens/logs.dart';
+import '../screens/security.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -82,6 +83,19 @@ class _ItemSheetState extends State<_ItemSheet> {
               ),
               const SizedBox(height: 12),
               Text(r.message, style: t.bodyMedium),
+              if (r.check == 'protect') ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.shield_outlined, size: 18),
+                    label: const Text('Ouvrir Sécurité'),
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute(builder: (_) => SecurityScreen(site: widget.ctrl.site))),
+                  ),
+                ),
+              ],
               if (r.check == 'journaux') ...[
                 const SizedBox(height: 8),
                 Align(

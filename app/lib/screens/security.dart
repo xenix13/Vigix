@@ -1,0 +1,436 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../models.dart';
+import '../theme/palette.dart';
+import '../widgets/common.dart';
+
+/// Écran Sécurité (Protect) : état du réseau, points à traiter, contrôles et appareils.
+class SecurityScreen extends StatefulWidget {
+  final Site site;
+  const SecurityScreen({super.key, required this.site});
+
+  @override
+  State<SecurityScreen> createState() => _SecurityScreenState();
+}
+
+enum _Filter { recent, all }
+
+class _SecurityScreenState extends State<SecurityScreen> {
+  late final VigixApi _api = VigixApi(widget.site);
+  ProtectView? _view;
+  List<Result> _results = [];
+  bool _loading = true;
+  String? _error;
+  _Filter _filter = _Filter.recent;
+  final Set<String> _busy = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = _view == null;
+      _error = null;
+    });
+    try {
+      final view = await _api.protect();
+      final results = await _api
+          .status()
+          .then((s) => s.results.where((r) => r.check == 'protect').toList())
+          .catchError((_) => <Result>[]);
+      if (!mounted) return;
+      setState(() {
+        _view = view;
+        _results = results;
+        _loading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _approve(String mac) async {
+    setState(() => _busy.add(mac));
+    try {
+      await _api.approveDevice(mac);
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _busy.remove(mac));
+    }
+  }
+
+  Result? get _summary => _results.where((r) => r.labels['kind'] == 'summary').firstOrNull;
+  List<Result> get _issues => securityIssues(_results);
+
+  Set<String> get _newMacs => {
+    for (final r in _results)
+      if (r.labels['kind'] == 'new_device') r.labels['mac'] ?? '',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Sécurité'),
+        actions: [IconButton(tooltip: 'Actualiser', icon: const Icon(Icons.refresh), onPressed: _load)],
+      ),
+      body: _body(context),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return ErrorView(error: _error, onRetry: _load);
+    final view = _view!;
+    final locked = _summary?.labels['locked'] == 'true';
+    if (!view.enabled) {
+      return _Notice(
+        icon: Icons.shield_outlined,
+        title: 'Surveillance inactive',
+        text:
+            'La sécurité du réseau tourne sur le hub du site. Active le hub sur un agent '
+            '(hub.enabled dans sa configuration) pour surveiller le réseau.',
+      );
+    }
+    if (locked) {
+      return _Notice(
+        icon: Icons.lock_outline,
+        title: 'Offre Protect',
+        text:
+            'Nouvel appareil, usurpation de la passerelle, DHCP pirate, DNS détourné : '
+            'cette surveillance est incluse dans les offres Protect et Complète.',
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          _Header(issues: _issues, summary: _summary, learningUntil: view.learningUntil),
+          if (_issues.isNotEmpty) ...[const SectionTitle('À traiter'), for (final r in _issues) _issueCard(r)],
+          const SectionTitle('Contrôles'),
+          Card(child: Column(children: [for (final c in _controls()) c])),
+          const SectionTitle('Appareils'),
+          _deviceFilter(view),
+          const SizedBox(height: 8),
+          ..._deviceList(view),
+        ],
+      ),
+    );
+  }
+
+  Widget _issueCard(Result r) {
+    final mac = r.labels['mac'] ?? '';
+    final isNew = r.labels['kind'] == 'new_device';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(_kindIcon(r.labels['kind']), color: r.status.color, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(isNew ? 'Nouvel appareil' : r.shortTarget, style: Theme.of(context).textTheme.titleSmall),
+                ),
+                if (isNew)
+                  Text(
+                    mac,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Vx.muted),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(r.message, style: const TextStyle(color: Vx.muted, height: 1.35)),
+            if (isNew && mac.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _busy.contains(mac) ? null : () => _approve(mac),
+                  icon: const Icon(Icons.check, size: 18),
+                  label: const Text('C\'est à moi'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Les quatre contrôles permanents, avec l'état du moment.
+  List<Widget> _controls() {
+    Result? kind(String k) => _results.where((r) => r.labels['kind'] == k).firstOrNull;
+    final spoof = kind('arp_spoof') ?? kind('gateway_change');
+    final conflict = kind('ip_conflict');
+    final rows = [
+      (
+        Icons.router_outlined,
+        'Passerelle',
+        spoof?.status ?? Status.ok,
+        spoof == null ? 'Toujours le même appareil' : spoof.shortTarget,
+      ),
+      (
+        Icons.compare_arrows,
+        'Adresses IP',
+        conflict?.status ?? Status.ok,
+        conflict == null ? 'Aucun conflit' : conflict.shortTarget,
+      ),
+      _row(kind('dhcp'), Icons.dns_outlined, 'Serveur DHCP'),
+      _row(kind('dns'), Icons.travel_explore, 'Résolution DNS'),
+    ];
+    return [
+      for (final (i, (icon, title, status, text)) in rows.indexed) ...[
+        if (i > 0) const Divider(height: 1, indent: 56),
+        ListTile(
+          leading: Icon(icon, color: Vx.muted),
+          title: Text(title),
+          subtitle: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: Icon(status.icon, color: status.color, size: 20),
+        ),
+      ],
+    ];
+  }
+
+  (IconData, String, Status, String) _row(Result? r, IconData icon, String title) =>
+      (icon, title, r?.status ?? Status.unknown, r?.message ?? 'Premier contrôle dans quelques minutes');
+
+  Widget _deviceFilter(ProtectView view) {
+    final recent = _recent(view).length;
+    return SegmentedButton<_Filter>(
+      segments: [
+        ButtonSegment(value: _Filter.recent, label: Text('Récents ($recent)')),
+        ButtonSegment(value: _Filter.all, label: Text('Tous (${view.devices.length})')),
+      ],
+      selected: {_filter},
+      showSelectedIcon: false,
+      onSelectionChanged: (s) => setState(() => _filter = s.first),
+    );
+  }
+
+  /// Arrivés depuis moins de 7 jours, ou pas encore reconnus.
+  List<ProtectDevice> _recent(ProtectView view) {
+    final since = DateTime.now().subtract(const Duration(days: 7));
+    final fresh = _newMacs;
+    return view.devices.where((d) => d.first.isAfter(since) || fresh.contains(d.mac)).toList();
+  }
+
+  List<Widget> _deviceList(ProtectView view) {
+    final list = _filter == _Filter.recent ? _recent(view) : view.devices;
+    if (list.isEmpty) {
+      return [
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(
+            child: Text('Aucun appareil arrivé cette semaine.', style: TextStyle(color: Vx.muted)),
+          ),
+        ),
+      ];
+    }
+    final fresh = _newMacs;
+    return [
+      Card(
+        child: Column(
+          children: [
+            for (final (i, d) in list.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 56),
+              _DeviceTile(
+                device: d,
+                isNew: fresh.contains(d.mac),
+                busy: _busy.contains(d.mac),
+                onApprove: () => _approve(d.mac),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+/// Points à traiter : constats de Protect qui ne sont pas « ok », le plus grave d'abord.
+List<Result> securityIssues(List<Result> results) =>
+    results
+        .where(
+          (r) =>
+              r.check == 'protect' &&
+              r.labels['kind'] != 'summary' &&
+              r.status != Status.ok &&
+              !(r.muted && r.status == Status.unknown),
+        )
+        .toList()
+      ..sort((a, b) => b.status.severity.compareTo(a.status.severity));
+
+IconData _kindIcon(String? kind) => switch (kind) {
+  'new_device' => Icons.devices_other,
+  'arp_spoof' => Icons.gpp_bad_outlined,
+  'gateway_change' => Icons.router_outlined,
+  'ip_conflict' => Icons.compare_arrows,
+  'dhcp' => Icons.dns_outlined,
+  'dns' => Icons.travel_explore,
+  _ => Icons.shield_outlined,
+};
+
+class _Header extends StatelessWidget {
+  final List<Result> issues;
+  final Result? summary;
+  final DateTime? learningUntil;
+  const _Header({required this.issues, required this.summary, required this.learningUntil});
+
+  @override
+  Widget build(BuildContext context) {
+    final worst = issues.isEmpty ? Status.ok : issues.first.status;
+    final learning = learningUntil != null;
+    final color = learning && issues.isEmpty ? Vx.accent : worst.color;
+    final title = switch ((issues.length, learning)) {
+      (0, true) => 'Apprentissage du réseau',
+      (0, false) => 'Réseau sous surveillance',
+      (1, _) => '1 point à vérifier',
+      (final n, _) => '$n points à vérifier',
+    };
+    final sub = learning
+        ? 'Vigix découvre les appareils habituels jusqu\'au ${_date(learningUntil!)}. '
+              'Les alertes commenceront ensuite.'
+        : summary?.message ?? '';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [color.withValues(alpha: 0.18), Vx.panel],
+        ),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.16), shape: BoxShape.circle),
+            child: Icon(
+              worst == Status.ok ? (learning ? Icons.radar : Icons.verified_user_outlined) : Icons.gpp_maybe_outlined,
+              color: color,
+              size: 28,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                if (sub.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(sub, style: const TextStyle(color: Vx.muted, height: 1.35)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceTile extends StatelessWidget {
+  final ProtectDevice device;
+  final bool isNew, busy;
+  final VoidCallback onApprove;
+  const _DeviceTile({required this.device, required this.isNew, required this.busy, required this.onApprove});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = device;
+    final name = d.vendor.isNotEmpty
+        ? d.vendor
+        : d.private
+        ? 'Adresse privée'
+        : 'Fabricant inconnu';
+    return ListTile(
+      leading: Icon(d.private ? Icons.smartphone : Icons.devices_other, color: isNew ? Vx.warning : Vx.muted),
+      title: Row(
+        children: [
+          Flexible(child: Text(name, overflow: TextOverflow.ellipsis)),
+          if (isNew) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: Vx.warning.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text('Nouveau', style: TextStyle(color: Vx.warning, fontSize: 11)),
+            ),
+          ],
+        ],
+      ),
+      subtitle: Text(
+        '${d.ip}  ·  ${d.mac}\nArrivé ${_since(d.first)} · vu ${_since(d.last)}',
+        style: const TextStyle(height: 1.4),
+      ),
+      isThreeLine: true,
+      trailing: isNew
+          ? IconButton(
+              tooltip: 'C\'est à moi',
+              onPressed: busy ? null : onApprove,
+              icon: const Icon(Icons.check_circle_outline),
+            )
+          : null,
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  final IconData icon;
+  final String title, text;
+  const _Notice({required this.icon, required this.title, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 48, color: Vx.accent),
+          const SizedBox(height: 16),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Vx.muted, height: 1.4),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+String _date(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour}h${d.minute.toString().padLeft(2, '0')}';
+
+String _since(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 2) return 'à l\'instant';
+  if (d.inMinutes < 60) return 'il y a ${d.inMinutes} min';
+  if (d.inHours < 24) return 'il y a ${d.inHours} h';
+  if (d.inDays < 60) return 'il y a ${d.inDays} j';
+  return 'le ${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}/${t.year}';
+}

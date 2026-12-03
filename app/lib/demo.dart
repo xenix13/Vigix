@@ -1,5 +1,6 @@
 import 'demo_flows.dart';
 import 'demo_logs.dart';
+import 'demo_protect.dart';
 
 import 'dart:math' as math;
 
@@ -85,6 +86,8 @@ class Demo {
     }
     if (path == '/api/flows') return DemoFlows.view();
     if (path == '/api/geo') return DemoGeo.view();
+    if (path == '/api/protect') return DemoProtect.view();
+    if (path == '/api/protect/approve' && body != null) return DemoProtect.approve(body['mac'] as String);
     if (path.startsWith('/api/logs/patterns')) return DemoLogs.patterns(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/logs')) return DemoLogs.search(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);
@@ -145,6 +148,7 @@ class Demo {
     'host': 'pve',
     'collected_at': DateTime.now().toUtc().toIso8601String(),
     'results': [
+      ...DemoProtect.results(),
       _r('resources', 'cpu', 'ok', 'CPU à 12 %'),
       _r('resources', 'ram', 'ok', 'RAM utilisée à 61 %'),
       _r('resources', 'disque /', 'ok', 'Disque / rempli à 42 %'),
