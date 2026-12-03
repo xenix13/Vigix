@@ -1,7 +1,7 @@
 // Logique HTTP du serveur de comptes, indépendante de Cloudflare (testable sous Node).
 import { b64url, checkSecret, escrowOpen, escrowSeal, fromB64, hashSecret, randomCode, randomToken, sha256, same, signLicense } from './crypto.ts';
 import type { DB } from './db.ts';
-import { DAY, PERIOD, PLANS, PRICES_EUR, TRIAL, TRIAL_PLAN, isPaidPlan, type Plan } from './plans.ts';
+import { DAY, ENTERPRISE_EXTRA_EUR, MAX_SITES, PERIOD, PLANS, PRICES_EUR, TRIAL, TRIAL_PLAN, isPaidPlan, siteAllowance, type Plan } from './plans.ts';
 import { stripeApi, subscriptionOf, syncSubscription, verifyWebhook, type StripeConfig } from './stripe.ts';
 
 export interface Deps {
@@ -53,6 +53,7 @@ interface Sub {
   auto_renew: number;
   provider?: string | null;
   provider_ref?: string | null;
+  sites?: number;
 }
 
 export async function handle(req: Request, d: Deps): Promise<Response> {
@@ -276,9 +277,10 @@ async function route(req: Request, d: Deps): Promise<Response> {
     case 'GET /v1/plans':
       return json(200, {
         payment: !!d.stripe,
-        plans: (['network', 'protect', 'complete'] as const).map((p) => ({
+        plans: (['network', 'protect', 'complete', 'enterprise'] as const).map((p) => ({
           plan: p,
           price_eur: PRICES_EUR[p],
+          ...(p === 'enterprise' ? { extra_site_eur: ENTERPRISE_EXTRA_EUR, max_sites: MAX_SITES } : {}),
           period_days: PERIOD / DAY,
           features: PLANS[p].features,
           available: !!d.stripe?.prices[p],
@@ -311,12 +313,13 @@ async function route(req: Request, d: Deps): Promise<Response> {
       if (s?.provider === 'stripe' && s.auto_renew && s.period_end > now) {
         throw new HttpError(409, 'Tu as déjà un abonnement : change d\'offre ou de carte depuis « Gérer le paiement ».');
       }
+      const sites = plan === 'enterprise' ? siteCount(b.sites) : 1;
       await limit(`checkout:${a.id}`, 3600, 20, 'Trop de tentatives, réessaie plus tard.');
       const origin = new URL(req.url).origin;
       const session = await stripeApi(d.stripe, 'POST', 'checkout/sessions', {
         mode: 'subscription',
         'line_items[0][price]': price,
-        'line_items[0][quantity]': '1',
+        'line_items[0][quantity]': String(sites),
         client_reference_id: a.id,
         'subscription_data[metadata][account_id]': a.id,
         'metadata[account_id]': a.id,
@@ -327,6 +330,28 @@ async function route(req: Request, d: Deps): Promise<Response> {
         cancel_url: `${origin}/paiement/annule`,
       });
       return json(200, { url: session.url });
+    }
+
+    case 'POST /v1/billing/sites': {
+      // Entreprise : nombre de sites, facturé au prorata dès maintenant.
+      const a = await authed();
+      const s = await sub(a.id);
+      const sites = siteCount(b.sites);
+      if (!s || s.plan !== 'enterprise' || s.period_end <= now) throw new HttpError(400, 'Le nombre de sites se règle avec l\'offre Entreprise.');
+      if (s.provider === 'stripe' && s.provider_ref && d.stripe) {
+        const cur = await stripeApi(d.stripe, 'GET', `subscriptions/${encodeURIComponent(s.provider_ref)}`);
+        const item = cur.items?.data?.[0]?.id;
+        if (!item) throw new HttpError(500, 'Abonnement Stripe illisible.');
+        await stripeApi(d.stripe, 'POST', `subscriptions/${encodeURIComponent(s.provider_ref)}`, {
+          'items[0][id]': String(item),
+          'items[0][quantity]': String(sites),
+          proration_behavior: 'always_invoice',
+        });
+        await syncSubscription(d.stripe, db, s.provider_ref, now);
+      } else {
+        await db.prepare('UPDATE subscriptions SET sites = ? WHERE account_id = ?').bind(sites, a.id).run();
+      }
+      return json(200, view(await sub(a.id), now));
     }
 
     case 'POST /v1/billing/portal': {
@@ -341,33 +366,80 @@ async function route(req: Request, d: Deps): Promise<Response> {
     }
 
     case 'GET /v1/license': {
-      // Session de l'appli, ou clé de site (l'agent renouvelle seul sa licence).
+      // Session de l'appli (?site=…), ou clé de site (l'agent renouvelle seul sa licence).
       const a = await authed(true);
+      const tok = (req.headers.get('authorization') ?? '').slice(7).trim();
+      const byKey = await db.prepare('SELECT site FROM site_keys WHERE hash = ?').bind(await sha256(tok)).first<{ site: string }>();
+      const site = byKey?.site ?? new URL(req.url).searchParams.get('site') ?? '';
       const v = view(await sub(a.id), now);
-      const def = PLANS[v.plan];
+      // Site hors abonnement (ou non précisé) : licence gratuite.
+      const covered = site !== '' && v.plan !== 'free' && (await coverage(db, a.id, v.sites, site)).has(site);
+      const plan: Plan = covered ? v.plan : 'free';
+      const def = PLANS[plan];
       const info = {
         v: 2,
         account_id: a.id,
         email: a.email,
-        plan: v.plan,
-        trial: v.trial,
-        renews: v.auto_renew,
+        site,
+        plan,
+        trial: covered && v.trial,
+        renews: covered && v.auto_renew,
         max_hosts: def.maxHosts,
         features: def.features,
         issued: now,
-        expires: v.plan === 'free' ? now + LICENSE_TTL : Math.min(v.period_end, now + LICENSE_TTL),
+        expires: plan === 'free' ? now + LICENSE_TTL : Math.min(v.period_end, now + LICENSE_TTL),
       };
-      return json(200, { license: await signLicense(await d.signingKey(), info), ...info });
+      return json(200, { license: await signLicense(await d.signingKey(), info), ...info, covered });
     }
 
     case 'POST /v1/sites/key': {
+      // Une clé par site : redemandée (autre appareil, réappairage), elle remplace la précédente.
       const a = await authed();
+      const site = str(b.site, 100, 'Site invalide.');
+      const n = await db.prepare('SELECT COUNT(*) AS n FROM site_keys WHERE account_id = ?').bind(a.id).first<{ n: number }>();
+      const exists = await db.prepare('SELECT 1 AS x FROM site_keys WHERE account_id = ? AND site = ?').bind(a.id, site).first();
+      if (!exists && (n?.n ?? 0) >= MAX_SITES) throw new HttpError(400, 'Trop de sites sur ce compte.');
       const key = randomToken();
-      await db
-        .prepare('INSERT INTO site_keys (hash, account_id, label, created) VALUES (?, ?, ?, ?)')
-        .bind(await sha256(key), a.id, str(b.label ?? 'site', 100, 'Nom invalide.'), now)
-        .run();
+      const label = str(b.label ?? 'site', 100, 'Nom invalide.');
+      if (exists) {
+        await db.prepare('UPDATE site_keys SET hash = ?, label = ? WHERE account_id = ? AND site = ?').bind(await sha256(key), label, a.id, site).run();
+      } else {
+        await db.prepare('INSERT INTO site_keys (hash, account_id, site, label, covered, created) VALUES (?, ?, ?, ?, 0, ?)').bind(await sha256(key), a.id, site, label, now).run();
+      }
       return json(200, { key });
+    }
+
+    case 'GET /v1/sites': {
+      const a = await authed();
+      return json(200, await sitesView(db, a.id, view(await sub(a.id), now)));
+    }
+
+    case 'POST /v1/sites/cover': {
+      // Choisir les sites couverts par l'abonnement (l'appli : « couvrir ce site »).
+      const a = await authed();
+      const site = str(b.site, 100, 'Site invalide.');
+      const v = view(await sub(a.id), now);
+      const row = await db.prepare('SELECT covered FROM site_keys WHERE account_id = ? AND site = ?').bind(a.id, site).first<{ covered: number }>();
+      if (!row) throw new HttpError(404, 'Site inconnu : transmets-lui d\'abord la licence.');
+      if (b.covered === true) {
+        const cov = await coverage(db, a.id, v.sites, '');
+        if (!cov.has(site) && cov.size >= v.sites) {
+          throw new HttpError(409, v.sites === 0
+            ? 'Aucun abonnement en cours.'
+            : `Ton abonnement couvre ${v.sites} site${v.sites > 1 ? 's' : ''}, déjà pris : libère-en un, ou ajoute des sites (offre Entreprise).`);
+        }
+        await db.prepare('UPDATE site_keys SET covered = 1 WHERE account_id = ? AND site = ?').bind(a.id, site).run();
+      } else {
+        await db.prepare('UPDATE site_keys SET covered = 0 WHERE account_id = ? AND site = ?').bind(a.id, site).run();
+      }
+      return json(200, await sitesView(db, a.id, v));
+    }
+
+    case 'POST /v1/sites/remove': {
+      // Site retiré de l'appli : sa clé ne sert plus, sa place se libère.
+      const a = await authed();
+      await db.prepare('DELETE FROM site_keys WHERE account_id = ? AND site = ?').bind(a.id, str(b.site, 100, 'Site invalide.')).run();
+      return json(200, await sitesView(db, a.id, view(await sub(a.id), now)));
     }
 
     case 'DELETE /v1/account': {
@@ -385,7 +457,7 @@ async function route(req: Request, d: Deps): Promise<Response> {
       if (!a) throw new HttpError(404, 'Compte introuvable.');
       const plan = String(b.plan);
       if (!isPaidPlan(plan)) throw new HttpError(400, 'Offre inconnue.');
-      await extend(db, a.id, plan, now);
+      await extend(db, a.id, plan, now, plan === 'enterprise' ? siteCount(b.sites ?? 1) : 1);
       return json(200, view(await sub(a.id), now));
     }
   }
@@ -396,14 +468,14 @@ async function route(req: Request, d: Deps): Promise<Response> {
  * Ajoute une période payée de 31 jours. Même offre déjà en cours : la période
  * s'ajoute à la fin de la précédente ; sinon (essai, autre offre, échue) elle part d'aujourd'hui.
  */
-export async function extend(db: DB, accountId: string, plan: Exclude<Plan, 'free'>, now: number) {
+export async function extend(db: DB, accountId: string, plan: Exclude<Plan, 'free'>, now: number, sites = 1) {
   const s = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ?').bind(accountId).first<Sub>();
   const chain = s && !s.trial && s.plan === plan && s.period_end > now;
   const start = chain ? s.period_start : now;
   const end = chain ? s.period_end + PERIOD : now + PERIOD;
   await db
-    .prepare('INSERT OR REPLACE INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew) VALUES (?, ?, 0, ?, ?, 1)')
-    .bind(accountId, plan, start, end)
+    .prepare('INSERT OR REPLACE INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew, sites) VALUES (?, ?, 0, ?, ?, 1, ?)')
+    .bind(accountId, plan, start, end, sites)
     .run();
 }
 
@@ -411,10 +483,38 @@ export async function extend(db: DB, accountId: string, plan: Exclude<Plan, 'fre
 function view(s: Sub | null, now: number) {
   const billing = s?.provider === 'stripe'; // « Gérer le paiement » disponible
   if (!s || s.period_end <= now || !isPaidPlan(s.plan)) {
-    return { plan: 'free' as Plan, status: 'free', trial: false, auto_renew: false, period_end: 0, billing };
+    return { plan: 'free' as Plan, status: 'free', trial: false, auto_renew: false, period_end: 0, billing, sites: 0 };
   }
   const status = s.trial ? 'trial' : s.auto_renew ? 'active' : 'canceled';
-  return { plan: s.plan as Plan, status, trial: !!s.trial, auto_renew: !!s.auto_renew, period_end: s.period_end, billing };
+  const sites = siteAllowance(s.plan as Plan, s.sites ?? 1);
+  return { plan: s.plan as Plan, status, trial: !!s.trial, auto_renew: !!s.auto_renew, period_end: s.period_end, billing, sites };
+}
+
+/**
+ * Sites couverts par l'abonnement : ceux choisis (les plus anciens d'abord), dans la
+ * limite de l'offre. S'il reste de la place, le site demandé la prend.
+ */
+async function coverage(db: DB, accountId: string, allowance: number, want: string): Promise<Set<string>> {
+  const rows = await db.prepare('SELECT site, covered FROM site_keys WHERE account_id = ? ORDER BY created, site').bind(accountId).all<{ site: string; covered: number }>();
+  const list = rows.results ?? [];
+  const set = new Set(list.filter((r) => r.covered).slice(0, allowance).map((r) => r.site));
+  if (want && !set.has(want) && set.size < allowance && list.some((r) => r.site === want)) {
+    await db.prepare('UPDATE site_keys SET covered = 1 WHERE account_id = ? AND site = ?').bind(accountId, want).run();
+    set.add(want);
+  }
+  return set;
+}
+
+async function sitesView(db: DB, accountId: string, v: ReturnType<typeof view>) {
+  const cov = await coverage(db, accountId, v.sites, '');
+  const rows = await db.prepare('SELECT site, label FROM site_keys WHERE account_id = ? ORDER BY created, site').bind(accountId).all<{ site: string; label: string }>();
+  return { allowance: v.sites, sites: (rows.results ?? []).map((r) => ({ site: r.site, label: r.label, covered: cov.has(r.site) })) };
+}
+
+function siteCount(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_SITES) throw new HttpError(400, `Nombre de sites invalide (1 à ${MAX_SITES}).`);
+  return n;
 }
 
 /** Événements Stripe : paiement, renouvellement, résiliation, changement d'offre. */

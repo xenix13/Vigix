@@ -59,7 +59,7 @@ function setup() {
     sendCode: null,
     devMode: true,
     now: () => t,
-    stripe: { secret: 'sk_test', webhookSecret: WHSEC, prices: { network: 'price_net', protect: 'price_pro', complete: 'price_all' }, fetch: stripe.fetch },
+    stripe: { secret: 'sk_test', webhookSecret: WHSEC, prices: { network: 'price_net', protect: 'price_pro', complete: 'price_all', enterprise: 'price_ent' }, fetch: stripe.fetch },
   };
   const call = async (method: string, path: string, body?: unknown, token?: string) => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -90,8 +90,9 @@ test('offres et prix affichés', async () => {
   assert.equal(r.body.payment, true);
   assert.deepEqual(
     r.body.plans.map((p: any) => [p.plan, p.price_eur, p.period_days, p.available]),
-    [['network', 4, 31, true], ['protect', 4, 31, true], ['complete', 6, 31, true]],
+    [['network', 4, 31, true], ['protect', 4, 31, true], ['complete', 6, 31, true], ['enterprise', 6, 31, true]],
   );
+  assert.equal(r.body.plans[3].extra_site_eur, 4);
 });
 
 test('paiement : page Stripe, webhook signé, licence, résiliation et reprise', async () => {
@@ -113,7 +114,8 @@ test('paiement : page Stripe, webhook signé, licence, résiliation et reprise',
   assert.equal(await hook({ type: 'checkout.session.completed', data: { object: { subscription: 'sub_1' } } }), 200);
   let s = await call('GET', '/v1/subscription', undefined, token);
   assert.deepEqual([s.body.plan, s.body.status, s.body.period_end, s.body.billing], ['network', 'active', now() + 31 * DAY, true]);
-  const lic = await call('GET', '/v1/license', undefined, token);
+  await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token);
+  const lic = await call('GET', '/v1/license?site=maison', undefined, token);
   assert.equal(lic.body.plan, 'network');
   assert.equal(lic.body.renews, true);
 
@@ -186,4 +188,27 @@ test('pages de retour et paiement absent', async () => {
   assert.match(ok.body, /Paiement reçu/);
   assert.equal(subscriptionOf({ type: 'invoice.paid', data: { object: { subscription: { id: 'sub_3' } } } }), 'sub_3');
   assert.equal(await verifyWebhook('{}', 't=abc,v1=00', WHSEC, 0), false);
+});
+
+test('Entreprise : nombre de sites payé, modifiable, facturé au prorata', async () => {
+  const { call, hook, register, stripe } = setup();
+  const { token, id } = await register();
+  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'enterprise', sites: 0 }, token)).status, 400);
+  await call('POST', '/v1/billing/checkout', { plan: 'enterprise', sites: 5 }, token);
+  const p = stripe.calls.at(-1)!.params;
+  assert.deepEqual([p.get('line_items[0][price]'), p.get('line_items[0][quantity]')], ['price_ent', '5']);
+
+  const sub = stripe.newSub('sub_e', id, 'price_ent');
+  sub.items.data[0].quantity = 5;
+  sub.items.data[0].id = 'si_1';
+  await hook({ type: 'checkout.session.completed', data: { object: { subscription: 'sub_e' } } });
+  let s = await call('GET', '/v1/subscription', undefined, token);
+  assert.deepEqual([s.body.plan, s.body.sites], ['enterprise', 5]);
+
+  // 8 sites : quantité changée chez Stripe, au prorata.
+  stripe.subs.sub_e.items.data[0].quantity = 8; // ce que Stripe renverra après la mise à jour
+  s = await call('POST', '/v1/billing/sites', { sites: 8 }, token);
+  const up = stripe.calls.findLast((x) => x.method === 'POST' && x.path === 'subscriptions/sub_e')!.params;
+  assert.deepEqual([up.get('items[0][id]'), up.get('items[0][quantity]'), up.get('proration_behavior')], ['si_1', '8', 'always_invoice']);
+  assert.equal(s.body.sites, 8);
 });

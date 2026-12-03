@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   period_start INTEGER NOT NULL,        -- secondes Unix
   period_end   INTEGER NOT NULL,
   auto_renew   INTEGER NOT NULL,        -- 0 : résilié, s'arrête à period_end
+  sites        INTEGER NOT NULL DEFAULT 1, -- sites couverts (offre Entreprise : nombre acheté)
   provider     TEXT,                    -- 'stripe' (vide : essai ou activation manuelle)
   provider_ref TEXT                     -- identifiant de l'abonnement chez le prestataire
 );
@@ -43,13 +44,18 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires    INTEGER NOT NULL
 );
 
--- Clés de site : permettent à un agent de renouveler sa licence, et rien d'autre.
+-- Sites du compte et leurs clés : une clé permet à l'agent du site de renouveler
+-- sa licence, et rien d'autre. L'abonnement couvre un site (Entreprise : plusieurs) ;
+-- les autres reçoivent une licence gratuite.
 CREATE TABLE IF NOT EXISTS site_keys (
   hash       TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  site       TEXT NOT NULL,             -- identifiant du site dans l'appli (synchronisé entre appareils)
   label      TEXT NOT NULL,
+  covered    INTEGER NOT NULL DEFAULT 0, -- choisi pour être couvert par l'abonnement
   created    INTEGER NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS site_keys_site ON site_keys(account_id, site);
 
 -- Codes de réinitialisation du mot de passe (empreinte seulement).
 CREATE TABLE IF NOT EXISTS codes (

@@ -26,6 +26,7 @@ class _AccountScreenState extends State<AccountScreen> {
   String? _error;
   String? _info;
   Map<String, SiteLicense?> _sites = {};
+  SiteCoverage? _coverage;
   List<PlanOffer> _plans = [];
   bool _paying = false; // page de paiement ouverte dans le navigateur
   late final AppLifecycleListener _life = AppLifecycleListener(onResume: _back);
@@ -124,8 +125,55 @@ class _AccountScreenState extends State<AccountScreen> {
         out[s.id] = null;
       }
     }
-    if (mounted) setState(() => _sites = out);
+    SiteCoverage? cov;
+    if (_acc.signedIn) {
+      try {
+        cov = await _acc.coverage();
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _sites = out;
+        _coverage = cov;
+      });
+    }
   }
+
+  /// Nombre de sites pour l'offre Entreprise (achat ou changement).
+  Future<int?> _askSites(PlanOffer? offer, int initial) => showDialog<int>(
+    context: context,
+    builder: (_) => _SitesDialog(offer: offer, initial: initial),
+  );
+
+  Future<void> _pick(PlanOffer o) async {
+    var sites = 1;
+    if (o.multiSite) {
+      final n = await _askSites(o, widget.store.sites.where((s) => !s.demo).length.clamp(2, o.maxSites));
+      if (n == null) return;
+      sites = n;
+    }
+    await _openStripe(() => _acc.checkoutUrl(o.plan, sites: sites), payment: true);
+  }
+
+  Future<void> _changeSites() async {
+    final offer = _plans.where((p) => p.multiSite).firstOrNull;
+    final n = await _askSites(offer, _acc.subscription.sites);
+    if (n == null || n == _acc.subscription.sites) return;
+    await _run(
+      () async {
+        await _acc.setSites(n);
+        await _loadSites();
+      },
+      busy: 'Mise à jour de l\'abonnement…',
+      done: 'Abonnement : $n sites. Licences transmises.',
+    );
+  }
+
+  Future<void> _toggleCover(Site s, bool cover) => _run(() async {
+    final c = await _acc.cover(s, cover);
+    await _loadSites();
+    if (mounted) setState(() => _coverage = c);
+  }, done: cover ? '${s.name} profite de l\'abonnement.' : '${s.name} repasse en offre gratuite.');
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +240,16 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
           const SizedBox(height: 4),
           Text(line, style: t.bodyMedium?.copyWith(color: color)),
+          if (sub.plan == 'enterprise' && sub.status != 'free') ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Text('${sub.sites} sites couverts', style: t.bodyMedium),
+                const SizedBox(width: 4),
+                TextButton(onPressed: _busy ? null : _changeSites, child: const Text('Modifier')),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           if (sub.status == 'active' || sub.status == 'canceled')
             Wrap(
@@ -224,11 +282,7 @@ class _AccountScreenState extends State<AccountScreen> {
               style: t.bodyMedium?.copyWith(color: Vx.muted),
             ),
             const SizedBox(height: 8),
-            for (final o in _plans)
-              _PlanTile(
-                offer: o,
-                onPick: _busy ? null : () => _openStripe(() => _acc.checkoutUrl(o.plan), payment: true),
-              ),
+            for (final o in _plans) _PlanTile(offer: o, onPick: _busy ? null : () => _pick(o)),
             const SizedBox(height: 4),
             Text(
               'Paiement par carte avec Stripe, renouvelé tous les 31 jours jusqu\'à résiliation. '
@@ -277,6 +331,16 @@ class _AccountScreenState extends State<AccountScreen> {
         title: 'Licence sur tes sites',
         children: [
           if (sites.isEmpty) Text('Aucun site pour l\'instant.', style: t.bodyMedium),
+          if (_coverage != null && _coverage!.allowance > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                _coverage!.allowance == 1
+                    ? 'Ton abonnement couvre 1 site ; les autres restent en offre gratuite (3 hôtes).'
+                    : 'Ton abonnement couvre ${_coverage!.allowance} sites (${_coverage!.used} utilisés).',
+                style: t.bodySmall?.copyWith(color: Vx.muted),
+              ),
+            ),
           for (final s in sites)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
@@ -284,6 +348,18 @@ class _AccountScreenState extends State<AccountScreen> {
                 children: [
                   Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis)),
                   _siteState(t, _sites[s.id], loaded: _sites.containsKey(s.id)),
+                  if (_coverage case final c? when c.allowance > 0 && c.covered.containsKey(s.id))
+                    c.covered[s.id]!
+                        ? IconButton(
+                            tooltip: 'Libérer sa place (repasse en gratuit)',
+                            icon: const Icon(Icons.verified, color: Vx.ok, size: 20),
+                            onPressed: _busy ? null : () => _toggleCover(s, false),
+                          )
+                        : IconButton(
+                            tooltip: c.used < c.allowance ? 'Couvrir ce site' : 'Plus de place dans l\'abonnement',
+                            icon: const Icon(Icons.add_circle_outline, size: 20),
+                            onPressed: _busy || c.used >= c.allowance ? null : () => _toggleCover(s, true),
+                          ),
                 ],
               ),
             ),
@@ -842,6 +918,76 @@ class _PlanTile extends StatelessWidget {
               : FilledButton.tonal(onPressed: onPick, child: const Text('Choisir')),
         ],
       ),
+    );
+  }
+}
+
+/// Nombre de sites de l'offre Entreprise, avec le prix qui en découle.
+class _SitesDialog extends StatefulWidget {
+  final PlanOffer? offer;
+  final int initial;
+  const _SitesDialog({required this.offer, required this.initial});
+
+  @override
+  State<_SitesDialog> createState() => _SitesDialogState();
+}
+
+class _SitesDialogState extends State<_SitesDialog> {
+  late int _n = widget.initial.clamp(1, widget.offer?.maxSites ?? 500);
+
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.offer;
+    final max = o?.maxSites ?? 500;
+    return AlertDialog(
+      title: const Text('Nombre de sites'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton.filledTonal(
+                key: const Key('sites-minus'),
+                onPressed: _n > 1 ? () => setState(() => _n--) : null,
+                icon: const Icon(Icons.remove),
+              ),
+              SizedBox(
+                width: 72,
+                child: Text(
+                  '$_n',
+                  key: const Key('sites-count'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ),
+              IconButton.filledTonal(
+                key: const Key('sites-plus'),
+                onPressed: _n < max ? () => setState(() => _n++) : null,
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+          if (o != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              '${PlanOffer.euros(o.total(_n))} tous les ${o.periodDays} jours',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Vx.accentSoft),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${PlanOffer.euros(o.priceEur)} le premier site, ${PlanOffer.euros(o.extraSiteEur)} chacun en plus. '
+              'Un changement en cours de période est facturé au prorata.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Vx.muted, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+        FilledButton(onPressed: () => Navigator.pop(context, _n), child: const Text('Valider')),
+      ],
     );
   }
 }

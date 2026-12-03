@@ -91,9 +91,9 @@ export async function syncSubscription(cfg: StripeConfig, db: DB, subId: string,
   }
   await db
     .prepare(
-      "INSERT OR REPLACE INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew, provider, provider_ref) VALUES (?, ?, 0, ?, ?, ?, 'stripe', ?)",
+      "INSERT OR REPLACE INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew, provider, provider_ref, sites) VALUES (?, ?, 0, ?, ?, ?, 'stripe', ?, ?)",
     )
-    .bind(accountId, plan, start, periodEnd, renew, s.id)
+    .bind(accountId, plan, start, periodEnd, renew, s.id, plan === 'enterprise' ? Math.max(1, Number(item?.quantity ?? 1)) : 1)
     .run();
   if (s.customer) await db.prepare('UPDATE accounts SET stripe_customer = ? WHERE id = ?').bind(String(s.customer), accountId).run();
   return accountId;

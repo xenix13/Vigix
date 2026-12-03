@@ -51,6 +51,7 @@ String planName(String plan) => switch (plan) {
   'network' => 'Network',
   'protect' => 'Protect',
   'complete' => 'Complète',
+  'enterprise' => 'Entreprise',
   _ => 'Gratuite',
 };
 
@@ -60,22 +61,41 @@ class PlanOffer {
   final num priceEur;
   final int periodDays;
   final bool available;
+  final num extraSiteEur; // Entreprise : par site en plus du premier
+  final int maxSites;
 
-  const PlanOffer({required this.plan, required this.priceEur, this.periodDays = 31, this.available = true});
+  const PlanOffer({
+    required this.plan,
+    required this.priceEur,
+    this.periodDays = 31,
+    this.available = true,
+    this.extraSiteEur = 0,
+    this.maxSites = 1,
+  });
 
   factory PlanOffer.fromJson(Map<String, dynamic> j) => PlanOffer(
     plan: j['plan'] as String? ?? '',
     priceEur: j['price_eur'] as num? ?? 0,
     periodDays: (j['period_days'] as num?)?.toInt() ?? 31,
     available: j['available'] == true,
+    extraSiteEur: j['extra_site_eur'] as num? ?? 0,
+    maxSites: (j['max_sites'] as num?)?.toInt() ?? 1,
   );
 
-  String get price => '${priceEur == priceEur.roundToDouble() ? priceEur.toInt() : priceEur} €';
+  bool get multiSite => plan == 'enterprise';
+
+  static String euros(num v) => '${v == v.roundToDouble() ? v.toInt() : v.toStringAsFixed(2)} €';
+
+  String get price => multiSite ? '${euros(priceEur)} + ${euros(extraSiteEur)}/site' : euros(priceEur);
+
+  /// Prix d'une période pour n sites.
+  num total(int sites) => multiSite ? priceEur + extraSiteEur * (sites - 1) : priceEur;
 
   String get description => switch (plan) {
     'network' => 'Carte du réseau avec les flux, journaux, globe, pile d\'agents, hôtes illimités.',
     'protect' => 'Sécurité du réseau (nouvel appareil, usurpation, DHCP, DNS), pile d\'agents, hôtes illimités.',
-    _ => 'Tout Network et Protect réunis.',
+    'enterprise' => 'Tout Complète sur plusieurs sites : agences, clients d\'un prestataire. Au nombre de sites.',
+    _ => 'Tout Network et Protect réunis, pour un site.',
   };
 }
 
@@ -85,8 +105,9 @@ class Subscription {
   final String status; // trial | active | canceled | free
   final DateTime? periodEnd;
   final bool billing; // payé par carte (Stripe) : « Gérer le paiement » disponible
+  final int sites; // sites couverts par l'abonnement (Entreprise : nombre acheté)
 
-  const Subscription({this.plan = 'free', this.status = 'free', this.periodEnd, this.billing = false});
+  const Subscription({this.plan = 'free', this.status = 'free', this.periodEnd, this.billing = false, this.sites = 0});
 
   factory Subscription.fromJson(Map<String, dynamic> j) {
     final end = (j['period_end'] as num?)?.toInt() ?? 0;
@@ -95,6 +116,7 @@ class Subscription {
       status: j['status'] as String? ?? 'free',
       periodEnd: end > 0 ? DateTime.fromMillisecondsSinceEpoch(end * 1000) : null,
       billing: j['billing'] == true,
+      sites: (j['sites'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -103,9 +125,10 @@ class Subscription {
     'status': status,
     'period_end': (periodEnd?.millisecondsSinceEpoch ?? 0) ~/ 1000,
     'billing': billing,
+    'sites': sites,
   };
 
-  String get _key => '$plan|$status|${periodEnd?.millisecondsSinceEpoch}';
+  String get _key => '$plan|$status|${periodEnd?.millisecondsSinceEpoch}|$sites';
 
   bool get trial => status == 'trial';
 
@@ -432,8 +455,37 @@ class AccountService extends ChangeNotifier {
   }
 
   /// Page de paiement Stripe pour cette offre (à ouvrir dans le navigateur).
-  Future<String> checkoutUrl(String plan) async =>
-      (await _call('POST', '/v1/billing/checkout', auth: true, body: {'plan': plan}))['url'] as String;
+  Future<String> checkoutUrl(String plan, {int sites = 1}) async =>
+      (await _call('POST', '/v1/billing/checkout', auth: true, body: {'plan': plan, 'sites': sites}))['url'] as String;
+
+  /// Entreprise : nombre de sites (facturé au prorata). Les licences suivent.
+  Future<void> setSites(int sites) async {
+    subscription = Subscription.fromJson(await _call('POST', '/v1/billing/sites', auth: true, body: {'sites': sites}));
+    await _save();
+    notifyListeners();
+    await pushTo(store?.sites ?? const []);
+  }
+
+  /// Sites connus du compte, et lesquels l'abonnement couvre.
+  Future<SiteCoverage> coverage() async => SiteCoverage.fromJson(await _call('GET', '/v1/sites', auth: true));
+
+  /// Choisit si ce site profite de l'abonnement, puis lui transmet sa licence.
+  Future<SiteCoverage> cover(Site site, bool covered) async {
+    final c = SiteCoverage.fromJson(
+      await _call('POST', '/v1/sites/cover', auth: true, body: {'site': site.id, 'covered': covered}),
+    );
+    await pushTo(store?.sites ?? const []); // le site libéré repasse en gratuit, l'autre prend l'offre
+    return c;
+  }
+
+  /// Site retiré de l'appli : libère sa place dans l'abonnement.
+  Future<void> forgetSite(Site site) async {
+    if (!signedIn || site.demo) return;
+    try {
+      await _call('POST', '/v1/sites/remove', auth: true, body: {'site': site.id});
+      await store?.setGlobalPref('sitekey.${site.id}', '');
+    } catch (_) {}
+  }
 
   /// Espace Stripe : carte, factures, changement d'offre.
   Future<String> portalUrl() async =>
@@ -468,19 +520,21 @@ class AccountService extends ChangeNotifier {
   /// une clé qui permet à son agent de renouveler seul sa licence chaque jour.
   /// Renvoie les erreurs par nom de site.
   Future<Map<String, String>> pushTo(List<Site> sites) async {
-    final lic = _license;
     final errors = <String, String>{};
-    if (lic == null || accountId == null) return errors;
+    if (accountId == null || !signedIn) return errors;
     for (final s in sites.where((s) => !s.demo)) {
       try {
         final pref = 'sitekey.${s.id}';
-        final body = <String, String>{'license': lic};
         final known = store?.globalPref(pref) == accountId;
+        final body = <String, String>{};
         if (!known) {
-          final k = await _call('POST', '/v1/sites/key', auth: true, body: {'label': s.name});
+          final k = await _call('POST', '/v1/sites/key', auth: true, body: {'label': s.name, 'site': s.id});
           body['refresh_url'] = baseUrl;
           body['refresh_key'] = k['key'] as String;
         }
+        // Licence propre au site : l'offre s'il est couvert par l'abonnement, sinon gratuite.
+        final l = await _call('GET', '/v1/license?site=${Uri.encodeQueryComponent(s.id)}', auth: true);
+        body['license'] = l['license'] as String;
         await VigixApi(s).putLicense(body);
         if (!known) await store?.setGlobalPref(pref, accountId!);
       } catch (e) {
@@ -543,4 +597,22 @@ class AccountService extends ChangeNotifier {
     store?.removeListener(_onStore);
     super.dispose();
   }
+}
+
+/// Sites du compte côté serveur et couverture par l'abonnement (GET /v1/sites).
+class SiteCoverage {
+  final int allowance;
+  final Map<String, bool> covered; // identifiant du site → couvert
+
+  const SiteCoverage({this.allowance = 0, this.covered = const {}});
+
+  factory SiteCoverage.fromJson(Map<String, dynamic> j) => SiteCoverage(
+    allowance: (j['allowance'] as num?)?.toInt() ?? 0,
+    covered: {
+      for (final x in j['sites'] as List<dynamic>? ?? [])
+        (x as Map<String, dynamic>)['site'] as String: x['covered'] == true,
+    },
+  );
+
+  int get used => covered.values.where((c) => c).length;
 }

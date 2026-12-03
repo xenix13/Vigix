@@ -45,7 +45,8 @@ test('création de compte : essai de 15 jours sur l’offre complète, puis grat
   assert.equal(s.body.plan, 'complete');
   assert.equal(s.body.period_end, now() + 15 * DAY);
 
-  const l = await call('GET', '/v1/license', undefined, token);
+  await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token);
+  const l = await call('GET', '/v1/license?site=maison', undefined, token);
   const p = await verifyLicense(l.body.license);
   assert.equal(p.v, 2);
   assert.equal(p.plan, 'complete');
@@ -112,7 +113,8 @@ test('abonnement : 31 jours, renouvellement, résiliation puis gratuit sans grâ
   s = await admin({ email: 'moi@exemple.fr', plan: 'network' });
   assert.equal(s.body.period_end, end1 + 31 * DAY);
 
-  let p = await verifyLicense((await call('GET', '/v1/license', undefined, token)).body.license);
+  await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token);
+  let p = await verifyLicense((await call('GET', '/v1/license?site=maison', undefined, token)).body.license);
   assert.equal(p.plan, 'network');
   assert.equal(p.renews, true);
   assert.equal(p.trial, false);
@@ -120,7 +122,7 @@ test('abonnement : 31 jours, renouvellement, résiliation puis gratuit sans grâ
   s = await call('POST', '/v1/subscription/cancel', undefined, token);
   assert.equal(s.body.status, 'canceled');
   assert.equal(s.body.plan, 'network'); // reste actif jusqu'au bout de la période
-  p = await verifyLicense((await call('GET', '/v1/license', undefined, token)).body.license);
+  p = await verifyLicense((await call('GET', '/v1/license?site=maison', undefined, token)).body.license);
   assert.equal(p.renews, false);
   assert.equal(p.expires, Math.min(end1 + 31 * DAY, now() + 31 * DAY)); // jamais au-delà de la période payée
 
@@ -135,7 +137,7 @@ test('abonnement : 31 jours, renouvellement, résiliation puis gratuit sans grâ
 test("clé de site : l'agent renouvelle sa licence, et ne peut rien d'autre", async () => {
   const { call, register } = setup();
   const token = await register();
-  const key = (await call('POST', '/v1/sites/key', { label: 'Maison' }, token)).body.key;
+  const key = (await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token)).body.key;
   const l = await call('GET', '/v1/license', undefined, key);
   assert.equal(l.status, 200);
   assert.equal(l.body.plan, 'complete');
@@ -226,4 +228,51 @@ test('entrées invalides et créations de compte limitées', async () => {
   assert.equal((await call('POST', '/v1/auth/register', { email: 'a@b.fr', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 10 })).status, 400);
   for (let i = 0; i < 5; i++) await call('POST', '/v1/auth/register', { email: `u${i}@b.fr`, auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 }, undefined, '9.9.9.9');
   assert.equal((await call('POST', '/v1/auth/register', { email: 'u9@b.fr', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 }, undefined, '9.9.9.9')).status, 429);
+});
+
+test('sites : un site couvert (Complète), les autres en gratuit ; Entreprise en couvre plusieurs', async () => {
+  const { call, register } = setup();
+  const token = await register();
+  const keys: Record<string, string> = {};
+  for (const s of ['maison', 'bureau', 'parents']) {
+    keys[s] = (await call('POST', '/v1/sites/key', { label: s, site: s }, token)).body.key;
+  }
+  const plan = async (s: string) => (await call('GET', '/v1/license', undefined, keys[s])).body.plan;
+  // Essai (Complète) : un site, le premier qui demande.
+  assert.equal(await plan('bureau'), 'complete');
+  assert.equal(await plan('maison'), 'free');
+  assert.equal((await call('GET', '/v1/license', undefined, token)).body.plan, 'free', 'sans site : gratuit');
+  let v = await call('GET', '/v1/sites', undefined, token);
+  assert.equal(v.body.allowance, 1);
+  assert.deepEqual(v.body.sites.filter((x: any) => x.covered).map((x: any) => x.site), ['bureau']);
+
+  // Changer de site couvert : il faut d'abord libérer la place.
+  assert.equal((await call('POST', '/v1/sites/cover', { site: 'maison', covered: true }, token)).status, 409);
+  await call('POST', '/v1/sites/cover', { site: 'bureau', covered: false }, token);
+  assert.equal((await call('POST', '/v1/sites/cover', { site: 'maison', covered: true }, token)).status, 200);
+  assert.equal(await plan('maison'), 'complete');
+  assert.equal(await plan('bureau'), 'free');
+
+  // Clé redemandée par un autre appareil : remplace l'ancienne, même site, pas de place en plus.
+  const again = (await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token)).body.key;
+  assert.equal((await call('GET', '/v1/license', undefined, keys.maison)).status, 401);
+  assert.equal((await call('GET', '/v1/license', undefined, again)).body.plan, 'complete');
+  keys.maison = again;
+
+  // Entreprise, 3 sites : tous couverts.
+  await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'enterprise', sites: 3 }, 'admin-secret');
+  assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.sites, 3);
+  for (const s of ['maison', 'bureau', 'parents']) assert.equal(await plan(s), 'enterprise', s);
+  // Réduit à 2 : le dernier venu repasse en gratuit.
+  await call('POST', '/v1/billing/sites', { sites: 2 }, token);
+  v = await call('GET', '/v1/sites', undefined, token);
+  assert.equal(v.body.allowance, 2);
+  assert.equal(v.body.sites.filter((x: any) => x.covered).length, 2);
+  assert.equal((await call('POST', '/v1/billing/sites', { sites: 0 }, token)).status, 400);
+  // Site retiré : sa place se libère, sa clé ne sert plus.
+  const loser = v.body.sites.find((x: any) => !x.covered).site;
+  const winner = v.body.sites.find((x: any) => x.covered).site;
+  await call('POST', '/v1/sites/remove', { site: winner }, token);
+  assert.equal((await call('GET', '/v1/license', undefined, keys[winner])).status, 401);
+  assert.equal(await plan(loser), 'enterprise');
 });

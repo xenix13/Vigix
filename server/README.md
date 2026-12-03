@@ -45,8 +45,15 @@ est injoignable, ils gardent l'offre 14 jours ; s'il est résilié, ils passent 
 
 Le prélèvement automatique passe par **Stripe** (voir « Paiement par carte » plus bas) :
 l'appli ouvre la page de paiement Stripe, et Stripe prévient le serveur à chaque paiement,
-renouvellement, résiliation ou échec. Prix : Network 4 €, Protect 4 €, Complète 6 €,
-tous les 31 jours. Sans Stripe configuré, `POST /v1/admin/subscribe` reste possible (voir plus bas).
+renouvellement, résiliation ou échec. Prix : Network 4 €, Protect 4 €, Complète 6 €
+(un site, hôtes illimités), Entreprise 6 € le premier site puis 4 € par site en plus,
+tous les 31 jours.
+
+**Sites couverts.** La licence est propre à chaque site. L'abonnement couvre un site
+(Entreprise : le nombre acheté) ; les autres sites du compte reçoivent une licence
+gratuite (3 hôtes). Les places vont aux premiers sites qui demandent leur licence ;
+l'utilisateur choisit ensuite dans l'appli lesquels en profitent. Un site retiré de
+l'appli libère sa place. Sans Stripe configuré, `POST /v1/admin/subscribe` reste possible (voir plus bas).
 
 ## Routes
 
@@ -64,8 +71,10 @@ tous les 31 jours. Sans Stripe configuré, `POST /v1/admin/subscribe` reste poss
 | `POST /v1/billing/portal` | espace Stripe du client : carte, factures, changement d'offre |
 | `POST /v1/stripe/webhook` | événements Stripe (signature vérifiée) |
 | `GET /paiement/ok`, `/annule`, `/retour` | pages de retour après Stripe |
-| `GET /v1/license` | licence signée (session de l'appli ou clé de site) |
-| `POST /v1/sites/key` | clé de site pour un agent |
+| `GET /v1/license` | licence signée d'un site (clé du site, ou session de l'appli avec `?site=`) |
+| `POST /v1/sites/key` | clé d'un site pour son agent (une par site, remplacée si redemandée) |
+| `GET /v1/sites`, `POST /v1/sites/cover`, `POST /v1/sites/remove` | sites du compte, choix des sites couverts |
+| `POST /v1/billing/sites` | Entreprise : nombre de sites (prorata) |
 | `DELETE /v1/account` | suppression du compte |
 | `POST /v1/admin/subscribe` | paiement reçu (jeton `ADMIN_TOKEN`) |
 
@@ -128,11 +137,15 @@ exemple) : en attendant, tout fonctionne en **mode test** avec de fausses cartes
 2. **Catalogue de produits** → crée trois produits : « Vigix Network », « Vigix Protect »,
    « Vigix Complète ». Pour chacun, un prix **récurrent**, en EUR (4, 4 et 6), période
    **personnalisée : tous les 31 jours**. Note les trois identifiants `price_…`.
+   Puis un quatrième, « Vigix Entreprise », avec un prix récurrent de 31 jours au modèle
+   **par paliers, progressif** (« graduated ») : unités 1 à 1 → 6 €, unités 2 et plus → 4 €
+   chacune. Une unité = un site.
 3. Dans `wrangler.toml`, section `[vars]` :
    ```toml
    STRIPE_PRICE_NETWORK = "price_…"
    STRIPE_PRICE_PROTECT = "price_…"
    STRIPE_PRICE_COMPLETE = "price_…"
+   STRIPE_PRICE_ENTERPRISE = "price_…"
    ```
 4. **Développeurs → Webhooks → Ajouter une destination** : adresse
    `https://<adresse du serveur>/v1/stripe/webhook`, événements
@@ -161,6 +174,10 @@ l'ordre ou la répétition des événements n'a pas d'importance.
 curl -X POST https://<adresse>/v1/admin/subscribe \
   -H "Authorization: Bearer <ADMIN_TOKEN>" \
   -d '{"email":"client@exemple.fr","plan":"complete"}'
+# Entreprise, 5 sites
+curl -X POST https://<adresse>/v1/admin/subscribe \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -d '{"email":"client@exemple.fr","plan":"enterprise","sites":5}'
 
 # comptes et abonnements
 npx wrangler d1 execute vigix-accounts --remote --command \

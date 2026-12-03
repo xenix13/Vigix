@@ -229,6 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (name != null && name.isNotEmpty) await widget.store.rename(site, name);
     } else if (action == 'remove') {
       await widget.store.remove(site);
+      unawaited(_account.forgetSite(site)); // libère sa place dans l'abonnement
     }
   }
 

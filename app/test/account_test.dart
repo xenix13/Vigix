@@ -16,6 +16,8 @@ class FakeServer {
   final accounts = <String, Map<String, dynamic>>{}; // email → compte
   final sessions = <String, String>{}; // jeton → email
   final checkouts = <String>[];
+  final keys = <String>[]; // sites ayant reçu une clé
+  final covered = <String>{};
   int _n = 0;
 
   Future<(int, String)> call(String method, String url, {String? token, Object? body}) async {
@@ -33,6 +35,14 @@ class FakeServer {
             {'plan': 'network', 'price_eur': 4, 'period_days': 31, 'available': true},
             {'plan': 'protect', 'price_eur': 4, 'period_days': 31, 'available': true},
             {'plan': 'complete', 'price_eur': 6, 'period_days': 31, 'available': true},
+            {
+              'plan': 'enterprise',
+              'price_eur': 6,
+              'extra_site_eur': 4,
+              'max_sites': 500,
+              'period_days': 31,
+              'available': true,
+            },
           ],
         });
       case 'POST /v1/auth/prelogin':
@@ -95,8 +105,23 @@ class FakeServer {
         (acc['sub'] as Map)['status'] = 'canceled';
         return ok(acc['sub']);
       case 'POST /v1/billing/checkout':
-        checkouts.add(b['plan'] as String);
+        checkouts.add('${b['plan']}×${b['sites']}');
         return ok({'url': 'https://checkout.stripe.com/c/${b['plan']}'});
+      case 'POST /v1/billing/sites':
+        (acc['sub'] as Map)['sites'] = b['sites'];
+        return ok(acc['sub']);
+      case 'POST /v1/sites/key':
+        keys.add(b['site'] as String);
+        return ok({'key': 'cle-${b['site']}'});
+      case 'GET /v1/sites':
+      case 'POST /v1/sites/cover':
+        if (path.endsWith('cover')) b['covered'] == true ? covered.add(b['site'] as String) : covered.remove(b['site']);
+        return ok({
+          'allowance': (acc['sub'] as Map)['sites'] ?? 1,
+          'sites': [
+            for (final k in keys) {'site': k, 'label': k, 'covered': covered.contains(k)},
+          ],
+        });
       case 'POST /v1/billing/portal':
         return ok({'url': 'https://billing.stripe.com/p/1'});
       case 'GET /v1/license':
@@ -305,7 +330,43 @@ void main() {
     expect(find.text('Pour continuer après l\'essai :'), findsOneWidget);
     expect(find.text('4 € / 31 jours'), findsNWidgets(2));
     expect(find.text('6 € / 31 jours'), findsOneWidget);
-    expect(find.text('Choisir'), findsNWidgets(3));
+    expect(find.text('Choisir'), findsNWidgets(4));
+    expect(find.text('6 € + 4 €/site / 31 jours'), findsOneWidget);
+
+    // Entreprise : choix du nombre de sites, prix recalculé.
+    await tester.tap(find.text('Choisir').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Nombre de sites'), findsOneWidget);
+    expect(find.text('10 € tous les 31 jours'), findsOneWidget); // 2 sites par défaut
+    await tester.tap(find.byKey(const Key('sites-plus')));
+    await tester.pump();
+    expect(find.text('14 € tous les 31 jours'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+  });
+
+  test('sites : licence par site, couverture et nombre de sites Entreprise', () async {
+    final srv = FakeServer();
+    final (store, acc) = await app(srv, {});
+    await acc.register('moi@exemple.fr', 'mot de passe solide');
+    final maison = site('maison', 'Maison');
+    final errors = await acc.pushTo([maison]); // agent injoignable ici, mais clé demandée pour ce site
+    expect(errors.keys, ['Maison']);
+    expect(srv.keys, ['maison']);
+    var c = await acc.cover(maison, true);
+    expect([c.allowance, c.used, c.covered['maison']], [1, 1, true]);
+    srv.accounts['moi@exemple.fr']!['sub'] = <String, dynamic>{
+      'plan': 'enterprise',
+      'status': 'active',
+      'period_end': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 31 * 86400,
+      'sites': 3,
+    };
+    await acc.refreshSubscription();
+    await acc.setSites(5);
+    expect(acc.subscription.sites, 5);
+    c = await acc.coverage();
+    expect(c.allowance, 5);
+    expect(store.sites, isEmpty);
   });
 
   test('paiement : page Stripe, puis nouvelle offre détectée au retour', () async {
@@ -313,9 +374,18 @@ void main() {
     final (store, acc) = await app(srv, {});
     await acc.register('moi@exemple.fr', 'mot de passe solide');
     final plans = await acc.plans();
-    expect(plans.map((p) => '${p.plan} ${p.price}'), ['network 4 €', 'protect 4 €', 'complete 6 €']);
+    expect(plans.map((p) => '${p.plan} ${p.price}'), [
+      'network 4 €',
+      'protect 4 €',
+      'complete 6 €',
+      'enterprise 6 € + 4 €/site',
+    ]);
+    final ent = plans.last;
+    expect([ent.total(1), ent.total(5)], [6, 22]);
+    expect(await acc.checkoutUrl('enterprise', sites: 5), 'https://checkout.stripe.com/c/enterprise');
+    srv.checkouts.removeLast();
     expect(await acc.checkoutUrl('network'), 'https://checkout.stripe.com/c/network');
-    expect(srv.checkouts, ['network']);
+    expect(srv.checkouts, ['network×1']);
 
     // Rien de changé (paiement abandonné).
     expect(await acc.afterPayment(tries: 2, every: Duration.zero), isFalse);

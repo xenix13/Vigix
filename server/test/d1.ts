@@ -9,6 +9,7 @@ export function memoryDB(): DB & { raw: DatabaseSync } {
   const stmt = (sql: string, values: unknown[] = []): Stmt => ({
     bind: (...v) => stmt(sql, v),
     first: async <T>() => ((raw.prepare(sql).get(...(values as never[])) as T) ?? null),
+    all: async <T>() => ({ results: raw.prepare(sql).all(...(values as never[])) as T[] }),
     run: async () => ({ meta: { changes: Number(raw.prepare(sql).run(...(values as never[])).changes) } }),
   });
   return { raw, prepare: (sql) => stmt(sql) };
