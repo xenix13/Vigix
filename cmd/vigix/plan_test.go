@@ -19,7 +19,7 @@ func TestApplyPlan(t *testing.T) {
 		{Check: "protect", Target: "Surveillance du réseau", Labels: map[string]string{"locked": "true"}},
 	}
 	out := applyPlan(append([]check.Result(nil), in...), lic)
-	if len(out) != 2 || out[0].Check != "resources" || out[1].Labels["locked"] != "true" {
+	if len(out) != 3 || out[1].Check != "journaux" || out[2].Labels["locked"] != "true" {
 		t.Fatalf("gratuit : %+v", out)
 	}
 	if memberLimit(lic) != 2 {

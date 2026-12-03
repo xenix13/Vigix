@@ -9,8 +9,8 @@ import (
 
 // featureNames : offres qui incluent chaque fonction (message affiché par l'appli).
 var featureNames = map[string]string{
-	"network": "Journaux, flux réseau et carte du monde sont inclus dans les offres Network et Complète.",
-	"protect": "La sécurité du réseau est incluse dans les offres Protect et Complète.",
+	"network": "Les flux réseau et la carte du monde sont inclus dans les offres Network, Complète et Entreprise.",
+	"protect": "La sécurité du réseau est incluse dans les offres Protect, Complète et Entreprise.",
 	"stack":   "La pile d'agents (relève automatique) est incluse dans les offres payantes.",
 }
 

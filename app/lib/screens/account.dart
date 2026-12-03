@@ -224,7 +224,7 @@ class _AccountScreenState extends State<AccountScreen> {
       'trial' => ('Essai gratuit : encore ${sub.daysLeft()} jours (jusqu\'au ${_date(end!)}).', Vx.accent),
       'active' => ('Renouvelé automatiquement le ${_date(end!)}.', Vx.ok),
       'canceled' => ('Résilié : actif jusqu\'au ${_date(end!)}, puis offre gratuite.', Vx.warning),
-      _ => ('Offre gratuite : jusqu\'à 3 hôtes.', Vx.muted),
+      _ => ('Offre gratuite : jusqu\'à 3 hôtes, avec leurs journaux.', Vx.muted),
     };
     return [
       Text(_acc.email ?? '', style: t.titleLarge),

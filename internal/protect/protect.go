@@ -175,7 +175,7 @@ func (p *Protect) Run(ctx context.Context) ([]check.Result, error) {
 	}
 	if p.env.Allowed != nil && !p.env.Allowed() {
 		return []check.Result{{Check: "protect", Target: "Surveillance du réseau", Status: check.Unknown, Time: now,
-			Message: "Non incluse dans l'offre en vigueur (offres Protect ou Complète).",
+			Message: "Non incluse dans l'offre en vigueur (offres Protect, Complète ou Entreprise).",
 			Labels:  map[string]string{"kind": "summary", "locked": "true", check.LabelNoAlert: "true"}}}, nil
 	}
 	slow := now.Sub(p.lastSlow) >= 10*time.Minute

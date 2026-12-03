@@ -6,12 +6,12 @@ import 'package:vigix/widgets/common.dart';
 void main() {
   testWidgets('fonction hors offre : panneau d\'offre au lieu d\'une erreur', (tester) async {
     const e = LockedFeature(
-      'Journaux, flux réseau et carte du monde sont inclus dans les offres Network et Complète.',
+      'Les flux réseau et la carte du monde sont inclus dans les offres Network, Complète et Entreprise.',
       'network',
     );
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ErrorText(e))));
     expect(find.text('Offre Network'), findsOneWidget);
-    expect(find.textContaining('Network et Complète'), findsOneWidget);
+    expect(find.textContaining('Network, Complète et Entreprise'), findsOneWidget);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

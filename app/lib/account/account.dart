@@ -92,7 +92,7 @@ class PlanOffer {
   num total(int sites) => multiSite ? priceEur + extraSiteEur * (sites - 1) : priceEur;
 
   String get description => switch (plan) {
-    'network' => 'Carte du réseau avec les flux, journaux, globe, pile d\'agents, hôtes illimités.',
+    'network' => 'Carte du réseau avec les flux, globe des échanges, pile d\'agents, hôtes illimités.',
     'protect' => 'Sécurité du réseau (nouvel appareil, usurpation, DHCP, DNS), pile d\'agents, hôtes illimités.',
     'enterprise' => 'Tout Complète sur plusieurs sites : agences, clients d\'un prestataire. Au nombre de sites.',
     _ => 'Tout Network et Protect réunis, pour un site.',
