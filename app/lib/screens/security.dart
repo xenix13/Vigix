@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -8,7 +9,10 @@ import '../widgets/common.dart';
 /// Écran Sécurité (Protect) : état du réseau, points à traiter, contrôles et appareils.
 class SecurityScreen extends StatefulWidget {
   final Site site;
-  const SecurityScreen({super.key, required this.site});
+  // Onglet de l'accueil (sans barre de titre) : rechargé à chaque affichage.
+  final ValueListenable<bool>? visible;
+  final VoidCallback? onChanged; // appareil reconnu : l'accueil met sa pastille à jour
+  const SecurityScreen({super.key, required this.site, this.visible, this.onChanged});
 
   @override
   State<SecurityScreen> createState() => _SecurityScreenState();
@@ -28,7 +32,18 @@ class _SecurityScreenState extends State<SecurityScreen> {
   @override
   void initState() {
     super.initState();
+    widget.visible?.addListener(_shown);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.visible?.removeListener(_shown);
+    super.dispose();
+  }
+
+  void _shown() {
+    if (widget.visible!.value) _load();
   }
 
   Future<void> _load() async {
@@ -63,6 +78,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     try {
       await _api.approveDevice(mac);
       await _load();
+      widget.onChanged?.call();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -81,10 +97,12 @@ class _SecurityScreenState extends State<SecurityScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sécurité'),
-        actions: [IconButton(tooltip: 'Actualiser', icon: const Icon(Icons.refresh), onPressed: _load)],
-      ),
+      appBar: widget.visible != null
+          ? null
+          : AppBar(
+              title: const Text('Sécurité'),
+              actions: [IconButton(tooltip: 'Actualiser', icon: const Icon(Icons.refresh), onPressed: _load)],
+            ),
       body: _body(context),
     );
   }
@@ -434,3 +452,7 @@ String _since(DateTime t) {
   if (d.inDays < 60) return 'il y a ${d.inDays} j';
   return 'le ${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}/${t.year}';
 }
+
+/// Alertes en cours sur les journaux (règles du module « journaux »).
+List<Result> logIssues(List<Result> results) =>
+    results.where((r) => r.check == 'journaux' && r.status != Status.ok && r.status != Status.unknown).toList();

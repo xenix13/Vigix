@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,7 +36,11 @@ class LogsScreen extends StatefulWidget {
   final String? host; // ouvert depuis la fiche d'un hôte
   final List<String> hosts; // ouvert depuis une alerte
   final String? query;
-  const LogsScreen({super.key, required this.site, this.host, this.hosts = const [], this.query});
+  // Onglet de l'accueil (sans barre de titre) : ne relève qu'une fois affiché.
+  final ValueListenable<bool>? visible;
+  const LogsScreen({super.key, required this.site, this.host, this.hosts = const [], this.query, this.visible});
+
+  bool get embedded => visible != null;
 
   @override
   State<LogsScreen> createState() => _LogsScreenState();
@@ -123,7 +128,7 @@ class _LogsScreenState extends State<LogsScreen> {
 
   /// Mode en direct : nouvelles lignes toutes les 5 s, compteurs toutes les minutes.
   Future<void> _poll() async {
-    if (!_live || _loading || _window != null || !mounted) return;
+    if (!_live || _loading || _window != null || !mounted || widget.visible?.value == false) return;
     if (++_tick % 12 == 0) return _refreshQuiet();
     final newest = _entries.isEmpty ? _range.$1 : _entries.first.time.add(const Duration(milliseconds: 1));
     try {
@@ -210,28 +215,30 @@ class _LogsScreenState extends State<LogsScreen> {
   Widget build(BuildContext context) {
     final res = _res;
     final t = Theme.of(context).textTheme;
+    final live = FilterChip(
+      avatar: _LiveDot(on: _live),
+      label: const Text('En direct'),
+      selected: _live,
+      showCheckmark: false,
+      onSelected: (v) => setState(() => _live = v),
+    );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Journaux'),
-        actions: [
-          if (_window == null)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilterChip(
-                avatar: _LiveDot(on: _live),
-                label: const Text('En direct'),
-                selected: _live,
-                showCheckmark: false,
-                onSelected: (v) => setState(() => _live = v),
-              ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Journaux'),
+              actions: [if (_window == null) Padding(padding: const EdgeInsets.only(right: 8), child: live)],
             ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
+            if (widget.embedded && _window == null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(padding: const EdgeInsets.only(bottom: 6), child: live),
+              ),
             TextField(
               key: const Key('logs-search'),
               controller: _search,

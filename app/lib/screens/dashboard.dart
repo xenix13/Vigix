@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'security.dart';
+
 import '../models.dart';
 import '../site_controller.dart';
 import '../widgets/charts.dart';
@@ -10,6 +12,8 @@ import 'machines.dart';
 /// Accueil : état global, problèmes à traiter, aperçu des machines et des appareils.
 class DashboardView extends StatelessWidget {
   final SiteController ctrl;
+
+  /// Ouvre un onglet : 1 hôtes, 3 appareils, 4 sécurité, 5 journaux.
   final ValueChanged<int> onOpenTab;
   const DashboardView({super.key, required this.ctrl, required this.onOpenTab});
 
@@ -59,6 +63,51 @@ class DashboardView extends StatelessWidget {
                         value: devices.isEmpty ? '–' : '$online/${devices.length}',
                         sub: devices.isEmpty ? 'aucun surveillé' : 'en ligne',
                         onTap: () => onOpenTab(3),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Builder(
+                        builder: (_) {
+                          final sec = securityIssues(status.results);
+                          final kind = status.results.any((r) => r.check == 'protect');
+                          return _Kpi(
+                            icon: Icons.shield_outlined,
+                            label: 'Sécurité',
+                            value: !kind ? '–' : (sec.isEmpty ? 'OK' : '${sec.length}'),
+                            sub: !kind
+                                ? 'non surveillée'
+                                : sec.isEmpty
+                                ? 'rien à signaler'
+                                : sec.length == 1
+                                ? 'point à vérifier'
+                                : 'points à vérifier',
+                            alert: sec.isEmpty ? null : sec.first.status,
+                            onTap: () => onOpenTab(4),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Builder(
+                        builder: (_) {
+                          final logs = logIssues(status.results);
+                          return _Kpi(
+                            icon: Icons.receipt_long_outlined,
+                            label: 'Journaux',
+                            value: logs.isEmpty ? 'OK' : '${logs.length}',
+                            sub: logs.isEmpty
+                                ? 'aucune alerte'
+                                : (logs.length == 1 ? 'alerte en cours' : 'alertes en cours'),
+                            alert: logs.isEmpty ? null : logs.first.status,
+                            onTap: () => onOpenTab(5),
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -280,7 +329,15 @@ class _Kpi extends StatelessWidget {
   final String value;
   final String sub;
   final VoidCallback onTap;
-  const _Kpi({required this.icon, required this.label, required this.value, required this.sub, required this.onTap});
+  final Status? alert; // valeur colorée selon la gravité
+  const _Kpi({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.sub,
+    required this.onTap,
+    this.alert,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +361,10 @@ class _Kpi extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              Text(value, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+              Text(
+                value,
+                style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: alert?.color),
+              ),
               Text(sub, style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
             ],
           ),

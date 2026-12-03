@@ -97,14 +97,22 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(420, 2400));
     final ctrl = SiteController(demoSite());
     addTearDown(ctrl.dispose);
+    final opened = <int>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: DashboardView(ctrl: ctrl, onOpenTab: (_) {}),
+          body: DashboardView(ctrl: ctrl, onOpenTab: opened.add),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    // Sécurité et journaux visibles dès l'accueil (démo : 2 nouveaux appareils).
+    expect(find.text('Sécurité'), findsOneWidget);
+    expect(find.text('points à vérifier'), findsOneWidget);
+    expect(find.text('Journaux'), findsOneWidget);
+    await tester.tap(find.text('Sécurité'));
+    await tester.tap(find.text('Journaux'));
+    expect(opened, [4, 5]);
     expect(find.text('2 problèmes critiques'), findsOneWidget);
     expect(find.text('À traiter'), findsOneWidget);
     expect(find.text('nextcloud'), findsOneWidget);

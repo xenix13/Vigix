@@ -1,0 +1,64 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vigix/screens/home.dart';
+import 'package:vigix/store.dart';
+
+/// L'accueil a des animations continues (points des flux, voyant « en direct ») :
+/// on avance le temps au lieu d'attendre qu'il soit immobile.
+Future<void> settle(WidgetTester t) async {
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 300));
+  }
+}
+
+void main() {
+  testWidgets('navigation : Sécurité et Journaux en onglets, appareils avec les hôtes, pile dans le menu', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SiteStore();
+    await store.load();
+    await store.add(demoSite());
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
+    await settle(tester);
+
+    final nav = find.byType(NavigationBar);
+    for (final l in ['Accueil', 'Hôtes', 'Carte', 'Sécurité', 'Journaux']) {
+      expect(
+        find.descendant(of: nav, matching: find.text(l)),
+        findsOneWidget,
+        reason: l,
+      );
+    }
+    expect(find.descendant(of: nav, matching: find.text('Pile')), findsNothing);
+    expect(
+      find.descendant(of: nav, matching: find.text('2')),
+      findsOneWidget,
+      reason: 'pastille sécurité',
+    );
+
+    await tester.tap(find.descendant(of: nav, matching: find.text('Sécurité')));
+    await settle(tester);
+    expect(find.text('2 points à vérifier'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: nav, matching: find.text('Journaux')));
+    await settle(tester);
+    expect(find.byKey(const Key('logs-search')), findsOneWidget);
+
+    await tester.tap(find.descendant(of: nav, matching: find.text('Hôtes')));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(SegmentedButton<int>, 'Appareils'));
+    await settle(tester);
+
+    // Pile : depuis le menu du site.
+    await tester.tap(find.text('Maison (démo)'));
+    await settle(tester);
+    await tester.tap(find.text('Pile d\'agents'));
+    await settle(tester);
+    expect(find.widgetWithText(AppBar, 'Pile d\'agents'), findsOneWidget);
+  });
+}
