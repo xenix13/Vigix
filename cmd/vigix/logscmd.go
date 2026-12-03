@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/flows"
 	"github.com/xenix13/vigix/internal/logs"
 )
 
@@ -67,4 +68,22 @@ func logRules(cfg []config.LogAlert) []logs.Rule {
 			Window: a.Window.Duration, Warning: a.Warning})
 	}
 	return out
+}
+
+// startFlows lance la mesure des échanges réseau : table de connexions de la
+// machine (Linux) et, si configuré, NetFlow / IPFIX envoyé par la passerelle.
+func startFlows(ctx context.Context, cfg *config.Config) *flows.Collector {
+	if cfg.Flows.Disabled {
+		return nil
+	}
+	c := flows.NewCollector()
+	go c.FollowConntrack(ctx, log.Printf)
+	if addr := cfg.Flows.NetFlow; addr != "" {
+		if err := c.ListenNetFlow(ctx, addr, log.Printf); err != nil {
+			log.Printf("flux : écoute NetFlow sur %s impossible : %v", addr, err)
+		} else {
+			log.Printf("flux : réception NetFlow / IPFIX sur %s (UDP)", addr)
+		}
+	}
+	return c
 }

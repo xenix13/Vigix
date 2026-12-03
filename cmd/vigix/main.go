@@ -139,6 +139,7 @@ func runAgent(ctx context.Context, args []string) {
 	tracker.Site = cfg.Site
 
 	logStore := startLogs(ctx, cfg, filepath.Dir(*cfgPath))
+	flowCol := startFlows(ctx, cfg)
 	if logStore != nil { // alertes sur les journaux : un module comme les autres
 		active = append(active, logs.Watch(ctx, logStore, logRules(cfg.Logs.Alerts)))
 	}
@@ -163,6 +164,7 @@ func runAgent(ctx context.Context, args []string) {
 			go lic.RenewLoop(ctx, log.Printf)
 			opts.History = hist
 			opts.Logs = logStore
+			opts.Flows = flowCol
 			opts.LogPeers = func() (*federation.Hub, []federation.Member) {
 				hub, _, _, _ := pl.Current()
 				if hub == nil {

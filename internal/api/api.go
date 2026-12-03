@@ -16,6 +16,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/flows"
 	"github.com/xenix13/vigix/internal/history"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
@@ -98,6 +99,7 @@ type Options struct {
 	OnLicense func()
 	// Logs : journaux de l'agent ; LogPeers : hub et agents du site à interroger aussi.
 	Logs     *logs.Store
+	Flows    *flows.Collector
 	LogPeers func() (*federation.Hub, []federation.Member)
 }
 
@@ -151,6 +153,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	})))
 
 	logRoutes(mux, auth, opt)
+	flowRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
 	if opt.History != nil {

@@ -121,3 +121,11 @@ targets:
 #       threshold: 3
 #       window: 30m
 #       warning: true
+
+# --- Flux réseau (points animés de la carte) ------------------------------------
+# Chaque agent Linux mesure ses propres échanges (table de connexions). Pour voir
+# tout le réseau, fais envoyer NetFlow v5/v9 ou IPFIX par la passerelle
+# (pfSense, OPNsense, MikroTik, UniFi…) vers cet agent, port 2055 en UDP.
+# flows:
+#   netflow: ":2055"
+#   # disabled: true
