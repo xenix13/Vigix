@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,7 +91,39 @@ type Email struct {
 }
 
 func (e *Email) Notify(ctx context.Context, n Notification) error {
-	msg := buildEmail(e.Cfg.From, e.Cfg.To, n, time.Now())
+	return e.send(ctx, buildEmail(e.Cfg.From, e.Cfg.To, n, time.Now()))
+}
+
+// SendFile envoie un message avec une pièce jointe (rapport mensuel).
+func (e *Email) SendFile(ctx context.Context, subject, body, name, contentType string, data []byte) error {
+	return e.send(ctx, buildAttachment(e.Cfg.From, e.Cfg.To, subject, body, name, contentType, data, time.Now()))
+}
+
+func buildAttachment(from string, to []string, subject, body, name, contentType string, data []byte, now time.Time) []byte {
+	var b bytes.Buffer
+	boundary := fmt.Sprintf("vigix-%d", now.UnixNano())
+	fmt.Fprintf(&b, "From: Vigix <%s>\r\n", from)
+	fmt.Fprintf(&b, "To: %s\r\n", strings.Join(to, ", "))
+	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
+	fmt.Fprintf(&b, "Date: %s\r\n", now.Format(time.RFC1123Z))
+	b.WriteString("MIME-Version: 1.0\r\n")
+	fmt.Fprintf(&b, "Content-Type: multipart/mixed; boundary=%q\r\n\r\n", boundary)
+	fmt.Fprintf(&b, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n", boundary)
+	b.WriteString(strings.ReplaceAll(body, "\n", "\r\n"))
+	fmt.Fprintf(&b, "\r\n\r\n--%s\r\n", boundary)
+	fmt.Fprintf(&b, "Content-Type: %s\r\nContent-Transfer-Encoding: base64\r\n", contentType)
+	fmt.Fprintf(&b, "Content-Disposition: attachment; filename=%q\r\n\r\n", name)
+	enc := base64.StdEncoding.EncodeToString(data)
+	for len(enc) > 76 {
+		b.WriteString(enc[:76] + "\r\n")
+		enc = enc[76:]
+	}
+	b.WriteString(enc + "\r\n")
+	fmt.Fprintf(&b, "--%s--\r\n", boundary)
+	return b.Bytes()
+}
+
+func (e *Email) send(ctx context.Context, msg []byte) error {
 	addr := net.JoinHostPort(e.Cfg.Host, strconv.Itoa(e.Cfg.Port))
 	tlsCfg := &tls.Config{ServerName: e.Cfg.Host}
 	d := net.Dialer{Timeout: 15 * time.Second}

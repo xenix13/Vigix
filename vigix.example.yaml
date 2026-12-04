@@ -166,3 +166,12 @@ targets:
 # backups:
 #   max_age: 26h       # au-delà : avertissement ; au triple : critique
 #   # disabled: true
+
+# --- Rapport mensuel en PDF (offre Entreprise) -------------------------------------------
+# Disponibilité, incidents (avec leur cause probable), sauvegardes, nouveaux
+# appareils, mises à jour en retard. Envoyé le 1er du mois par le serveur de la
+# section « email », par l'agent qui répond pour le site ; consultable dans l'appli.
+# reports:
+#   logo: /etc/vigix/logo.png          # PNG ou JPEG, en tête du rapport
+#   to: [direction@exemple.fr]         # défaut : les destinataires de la section email
+#   # disabled: true

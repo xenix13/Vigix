@@ -73,6 +73,11 @@ class Demo {
     if (path == '/api/status') return _status();
     if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
     if (path == '/api/backups') return _backups();
+    if (path == '/api/reports') return _reportsList();
+    if (path.startsWith('/api/reports/') && path.endsWith('/send')) {
+      return {'sent': DateTime.now().toUtc().toIso8601String()};
+    }
+    if (path.startsWith('/api/reports/')) return _report(path.substring('/api/reports/'.length));
     if (path == '/api/diagnostic') {
       final since = DateTime.now().subtract(const Duration(minutes: 7));
       String two(int n) => n.toString().padLeft(2, '0');
@@ -467,6 +472,97 @@ Map<String, dynamic> _backups() {
           },
         ],
       },
+    ],
+  };
+}
+
+const _monthNames = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+String _monthKey(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
+String _monthTitle(DateTime d) {
+  final n = _monthNames[d.month - 1];
+  return '${n[0].toUpperCase()}${n.substring(1)} ${d.year}';
+}
+
+Map<String, dynamic> _reportsList() {
+  final now = DateTime.now();
+  final prev = DateTime(now.year, now.month - 1);
+  return {
+    'email': true,
+    'months': [
+      {'month': _monthKey(now), 'title': _monthTitle(now), 'current': true},
+      {
+        'month': _monthKey(prev),
+        'title': _monthTitle(prev),
+        'current': false,
+        'sent': DateTime(now.year, now.month, 1, 0, 5).toUtc().toIso8601String(),
+      },
+    ],
+  };
+}
+
+Map<String, dynamic> _report(String month) {
+  final now = DateTime.now();
+  final current = month == _monthKey(now);
+  final parts = month.split('-');
+  final d = DateTime(int.parse(parts[0]), int.parse(parts[1]));
+  final start = DateTime(d.year, d.month, 12, 14, 2);
+  return {
+    'month': month,
+    'title': _monthTitle(d),
+    'site': 'Maison (démo)',
+    'current': current,
+    'availability': current ? 99.81 : 99.62,
+    'down_total': current ? '1 h 05' : '3 h 12',
+    'devices': [
+      {'target': 'NAS Synology', 'kind': 'appareil', 'percent': 98.7, 'down': '2 h 40'},
+      {'target': 'Switch bureau', 'kind': 'appareil', 'percent': 99.95, 'down': '21 min'},
+      {'target': 'agent pve', 'kind': 'agent', 'percent': 100, 'down': '0 min'},
+    ],
+    'incidents': [
+      {
+        'target': 'NAS Synology',
+        'start': start.toUtc().toIso8601String(),
+        'duration': '2 h 40',
+        'ongoing': false,
+        'text':
+            'NAS Synology ne répond plus depuis 14 h 02 ; cause probable : Switch bureau, dont il dépend, '
+            'est tombé à 14 h 01 ; 6 appareils derrière Switch bureau sont touchés.',
+      },
+    ],
+    'backups': [
+      {
+        'target': 'Sauvegarde « NAS vers OVH »',
+        'status': 'critical',
+        'ok_days': 26,
+        'bad_days': 4,
+        'info': 'Dernier point il y a 4 jours',
+      },
+      {'target': 'VM srv-ad (100)', 'status': 'ok', 'ok_days': 30, 'bad_days': 0, 'info': 'Dernier point il y a 8 h'},
+    ],
+    'backups_ok': 1,
+    'new_devices': [
+      {
+        'name': 'aa:bb',
+        'info': 'Jamais vu avant : 192.168.1.50, Apple, arrivé à 09:12.',
+        'first': start.toUtc().toIso8601String(),
+      },
+    ],
+    'updates': [
+      {'host': 'srv-web', 'message': '14 mises à jour, dont 3 de sécurité'},
     ],
   };
 }

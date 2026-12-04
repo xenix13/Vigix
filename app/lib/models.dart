@@ -1089,3 +1089,109 @@ class BackupsView {
     return BackupsView(items: items, errors: errors);
   }
 }
+
+/// Un rapport mensuel disponible.
+class ReportMonth {
+  final String month; // AAAA-MM
+  final String title;
+  final bool current;
+  final DateTime? sent;
+  const ReportMonth({required this.month, required this.title, this.current = false, this.sent});
+
+  factory ReportMonth.fromJson(Map<String, dynamic> j) => ReportMonth(
+    month: j['month'] as String? ?? '',
+    title: j['title'] as String? ?? '',
+    current: j['current'] as bool? ?? false,
+    sent: DateTime.tryParse(j['sent'] as String? ?? '')?.toLocal(),
+  );
+}
+
+class ReportsList {
+  final List<ReportMonth> months;
+  final bool email; // un serveur e-mail est configuré
+  const ReportsList({this.months = const [], this.email = false});
+
+  factory ReportsList.fromJson(Map<String, dynamic> j) => ReportsList(
+    months: [for (final m in j['months'] as List<dynamic>? ?? []) ReportMonth.fromJson(m as Map<String, dynamic>)],
+    email: j['email'] as bool? ?? false,
+  );
+}
+
+/// Contenu d'un rapport mensuel.
+class ReportSummary {
+  final String month, title, site, downTotal;
+  final bool current;
+  final DateTime? sent;
+  final double availability;
+  final List<({String target, double percent, String down})> devices;
+  final List<({String target, DateTime? start, String duration, bool ongoing, String text})> incidents;
+  final List<({String target, Status status, int okDays, int badDays, String info})> backups;
+  final int backupsOk;
+  final List<({String info, DateTime? first})> newDevices;
+  final List<({String host, String message})> updates;
+
+  const ReportSummary({
+    required this.month,
+    required this.title,
+    this.site = '',
+    this.downTotal = '',
+    this.current = false,
+    this.sent,
+    this.availability = 100,
+    this.devices = const [],
+    this.incidents = const [],
+    this.backups = const [],
+    this.backupsOk = 0,
+    this.newDevices = const [],
+    this.updates = const [],
+  });
+
+  factory ReportSummary.fromJson(Map<String, dynamic> j) {
+    List<Map<String, dynamic>> list(String k) => [
+      for (final e in j[k] as List<dynamic>? ?? []) e as Map<String, dynamic>,
+    ];
+    DateTime? date(Object? v) => DateTime.tryParse(v as String? ?? '')?.toLocal();
+    return ReportSummary(
+      month: j['month'] as String? ?? '',
+      title: j['title'] as String? ?? '',
+      site: j['site'] as String? ?? '',
+      downTotal: j['down_total'] as String? ?? '',
+      current: j['current'] as bool? ?? false,
+      sent: date(j['sent']),
+      availability: (j['availability'] as num?)?.toDouble() ?? 100,
+      devices: [
+        for (final d in list('devices'))
+          (
+            target: d['target'] as String? ?? '',
+            percent: (d['percent'] as num?)?.toDouble() ?? 100,
+            down: d['down'] as String? ?? '',
+          ),
+      ],
+      incidents: [
+        for (final i in list('incidents'))
+          (
+            target: i['target'] as String? ?? '',
+            start: date(i['start']),
+            duration: i['duration'] as String? ?? '',
+            ongoing: i['ongoing'] as bool? ?? false,
+            text: i['text'] as String? ?? '',
+          ),
+      ],
+      backups: [
+        for (final b in list('backups'))
+          (
+            target: b['target'] as String? ?? '',
+            status: Status.parse(b['status'] as String?),
+            okDays: (b['ok_days'] as num?)?.toInt() ?? 0,
+            badDays: (b['bad_days'] as num?)?.toInt() ?? 0,
+            info: b['info'] as String? ?? '',
+          ),
+      ],
+      backupsOk: (j['backups_ok'] as num?)?.toInt() ?? 0,
+      newDevices: [for (final d in list('new_devices')) (info: d['info'] as String? ?? '', first: date(d['first']))],
+      updates: [
+        for (final u in list('updates')) (host: u['host'] as String? ?? '', message: u['message'] as String? ?? ''),
+      ],
+    );
+  }
+}

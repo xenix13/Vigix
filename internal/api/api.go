@@ -94,6 +94,7 @@ type Options struct {
 	// Carte : liens « branché sur » (vue physique), lus et modifiés par l'appli.
 	Diagnose  func() []diagnose.Incident // pannes en cours, expliquées
 	Backups   *backups.Audit             // contrôle approfondi des sauvegardes
+	Reports   Reports                    // rapports mensuels
 	Uplinks   func() map[string]string
 	SetUplink func(node, parent string) error
 	// ExtraToken : jeton supplémentaire accepté (celui de la pile, pour l'appli
@@ -186,6 +187,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	protectRoutes(mux, auth, opt)
 	diagnosticRoutes(mux, auth, opt)
 	backupRoutes(mux, auth, opt)
+	reportRoutes(mux, auth, opt)
 	forwardRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>

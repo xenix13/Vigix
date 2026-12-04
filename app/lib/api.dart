@@ -195,6 +195,16 @@ class VigixApi {
     return j == null ? const BackupsView() : BackupsView.fromJson(j);
   }
 
+  /// Rapports mensuels disponibles (offre Entreprise).
+  Future<ReportsList> reports() async =>
+      ReportsList.fromJson(await _call('GET', '/api/reports') as Map<String, dynamic>? ?? const {});
+
+  Future<ReportSummary> report(String month) async =>
+      ReportSummary.fromJson(await _call('GET', '/api/reports/$month') as Map<String, dynamic>);
+
+  /// Envoie le rapport d'un mois par e-mail, tout de suite.
+  Future<void> sendReport(String month) => _call('POST', '/api/reports/$month/send');
+
   /// Sécurité du réseau : appareils vus par le hub.
   Future<ProtectView> protect() async {
     final j = await _call('GET', '/api/protect') as Map<String, dynamic>?;

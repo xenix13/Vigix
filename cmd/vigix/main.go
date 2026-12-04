@@ -15,6 +15,7 @@ import (
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
 	"github.com/xenix13/vigix/internal/protect"
+	"github.com/xenix13/vigix/internal/report"
 	"io/fs"
 	"log"
 	"os"
@@ -184,6 +185,12 @@ func runAgent(ctx context.Context, args []string) {
 	tracker.Site = cfg.Site
 	diag := diagnose.New(nil) // cause probable des pannes (offres payantes)
 	diag.Uplinks = func() map[string]string { return cfg.Map.Uplinks }
+	// Registre du mois pour le rapport mensuel (offre Entreprise).
+	rec := report.NewRecorder(filepath.Join(filepath.Dir(*cfgPath), "reports"), cfg.Site)
+	rec.Explain = diag.Explain
+	monthly := &reports{rec: rec, cfg: cfg.Reports, email: cfg.Email, site: cfg.Site,
+		allowed: func() bool { return hasFeature("reports") }}
+	defer rec.Flush()
 
 	logStore := startLogs(ctx, cfg, filepath.Dir(*cfgPath))
 	flowCol := startFlows(ctx, cfg)
@@ -285,6 +292,7 @@ func runAgent(ctx context.Context, args []string) {
 			diag.Uplinks = opts.Uplinks
 			opts.Diagnose = diag.Incidents
 			opts.Backups = audit
+			opts.Reports = monthly
 			opts.SetUplink = func(node, parent string) error {
 				if err := pl.readOnly(); err != nil {
 					return err
@@ -330,6 +338,9 @@ func runAgent(ctx context.Context, args []string) {
 		// Interrogé par son hub, l'agent laisse le hub alerter (pas de doublon).
 		// Si le hub disparaît, l'agent reprend ses propres alertes.
 		managed := hub == nil && store.Managed(3**interval)
+		monthly.lead.Store(!managed)
+		rec.Observe(results)
+		monthly.due(ctx)
 		for _, n := range tracker.Update(results) {
 			if !n.Recovery && hasFeature("diagnostic") {
 				if d := diag.Explain(n.Target); d != "" {

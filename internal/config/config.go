@@ -33,6 +33,7 @@ type Config struct {
 	Flows      Flows      `yaml:"flows"`
 	Protect    Protect    `yaml:"protect"`
 	Backups    Backups    `yaml:"backups"`
+	Reports    Reports    `yaml:"reports"`
 }
 
 // Flows règle la mesure des échanges réseau (points animés de la carte).
@@ -149,6 +150,14 @@ type Proxmox struct {
 // Backups règle le contrôle approfondi des sauvegardes (offre Entreprise).
 type Backups struct {
 	MaxAge   Duration `yaml:"max_age,omitempty"` // âge maximal du dernier point valide (défaut 26h)
+	Disabled bool     `yaml:"disabled,omitempty"`
+}
+
+// Reports règle le rapport mensuel en PDF (offre Entreprise), envoyé le 1er du mois
+// par le serveur SMTP de la section email.
+type Reports struct {
+	Logo     string   `yaml:"logo,omitempty"` // image PNG ou JPEG du client, en tête du rapport
+	To       []string `yaml:"to,omitempty"`   // destinataires (défaut : ceux de la section email)
 	Disabled bool     `yaml:"disabled,omitempty"`
 }
 

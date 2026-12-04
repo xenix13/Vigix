@@ -86,4 +86,34 @@ void main() {
     expect(find.text('90 derniers jours'), findsOneWidget);
     expect(find.text('Échecs depuis'), findsOneWidget);
   });
+
+  testWidgets('rapports mensuels : mois en cours, mois écoulé, envoi', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SiteStore();
+    await store.load();
+    await store.add(demoSite());
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
+    await settle(tester);
+
+    await tester.tap(find.text('Maison (démo)'));
+    await settle(tester);
+    await tester.tap(find.text('Rapports'));
+    await settle(tester);
+    expect(find.textContaining('(en cours)'), findsWidgets);
+    expect(find.text('99,81 %'), findsOneWidget);
+    expect(find.textContaining('cause probable : Switch bureau'), findsOneWidget);
+
+    await tester.ensureVisible(find.byType(ChoiceChip).last);
+    await tester.tap(find.byType(ChoiceChip).last);
+    await settle(tester);
+    expect(find.text('99,62 %'), findsOneWidget);
+    expect(find.textContaining('Envoyé par e-mail le'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('report-send')));
+    await settle(tester);
+    expect(find.textContaining('envoyé par e-mail.'), findsOneWidget);
+  });
 }

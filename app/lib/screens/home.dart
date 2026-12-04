@@ -17,6 +17,7 @@ import 'machines.dart';
 import 'map.dart';
 import 'logs.dart';
 import 'backups.dart';
+import 'reports.dart';
 import 'security.dart';
 import 'about.dart';
 import '../update/update_check.dart';
@@ -423,6 +424,8 @@ class _SitePicker extends StatelessWidget {
               ),
             ),
           );
+        } else if (v == 'reports') {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReportsScreen(api: VigixApi(current))));
         } else if (v == 'backups') {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => BackupsScreen(api: VigixApi(current))));
         } else if (v == 'account') {
@@ -469,6 +472,10 @@ class _SitePicker extends StatelessWidget {
           child: Row(
             children: [Icon(Icons.account_circle_outlined, size: 18), SizedBox(width: 12), Text('Mon compte')],
           ),
+        ),
+        const PopupMenuItem(
+          value: 'reports',
+          child: Row(children: [Icon(Icons.summarize_outlined, size: 18), SizedBox(width: 12), Text('Rapports')]),
         ),
         const PopupMenuItem(
           value: 'backups',
