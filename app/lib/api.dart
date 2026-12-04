@@ -170,6 +170,15 @@ class VigixApi {
     }
   }
 
+  /// Envoi des journaux vers Graylog : réglage et état, sur tous les agents du site.
+  Future<ForwardView> logForward() async =>
+      ForwardView.fromJson(await _call('GET', '/api/logs/forward') as Map<String, dynamic>);
+
+  /// Règle (ou arrête, si [config] est null) l'envoi vers Graylog sur tout le site.
+  Future<ForwardView> setLogForward(ForwardConfig? config) async => ForwardView.fromJson(
+    await _call('PUT', '/api/logs/forward', payload: config?.toJson() ?? {'disabled': true}) as Map<String, dynamic>,
+  );
+
   /// Sécurité du réseau : appareils vus par le hub.
   Future<ProtectView> protect() async {
     final j = await _call('GET', '/api/protect') as Map<String, dynamic>?;

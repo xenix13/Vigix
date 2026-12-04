@@ -8,6 +8,7 @@ import '../api.dart';
 import '../models.dart';
 import '../theme/palette.dart';
 import '../widgets/common.dart';
+import 'log_forward.dart';
 
 const _mono = 'monospace';
 
@@ -222,22 +223,36 @@ class _LogsScreenState extends State<LogsScreen> {
       showCheckmark: false,
       onSelected: (v) => setState(() => _live = v),
     );
+    final forward = Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ActionChip(
+        key: const Key('logs-forward'),
+        tooltip: 'Envoyer les journaux vers un serveur Graylog',
+        avatar: const Icon(Icons.forward_to_inbox_outlined, size: 18),
+        label: const Text('Graylog'),
+        onPressed: () =>
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogForwardScreen(site: widget.site))),
+      ),
+    );
     return Scaffold(
       appBar: widget.embedded
           ? null
           : AppBar(
               title: const Text('Journaux'),
-              actions: [if (_window == null) Padding(padding: const EdgeInsets.only(right: 8), child: live)],
+              actions: [
+                forward,
+                if (_window == null) Padding(padding: const EdgeInsets.only(right: 8), child: live),
+              ],
             ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
-            if (widget.embedded && _window == null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(padding: const EdgeInsets.only(bottom: 6), child: live),
+            if (widget.embedded)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [forward, if (_window == null) live]),
               ),
             TextField(
               key: const Key('logs-search'),

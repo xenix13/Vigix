@@ -912,3 +912,63 @@ List<String>? relocationCandidates(String current, List<String> announced) {
   if (list.isEmpty || list.contains(norm(current))) return null;
   return list;
 }
+
+/// Envoi des journaux vers Graylog (réglage).
+class ForwardConfig {
+  final String host;
+  final int port;
+  final String protocol; // udp | tcp | tls
+  final String minLevel; // erreur | avertissement | info | debug
+
+  const ForwardConfig({required this.host, this.port = 12201, this.protocol = 'udp', this.minLevel = 'info'});
+
+  factory ForwardConfig.fromJson(Map<String, dynamic> j) => ForwardConfig(
+    host: j['host'] as String? ?? '',
+    port: (j['port'] as num?)?.toInt() ?? 12201,
+    protocol: (j['protocol'] as String?)?.isNotEmpty == true ? j['protocol'] as String : 'udp',
+    minLevel: (j['min_level'] as String?)?.isNotEmpty == true ? j['min_level'] as String : 'info',
+  );
+
+  Map<String, dynamic> toJson() => {'host': host, 'port': port, 'protocol': protocol, 'min_level': minLevel};
+}
+
+/// État de l'envoi sur un agent.
+class ForwardStatus {
+  final ForwardConfig? config;
+  final int sent, dropped;
+  final String error;
+  final DateTime? lastOk;
+
+  const ForwardStatus({this.config, this.sent = 0, this.dropped = 0, this.error = '', this.lastOk});
+
+  factory ForwardStatus.fromJson(Map<String, dynamic> j) {
+    final last = (j['last_ok'] as num?)?.toInt() ?? 0;
+    return ForwardStatus(
+      config: j['config'] is Map<String, dynamic> ? ForwardConfig.fromJson(j['config'] as Map<String, dynamic>) : null,
+      sent: (j['sent'] as num?)?.toInt() ?? 0,
+      dropped: (j['dropped'] as num?)?.toInt() ?? 0,
+      error: j['error'] as String? ?? '',
+      lastOk: last > 0 ? DateTime.fromMillisecondsSinceEpoch(last) : null,
+    );
+  }
+}
+
+/// Réponse de /api/logs/forward : le hub, et les autres agents du site.
+class ForwardView {
+  final ForwardStatus hub;
+  final List<(String host, ForwardStatus? status, String error)> agents;
+
+  const ForwardView({required this.hub, this.agents = const []});
+
+  factory ForwardView.fromJson(Map<String, dynamic> j) => ForwardView(
+    hub: ForwardStatus.fromJson(j),
+    agents: [
+      for (final a in j['agents'] as List<dynamic>? ?? [])
+        (
+          (a as Map<String, dynamic>)['host'] as String? ?? '',
+          a['status'] is Map<String, dynamic> ? ForwardStatus.fromJson(a['status'] as Map<String, dynamic>) : null,
+          a['error'] as String? ?? '',
+        ),
+    ],
+  );
+}

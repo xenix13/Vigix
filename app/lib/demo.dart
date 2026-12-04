@@ -62,6 +62,8 @@ class Demo {
 
   static final _uplinks = <String, String>{'NAS Synology': 'Switch bureau', 'Poste de Marc': 'Switch bureau'};
 
+  static Map<String, dynamic>? _forward; // réglage Graylog de la démo
+
   static dynamic call(String method, String path, [Map<String, dynamic>? body]) {
     if (path == '/api/alerts' && body != null) {
       final key = '${body['check']}|${body['target']}';
@@ -88,6 +90,24 @@ class Demo {
     if (path == '/api/geo') return DemoGeo.view();
     if (path == '/api/protect') return DemoProtect.view();
     if (path == '/api/protect/approve' && body != null) return DemoProtect.approve(body['mac'] as String);
+    if (path == '/api/logs/forward') {
+      if (method == 'PUT' && body != null) {
+        _forward = body['disabled'] == true ? null : body;
+      }
+      final on = _forward != null;
+      return {
+        if (on) 'config': _forward,
+        'sent': on ? 1284 : 0,
+        'dropped': 0,
+        if (on) 'last_ok': DateTime.now().subtract(const Duration(seconds: 4)).millisecondsSinceEpoch,
+        'agents': [
+          {
+            'host': 'nas',
+            'status': {if (on) 'config': _forward, 'sent': on ? 312 : 0, 'dropped': 0},
+          },
+        ],
+      };
+    }
     if (path.startsWith('/api/logs/patterns')) return DemoLogs.patterns(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/logs')) return DemoLogs.search(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);

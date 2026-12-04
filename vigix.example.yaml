@@ -122,6 +122,14 @@ targets:
 #       window: 30m
 #       warning: true
 
+# Copie des journaux vers Graylog (format GELF), aussi réglable depuis l'appli
+# (Journaux → Graylog), qui l'applique à tous les agents du site :
+#   forward:
+#     host: graylog.entreprise.lan
+#     port: 12201            # entrée « GELF UDP » ou « GELF TCP » de Graylog
+#     protocol: udp          # udp, tcp ou tls (TCP chiffré)
+#     min_level: info        # erreur, avertissement, info ou debug
+
 # --- Flux réseau (points animés de la carte) ------------------------------------
 # Chaque agent Linux mesure ses propres échanges (table de connexions). Pour voir
 # tout le réseau, fais envoyer NetFlow v5/v9 ou IPFIX par la passerelle
