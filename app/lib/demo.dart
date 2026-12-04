@@ -72,6 +72,23 @@ class Demo {
     }
     if (path == '/api/status') return _status();
     if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
+    if (path == '/api/diagnostic') {
+      final since = DateTime.now().subtract(const Duration(minutes: 7));
+      String two(int n) => n.toString().padLeft(2, '0');
+      final t = '${two(since.hour)} h ${two(since.minute)}';
+      return {
+        'incidents': [
+          {
+            'target': 'NAS Synology',
+            'since': since.toUtc().toIso8601String(),
+            'impact': 0,
+            'text':
+                'NAS Synology ne répond plus depuis $t ; dernier journal à $t : '
+                '« Volume 1 : le système de fichiers est passé en lecture seule ».',
+          },
+        ],
+      };
+    }
     if (path == '/api/stack') return _stack();
     if (path == '/api/update') {
       if (method == 'POST') _updated = true;

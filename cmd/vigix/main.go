@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/xenix13/vigix/internal/checks/synology"
+	"github.com/xenix13/vigix/internal/diagnose"
 	"github.com/xenix13/vigix/internal/discover"
 	"github.com/xenix13/vigix/internal/geo"
 	"github.com/xenix13/vigix/internal/license"
@@ -19,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -128,7 +130,13 @@ func runAgent(ctx context.Context, args []string) {
 	// Protect tourne sur l'agent qui répond pour le site (le hub, ou le maître de
 	// la pile pendant une relève), pour ne pas recevoir chaque alerte en double.
 	var prot *protect.Protect
-	var licRef atomic.Pointer[license.Store]             // posée plus bas, lue par le module
+	var licRef atomic.Pointer[license.Store] // posée plus bas, lue par le module
+	hasFeature := func(f string) bool {
+		if l := licRef.Load(); l != nil {
+			return l.Status(time.Now()).Has(f)
+		}
+		return license.Unlocked()
+	}
 	alone := cfg.Federation.Disabled && !cfg.Hub.Enabled // agent autonome : seul à surveiller
 	if !cfg.Protect.Disabled {
 		oui, _ := discover.LoadOUI(discover.DefaultOUIPath())
@@ -157,6 +165,8 @@ func runAgent(ctx context.Context, args []string) {
 	}
 	tracker := alert.NewTracker(cfg.AlertAfter)
 	tracker.Site = cfg.Site
+	diag := diagnose.New(nil) // cause probable des pannes (offres payantes)
+	diag.Uplinks = func() map[string]string { return cfg.Map.Uplinks }
 
 	logStore := startLogs(ctx, cfg, filepath.Dir(*cfgPath))
 	flowCol := startFlows(ctx, cfg)
@@ -174,6 +184,8 @@ func runAgent(ctx context.Context, args []string) {
 			}
 		}
 		go logForward.Run(ctx, logStore)
+		ch, _ := logStore.Subscribe()
+		go diag.Follow(ch)
 	}
 
 	store := &api.Store{}
@@ -253,6 +265,8 @@ func runAgent(ctx context.Context, args []string) {
 				return setAlert(*cfgPath, targetsMod, muted, chk, target, alert)
 			}
 			opts.Uplinks = pl.relayUplinks(upGet)
+			diag.Uplinks = opts.Uplinks
+			opts.Diagnose = diag.Incidents
 			opts.SetUplink = func(node, parent string) error {
 				if err := pl.readOnly(); err != nil {
 					return err
@@ -288,6 +302,7 @@ func runAgent(ctx context.Context, args []string) {
 			results = applyPlan(results, licRef.Load())
 		}
 		mutedNow.apply(results)
+		diag.Observe(results)
 		store.Set(results)
 		hist.Add(results, time.Now())
 		if pl != nil {
@@ -298,6 +313,11 @@ func runAgent(ctx context.Context, args []string) {
 		// Si le hub disparaît, l'agent reprend ses propres alertes.
 		managed := hub == nil && store.Managed(3**interval)
 		for _, n := range tracker.Update(results) {
+			if !n.Recovery && hasFeature("diagnostic") {
+				if d := diag.Explain(n.Target); d != "" {
+					n.Message = strings.TrimSpace("💡 " + d + "\n" + n.Message)
+				}
+			}
 			if managed {
 				log.Printf("alerte (envoyée par le hub) : %s — %s", n.Title, n.Message)
 				continue

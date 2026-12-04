@@ -972,3 +972,22 @@ class ForwardView {
     ],
   );
 }
+
+/// Panne en cours, expliquée par l'agent (offres payantes).
+class Incident {
+  final String target;
+  final DateTime? since;
+  final String cause; // équipement en amont tombé avant lui
+  final int impact; // appareils en aval touchés
+  final String text;
+
+  const Incident({required this.target, this.since, this.cause = '', this.impact = 0, required this.text});
+
+  factory Incident.fromJson(Map<String, dynamic> j) => Incident(
+    target: j['target'] as String? ?? '',
+    since: DateTime.tryParse(j['since'] as String? ?? '')?.toLocal(),
+    cause: j['cause'] as String? ?? '',
+    impact: (j['impact'] as num?)?.toInt() ?? 0,
+    text: j['text'] as String? ?? '',
+  );
+}

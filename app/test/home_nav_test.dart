@@ -26,6 +26,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
     await settle(tester);
 
+    // Diagnostic : le NAS de la démo ne répond plus, la cause probable s'affiche.
+    expect(find.byKey(const Key('diagnostic')), findsOneWidget);
+    expect(find.textContaining('NAS Synology ne répond plus depuis'), findsOneWidget);
+
     final nav = find.byType(NavigationBar);
     for (final l in ['Accueil', 'Hôtes', 'Carte', 'Sécurité', 'Journaux']) {
       expect(

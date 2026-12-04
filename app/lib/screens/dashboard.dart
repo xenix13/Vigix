@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'security.dart';
 
+import '../api.dart';
 import '../models.dart';
 import '../site_controller.dart';
 import '../widgets/charts.dart';
@@ -40,6 +41,8 @@ class DashboardView extends StatelessWidget {
             children: [
               if (ctrl.error != null) StaleBanner(error: ctrl.error!),
               _Summary(status: status, fetchedAt: ctrl.fetchedAt),
+              if (status.results.any((r) => r.status == Status.critical && const {'cible', 'agent'}.contains(r.check)))
+                _Diagnostic(ctrl: ctrl, stamp: ctrl.fetchedAt),
               if (show('indicateurs')) ...[
                 const SizedBox(height: 12),
                 Row(
@@ -371,6 +374,101 @@ class _Kpi extends StatelessWidget {
                 style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: alert?.color),
               ),
               Text(sub, style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cause probable des pannes en cours, en une phrase par panne (offres payantes).
+class _Diagnostic extends StatefulWidget {
+  final SiteController ctrl;
+  final DateTime? stamp; // relu à chaque actualisation
+  const _Diagnostic({required this.ctrl, this.stamp});
+
+  @override
+  State<_Diagnostic> createState() => _DiagnosticState();
+}
+
+class _DiagnosticState extends State<_Diagnostic> {
+  List<Incident> _list = const [];
+  bool _locked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_Diagnostic old) {
+    super.didUpdateWidget(old);
+    if (old.stamp != widget.stamp) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final l = await widget.ctrl.api.diagnostic();
+      if (mounted) {
+        setState(() {
+          _list = l;
+          _locked = false;
+        });
+      }
+    } on LockedFeature {
+      if (mounted) {
+        setState(() {
+          _list = const [];
+          _locked = true;
+        });
+      }
+    } catch (_) {
+      // agent plus ancien ou injoignable : rien à afficher
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (_locked) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Text(
+          '💡 Le diagnostic des pannes (cause probable en une phrase) est inclus dans les offres payantes.',
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+        ),
+      );
+    }
+    // Les causes d'abord ; les appareils tombés à cause d'elles sont déjà comptés.
+    final shown = _list.where((i) => i.cause.isEmpty).toList();
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        key: const Key('diagnostic'),
+        color: scheme.errorContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.lightbulb_outline, color: scheme.onErrorContainer, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Diagnostic',
+                    style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onErrorContainer),
+                  ),
+                ],
+              ),
+              for (final i in shown)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(i.text, style: TextStyle(color: scheme.onErrorContainer)),
+                ),
             ],
           ),
         ),

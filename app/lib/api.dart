@@ -183,6 +183,12 @@ class VigixApi {
     await _call('PUT', '/api/logs/forward', payload: config?.toJson() ?? {'disabled': true}) as Map<String, dynamic>,
   );
 
+  /// Pannes en cours avec leur cause probable (vide si tout répond).
+  Future<List<Incident>> diagnostic() async {
+    final j = await _call('GET', '/api/diagnostic') as Map<String, dynamic>?;
+    return [for (final i in j?['incidents'] as List<dynamic>? ?? []) Incident.fromJson(i as Map<String, dynamic>)];
+  }
+
   /// Sécurité du réseau : appareils vus par le hub.
   Future<ProtectView> protect() async {
     final j = await _call('GET', '/api/protect') as Map<String, dynamic>?;
