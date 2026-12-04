@@ -157,3 +157,12 @@ targets:
 # protect:
 #   new_device_alert: true
 #   # disabled: true
+
+# --- Sauvegardes : contrôle approfondi (offre Entreprise) --------------------------------
+# Avec Proxmox (jeton PVEAuditor) ou Hyper Backup sur un Synology : âge du dernier
+# point de restauration valide de chaque VM ou tâche, nombre de points gardés,
+# tailles et durées anormales, historique de 90 jours. Les échecs de sauvegarde
+# remontent dans toutes les offres.
+# backups:
+#   max_age: 26h       # au-delà : avertissement ; au triple : critique
+#   # disabled: true

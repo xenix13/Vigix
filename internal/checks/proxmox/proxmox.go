@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
 )
@@ -88,6 +89,7 @@ type storage struct {
 	Used    float64 `json:"used"`
 	Total   float64 `json:"total"`
 	Shared  int     `json:"shared"`
+	Content string  `json:"content"` // « images,backup,iso »…
 }
 
 func (p *Proxmox) Run(ctx context.Context) ([]check.Result, error) {
@@ -150,6 +152,140 @@ func (p *Proxmox) Run(ctx context.Context) ([]check.Result, error) {
 					r.Message = fmt.Sprintf("Rempli à %.0f %% (%s / %s)", used, size(s.Used), size(s.Total))
 				}
 				out = append(out, r)
+			}
+		}
+		if r, ok := p.lastBackupJob(ctx, n.Node, now); ok {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+type task struct {
+	ID        string `json:"id"` // VMID pour une sauvegarde d'une seule VM, sinon vide
+	StartTime int64  `json:"starttime"`
+	EndTime   int64  `json:"endtime"`
+	Status    string `json:"status"` // « OK », « job errors », message d'erreur ; vide : en cours
+}
+
+// vzdumpTasks : dernières sauvegardes (vzdump) d'un nœud, terminées, plus récentes d'abord.
+func (p *Proxmox) vzdumpTasks(ctx context.Context, nodeName string) ([]task, error) {
+	var tasks []task
+	if err := p.get(ctx, "/nodes/"+nodeName+"/tasks?typefilter=vzdump&limit=200", &tasks); err != nil {
+		return nil, err
+	}
+	done := tasks[:0]
+	for _, t := range tasks {
+		if t.EndTime > 0 && t.Status != "" {
+			done = append(done, t)
+		}
+	}
+	sort.Slice(done, func(i, j int) bool { return done[i].EndTime > done[j].EndTime })
+	return done, nil
+}
+
+// lastBackupJob : résultat de la dernière sauvegarde du nœud (toutes les offres).
+func (p *Proxmox) lastBackupJob(ctx context.Context, nodeName string, now time.Time) (check.Result, bool) {
+	tasks, err := p.vzdumpTasks(ctx, nodeName)
+	if err != nil || len(tasks) == 0 {
+		return check.Result{}, false
+	}
+	t := tasks[0]
+	end := time.Unix(t.EndTime, 0)
+	r := check.Result{Check: p.Name(), Target: "sauvegardes (" + nodeName + ")", Time: now,
+		Labels: map[string]string{"node": nodeName, "kind": "sauvegarde"}}
+	when := end.Format("02/01 à 15 h 04")
+	if t.Status == "OK" {
+		r.Status, r.Message = check.OK, "Dernière sauvegarde réussie le "+when
+	} else {
+		r.Status, r.Message = check.Critical, "Dernière sauvegarde en échec le "+when+" : "+t.Status
+	}
+	return r, true
+}
+
+type content struct {
+	VolID        string      `json:"volid"`
+	VMID         json.Number `json:"vmid"`
+	CTime        int64       `json:"ctime"`
+	Size         int64       `json:"size"`
+	Subtype      string      `json:"subtype"` // qemu / lxc
+	Verification *struct {
+		State string `json:"state"` // ok / failed
+	} `json:"verification"`
+}
+
+// BackupPoints liste les points de restauration de chaque VM et conteneur, sur tous
+// les stockages de sauvegarde, plus les sauvegardes d'une VM en échec (contrôle
+// approfondi, offre Entreprise).
+func (p *Proxmox) BackupPoints(ctx context.Context) ([]backups.Point, error) {
+	var res []struct {
+		VMID json.Number `json:"vmid"`
+		Name string      `json:"name"`
+		Type string      `json:"type"`
+	}
+	if err := p.get(ctx, "/cluster/resources?type=vm", &res); err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	label := func(kind string) string {
+		if kind == "lxc" {
+			return "LXC"
+		}
+		return "VM"
+	}
+	target := func(vmid, kind string) string {
+		if t, ok := names[vmid]; ok {
+			return t
+		}
+		return fmt.Sprintf("%s %s (%s, supprimée)", label(kind), vmid, vmid)
+	}
+	for _, g := range res {
+		name := g.Name
+		if name == "" {
+			name = label(g.Type) + " " + g.VMID.String()
+		}
+		names[g.VMID.String()] = fmt.Sprintf("%s %s (%s)", label(g.Type), name, g.VMID)
+	}
+
+	var nodes []node
+	if err := p.get(ctx, "/nodes", &nodes); err != nil {
+		return nil, err
+	}
+	var out []backups.Point
+	seen := map[string]bool{} // stockages partagés : une seule lecture
+	for _, n := range nodes {
+		if n.Status != "online" {
+			continue
+		}
+		var stores []storage
+		if err := p.get(ctx, "/nodes/"+n.Node+"/storage", &stores); err != nil {
+			return out, err
+		}
+		for _, s := range stores {
+			if s.Active != 1 || !strings.Contains(s.Content, "backup") || (s.Shared == 1 && seen[s.Storage]) {
+				continue
+			}
+			seen[s.Storage] = true
+			var items []content
+			if err := p.get(ctx, "/nodes/"+n.Node+"/storage/"+url.PathEscape(s.Storage)+"/content?content=backup", &items); err != nil {
+				return out, err
+			}
+			for _, c := range items {
+				pt := backups.Point{Target: target(c.VMID.String(), c.Subtype), Source: "Proxmox · " + s.Storage,
+					Time: time.Unix(c.CTime, 0), OK: true, Size: c.Size}
+				if c.Verification != nil {
+					pt.Verified = c.Verification.State
+				}
+				out = append(out, pt)
+			}
+		}
+		// Sauvegardes d'une seule VM en échec : comptées contre elle.
+		if tasks, err := p.vzdumpTasks(ctx, n.Node); err == nil {
+			for _, t := range tasks {
+				if t.ID != "" && t.Status != "OK" {
+					out = append(out, backups.Point{Target: target(t.ID, ""), Source: "Proxmox",
+						Time: time.Unix(t.EndTime, 0), Duration: time.Duration(t.EndTime-t.StartTime) * time.Second})
+				}
 			}
 		}
 	}

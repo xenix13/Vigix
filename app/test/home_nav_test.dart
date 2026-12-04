@@ -62,4 +62,28 @@ void main() {
     await settle(tester);
     expect(find.widgetWithText(AppBar, 'Pile d\'agents'), findsOneWidget);
   });
+
+  testWidgets('sauvegardes : depuis le menu du site, anomalies et historique', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SiteStore();
+    await store.load();
+    await store.add(demoSite());
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
+    await settle(tester);
+
+    await tester.tap(find.text('Maison (démo)'));
+    await settle(tester);
+    await tester.tap(find.text('Sauvegardes'));
+    await settle(tester);
+    expect(find.text('2 sauvegardes sur 4 à vérifier.'), findsOneWidget);
+    expect(find.textContaining('taille anormalement faible (2,1 Go'), findsOneWidget);
+
+    await tester.tap(find.text('Sauvegarde « NAS vers OVH »'));
+    await settle(tester);
+    expect(find.text('90 derniers jours'), findsOneWidget);
+    expect(find.text('Échecs depuis'), findsOneWidget);
+  });
 }

@@ -9,7 +9,7 @@ import (
 
 // planChecks : modules réservés à une fonction payante (les journaux et leurs
 // alertes restent dans l'offre gratuite).
-var planChecks = map[string]string{"protect": "protect"}
+var planChecks = map[string]string{"protect": "protect", "sauvegardes": "backups"}
 
 // applyPlan retire les mesures des modules que l'offre en vigueur n'inclut pas.
 // Sans licence chargée (API désactivée), rien n'est bridé : pas d'appli, rien à vendre.

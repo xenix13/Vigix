@@ -32,6 +32,7 @@ type Config struct {
 	Logs       Logs       `yaml:"logs"`
 	Flows      Flows      `yaml:"flows"`
 	Protect    Protect    `yaml:"protect"`
+	Backups    Backups    `yaml:"backups"`
 }
 
 // Flows règle la mesure des échanges réseau (points animés de la carte).
@@ -143,6 +144,12 @@ type Proxmox struct {
 	TokenID     string `yaml:"token_id"`     // ex. vigix@pve!monitoring
 	TokenSecret string `yaml:"token_secret"` // UUID affiché à la création du jeton
 	InsecureTLS bool   `yaml:"insecure_tls"` // accepter le certificat auto-signé de Proxmox
+}
+
+// Backups règle le contrôle approfondi des sauvegardes (offre Entreprise).
+type Backups struct {
+	MaxAge   Duration `yaml:"max_age,omitempty"` // âge maximal du dernier point valide (défaut 26h)
+	Disabled bool     `yaml:"disabled,omitempty"`
 }
 
 // Email décrit le serveur SMTP du client.

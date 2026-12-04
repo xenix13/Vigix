@@ -991,3 +991,101 @@ class Incident {
     text: j['text'] as String? ?? '',
   );
 }
+
+/// Relevé quotidien d'une sauvegarde (90 jours).
+class BackupDay {
+  final String date; // AAAA-MM-JJ
+  final Status status;
+  final double ageH; // -1 : aucun point valide
+  final int points;
+  final int size;
+
+  const BackupDay({required this.date, required this.status, this.ageH = -1, this.points = 0, this.size = 0});
+
+  factory BackupDay.fromJson(Map<String, dynamic> j) => BackupDay(
+    date: j['date'] as String? ?? '',
+    status: Status.parse(j['status'] as String?),
+    ageH: (j['age_h'] as num?)?.toDouble() ?? -1,
+    points: (j['points'] as num?)?.toInt() ?? 0,
+    size: (j['size'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// Contrôle approfondi d'une sauvegarde (VM, conteneur, tâche Hyper Backup).
+class BackupItem {
+  final String target;
+  final String source;
+  final String host; // agent qui la voit
+  final Status status;
+  final String message;
+  final DateTime? last;
+  final DateTime? oldest;
+  final double ageH;
+  final int points;
+  final int size;
+  final int medianSize;
+  final double duration; // secondes
+  final double medianDuration;
+  final int failures;
+  final List<String> anomalies;
+  final List<BackupDay> history;
+
+  const BackupItem({
+    required this.target,
+    this.source = '',
+    this.host = '',
+    this.status = Status.unknown,
+    this.message = '',
+    this.last,
+    this.oldest,
+    this.ageH = -1,
+    this.points = 0,
+    this.size = 0,
+    this.medianSize = 0,
+    this.duration = 0,
+    this.medianDuration = 0,
+    this.failures = 0,
+    this.anomalies = const [],
+    this.history = const [],
+  });
+
+  factory BackupItem.fromJson(Map<String, dynamic> j, {String host = ''}) => BackupItem(
+    target: j['target'] as String? ?? '',
+    source: j['source'] as String? ?? '',
+    host: host,
+    status: Status.parse(j['status'] as String?),
+    message: j['message'] as String? ?? '',
+    last: DateTime.tryParse(j['last'] as String? ?? '')?.toLocal(),
+    oldest: DateTime.tryParse(j['oldest'] as String? ?? '')?.toLocal(),
+    ageH: (j['age_h'] as num?)?.toDouble() ?? -1,
+    points: (j['points'] as num?)?.toInt() ?? 0,
+    size: (j['size'] as num?)?.toInt() ?? 0,
+    medianSize: (j['median_size'] as num?)?.toInt() ?? 0,
+    duration: (j['duration_s'] as num?)?.toDouble() ?? 0,
+    medianDuration: (j['median_duration_s'] as num?)?.toDouble() ?? 0,
+    failures: (j['failures'] as num?)?.toInt() ?? 0,
+    anomalies: [for (final a in j['anomalies'] as List<dynamic>? ?? []) a as String],
+    history: [for (final d in j['history'] as List<dynamic>? ?? []) BackupDay.fromJson(d as Map<String, dynamic>)],
+  );
+}
+
+/// Sauvegardes du site, avec les agents injoignables.
+class BackupsView {
+  final List<BackupItem> items;
+  final Map<String, String> errors; // agent → erreur
+  const BackupsView({this.items = const [], this.errors = const {}});
+
+  factory BackupsView.fromJson(Map<String, dynamic> j) {
+    final items = <BackupItem>[];
+    final errors = <String, String>{};
+    for (final a in j['agents'] as List<dynamic>? ?? []) {
+      final m = a as Map<String, dynamic>;
+      final host = m['host'] as String? ?? '';
+      if ((m['error'] as String? ?? '').isNotEmpty) errors[host] = m['error'] as String;
+      for (final i in m['items'] as List<dynamic>? ?? []) {
+        items.add(BackupItem.fromJson(i as Map<String, dynamic>, host: host));
+      }
+    }
+    return BackupsView(items: items, errors: errors);
+  }
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/checks/synology"
 	"github.com/xenix13/vigix/internal/diagnose"
 	"github.com/xenix13/vigix/internal/discover"
@@ -116,16 +117,32 @@ func runAgent(ctx context.Context, args []string) {
 
 	targetsMod := targets.New(cfg.Targets)
 	muted := newMuteSet(cfg.Muted)
+	pmx, syn := proxmox.New(cfg.Proxmox), synology.New()
 	all := []check.Check{
 		resources.New("/"),
 		docker.New(*dockerSock),
-		proxmox.New(cfg.Proxmox),
+		pmx,
 		smart.New(),
-		synology.New(),
+		syn,
 		updates.New(),
 		winsvc.New(cfg.Windows.IgnoreServices),
 		targetsMod,
 		hostinfo.New(),
+	}
+	// Contrôle approfondi des sauvegardes (offre Entreprise : le hub filtre selon l'offre).
+	var audit *backups.Audit
+	if !cfg.Backups.Disabled {
+		var srcs []backups.Source
+		if pmx.Detect() {
+			srcs = append(srcs, backups.SourceFunc(pmx.BackupPoints))
+		}
+		if syn.Detect() {
+			srcs = append(srcs, backups.SourceFunc(syn.BackupPoints))
+		}
+		if len(srcs) > 0 {
+			audit = backups.New(filepath.Join(filepath.Dir(*cfgPath), "backups.json"), cfg.Backups.MaxAge.Duration, srcs...)
+			all = append(all, audit)
+		}
 	}
 	// Protect tourne sur l'agent qui répond pour le site (le hub, ou le maître de
 	// la pile pendant une relève), pour ne pas recevoir chaque alerte en double.
@@ -267,6 +284,7 @@ func runAgent(ctx context.Context, args []string) {
 			opts.Uplinks = pl.relayUplinks(upGet)
 			diag.Uplinks = opts.Uplinks
 			opts.Diagnose = diag.Incidents
+			opts.Backups = audit
 			opts.SetUplink = func(node, parent string) error {
 				if err := pl.readOnly(); err != nil {
 					return err

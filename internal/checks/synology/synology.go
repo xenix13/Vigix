@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/check"
 )
 
@@ -158,4 +159,50 @@ func (s *Synology) backups(now time.Time) []check.Result {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Target < out[j].Target })
 	return out
+}
+
+var reStamp = regexp.MustCompile(`(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2})`)
+
+// BackupPoints : chaque exécution d'Hyper Backup terminée, avec sa durée (contrôle
+// approfondi, offre Entreprise). Une exécution réussie compte comme un point.
+func (s *Synology) BackupPoints(_ context.Context) ([]backups.Point, error) {
+	f, err := os.Open(filepath.Join(s.root, "var/log/synolog/synobackup.log"))
+	if err != nil {
+		return nil, nil // pas d'Hyper Backup
+	}
+	defer f.Close()
+	started := map[string]time.Time{}
+	var out []backups.Point
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		m, ts := reTask.FindStringSubmatch(line), reStamp.FindString(line)
+		if m == nil || ts == "" {
+			continue
+		}
+		at, err := time.ParseInLocation("2006/01/02 15:04:05", ts, time.Local)
+		if err != nil {
+			continue
+		}
+		task, low := m[2], strings.ToLower(m[3])
+		pt := backups.Point{Target: "Sauvegarde « " + task + " »", Source: "Hyper Backup", Time: at}
+		switch {
+		case strings.Contains(low, "started") || strings.Contains(low, "démarr"):
+			started[task] = at
+			continue
+		case strings.Contains(low, "finished successfully") || strings.Contains(low, "terminée avec succès") ||
+			strings.Contains(low, "partially") || strings.Contains(low, "partiellement"):
+			pt.OK = true
+		case strings.Contains(low, "failed") || strings.Contains(low, "échec") || strings.Contains(low, "error"):
+		default:
+			continue
+		}
+		if st, ok := started[task]; ok && !st.After(at) {
+			pt.Duration = at.Sub(st)
+			delete(started, task)
+		}
+		out = append(out, pt)
+	}
+	return out, nil
 }

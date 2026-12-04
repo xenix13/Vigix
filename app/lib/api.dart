@@ -189,6 +189,12 @@ class VigixApi {
     return [for (final i in j?['incidents'] as List<dynamic>? ?? []) Incident.fromJson(i as Map<String, dynamic>)];
   }
 
+  /// Contrôle approfondi des sauvegardes de tout le site (offre Entreprise).
+  Future<BackupsView> backups() async {
+    final j = await _call('GET', '/api/backups') as Map<String, dynamic>?;
+    return j == null ? const BackupsView() : BackupsView.fromJson(j);
+  }
+
   /// Sécurité du réseau : appareils vus par le hub.
   Future<ProtectView> protect() async {
     final j = await _call('GET', '/api/protect') as Map<String, dynamic>?;

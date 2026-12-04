@@ -72,6 +72,7 @@ class Demo {
     }
     if (path == '/api/status') return _status();
     if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
+    if (path == '/api/backups') return _backups();
     if (path == '/api/diagnostic') {
       final since = DateTime.now().subtract(const Duration(minutes: 7));
       String two(int n) => n.toString().padLeft(2, '0');
@@ -376,4 +377,96 @@ class Demo {
     for (final id in {..._pending, ..._accepted})
       {'id': id, 'host': 'srv-rds', 'url': 'https://192.168.1.31:9100', 'accepted': _accepted.contains(id)},
   ];
+}
+
+/// Démo : sauvegardes Proxmox et Hyper Backup avec 90 jours d'historique.
+Map<String, dynamic> _backups() {
+  final now = DateTime.now();
+  String day(int ago) {
+    final d = now.subtract(Duration(days: ago));
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
+  List<Map<String, dynamic>> history(int size, {Set<int> warn = const {}, Set<int> crit = const {}}) => [
+    for (var i = 89; i >= 0; i--)
+      {
+        'date': day(i),
+        'status': crit.contains(i) ? 'critical' : (warn.contains(i) ? 'warning' : 'ok'),
+        'age_h': crit.contains(i) ? 50.0 : 8.0,
+        'points': 14,
+        'size': size,
+      },
+  ];
+  String at(Duration ago) => now.subtract(ago).toUtc().toIso8601String();
+  return {
+    'agents': [
+      {
+        'host': 'pve',
+        'items': [
+          {
+            'target': 'VM srv-fichiers (101)',
+            'source': 'Proxmox · nas-backup',
+            'status': 'warning',
+            'message': 'Dernier point il y a 8 h · 14 point(s) · taille anormalement faible',
+            'last': at(const Duration(hours: 8)),
+            'oldest': at(const Duration(days: 14)),
+            'age_h': 8.0,
+            'points': 14,
+            'size': 2100000000,
+            'median_size': 48000000000,
+            'failures': 0,
+            'anomalies': ['taille anormalement faible (2,1 Go, habituellement 48,0 Go)'],
+            'history': history(48000000000, warn: {0}),
+          },
+          {
+            'target': 'VM srv-ad (100)',
+            'source': 'Proxmox · nas-backup',
+            'status': 'ok',
+            'message': 'Dernier point il y a 8 h · 14 point(s)',
+            'last': at(const Duration(hours: 8)),
+            'oldest': at(const Duration(days: 14)),
+            'age_h': 8.0,
+            'points': 14,
+            'size': 31000000000,
+            'median_size': 30800000000,
+            'failures': 0,
+            'history': history(31000000000, crit: {23, 24}),
+          },
+          {
+            'target': 'LXC pihole (200)',
+            'source': 'Proxmox · nas-backup',
+            'status': 'ok',
+            'message': 'Dernier point il y a 8 h · 14 point(s)',
+            'last': at(const Duration(hours: 8)),
+            'oldest': at(const Duration(days: 14)),
+            'age_h': 8.0,
+            'points': 14,
+            'size': 410000000,
+            'failures': 0,
+            'history': history(410000000),
+          },
+        ],
+      },
+      {
+        'host': 'nas',
+        'items': [
+          {
+            'target': 'Sauvegarde « NAS vers OVH »',
+            'source': 'Hyper Backup',
+            'status': 'critical',
+            'message': 'Dernier point il y a 4 jours · dernier point valide trop ancien',
+            'last': at(const Duration(days: 4)),
+            'oldest': at(const Duration(days: 60)),
+            'age_h': 96.0,
+            'points': 56,
+            'duration_s': 1500.0,
+            'median_duration_s': 1400.0,
+            'failures': 3,
+            'anomalies': ['dernier point valide trop ancien (4 jours)', '3 échec(s) depuis le dernier point valide'],
+            'history': history(0, warn: {3}, crit: {0, 1, 2}),
+          },
+        ],
+      },
+    ],
+  };
 }

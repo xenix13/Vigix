@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/diagnose"
 	"io"
 	"net/http"
@@ -92,6 +93,7 @@ type Options struct {
 	SetAlert func(check, target string, alert bool) error
 	// Carte : liens « branché sur » (vue physique), lus et modifiés par l'appli.
 	Diagnose  func() []diagnose.Incident // pannes en cours, expliquées
+	Backups   *backups.Audit             // contrôle approfondi des sauvegardes
 	Uplinks   func() map[string]string
 	SetUplink func(node, parent string) error
 	// ExtraToken : jeton supplémentaire accepté (celui de la pile, pour l'appli
@@ -183,6 +185,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	flowRoutes(mux, auth, opt)
 	protectRoutes(mux, auth, opt)
 	diagnosticRoutes(mux, auth, opt)
+	backupRoutes(mux, auth, opt)
 	forwardRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
