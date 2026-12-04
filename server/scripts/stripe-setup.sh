@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Prépare Stripe pour Vigix : une offre = un produit, prix tous les 31 jours,
-# Entreprise par paliers (10 € le premier site, 5 € les suivants), webhook.
+# Prépare Stripe pour Vigix : deux produits (Pro, Entreprise), chacun avec un prix
+# mensuel et un prix annuel par paliers (agents compris, puis prix par agent), et le webhook.
+#   Pro        :  9 €/mois pour 5 agents, puis 1,50 € par agent  (annuel : 90 €, puis 15 €)
+#   Entreprise : 29 €/mois pour 10 agents, puis 2 € par agent    (annuel : 290 €, puis 20 €)
 #
 # À lancer sur TON ordinateur, avec la CLI Stripe connectée à ton compte :
 #   stripe login            (ou un bac à sable : Tableau de bord → Bacs à sable)
@@ -26,25 +28,22 @@ product() { # nom, description
   stripe products create "${MODE[@]}" --name "$1" --description "$2" -d "metadata[vigix]=1" | id_of
 }
 
-flat() { # produit, prix en centimes
-  stripe prices create "${MODE[@]}" --product "$1" --currency eur --unit-amount "$2" \
-    -d "recurring[interval]=day" -d "recurring[interval_count]=31" -d "tax_behavior=inclusive" | id_of
+tiered() { # produit, intervalle (month|year), agents compris, prix de base (centimes), prix par agent en plus (centimes)
+  stripe prices create "${MODE[@]}" --product "$1" --currency eur \
+    -d "recurring[interval]=$2" -d "recurring[usage_type]=licensed" \
+    -d "billing_scheme=tiered" -d "tiers_mode=graduated" -d "tax_behavior=inclusive" \
+    -d "tiers[0][up_to]=$3" -d "tiers[0][flat_amount]=$4" -d "tiers[0][unit_amount]=0" \
+    -d "tiers[1][up_to]=inf" -d "tiers[1][unit_amount]=$5" | id_of
 }
 
 echo "Produits et prix…"
-P_NET=$(product "Vigix Réseau" "Flux réseau et globe, hôtes illimités, pile d'agents, diagnostic des pannes")
-P_PRO=$(product "Vigix Protect" "Sécurité du réseau, hôtes illimités, pile d'agents, diagnostic des pannes")
-P_ALL=$(product "Vigix Complète" "Réseau et Protect, hôtes illimités, pile d'agents, diagnostic des pannes")
-P_ENT=$(product "Vigix Entreprise" "Complète sur plusieurs sites, rapports mensuels en PDF, contrôle approfondi des sauvegardes")
+P_PRO=$(product "Vigix Pro" "Un site : réseau, Protect, pile d'agents, diagnostic des pannes. 5 agents compris.")
+P_ENT=$(product "Vigix Entreprise" "Plusieurs sites, rapports mensuels en PDF, contrôle approfondi des sauvegardes. 10 agents compris.")
 
-PRICE_NET=$(flat "$P_NET" 400)
-PRICE_PRO=$(flat "$P_PRO" 400)
-PRICE_ALL=$(flat "$P_ALL" 600)
-PRICE_ENT=$(stripe prices create "${MODE[@]}" --product "$P_ENT" --currency eur \
-  -d "recurring[interval]=day" -d "recurring[interval_count]=31" -d "recurring[usage_type]=licensed" \
-  -d "billing_scheme=tiered" -d "tiers_mode=graduated" -d "tax_behavior=inclusive" \
-  -d "tiers[0][up_to]=1" -d "tiers[0][unit_amount]=1000" \
-  -d "tiers[1][up_to]=inf" -d "tiers[1][unit_amount]=500" | id_of)
+PRICE_PRO=$(tiered "$P_PRO" month 5 900 150)
+PRICE_PRO_YEAR=$(tiered "$P_PRO" year 5 9000 1500)
+PRICE_ENT=$(tiered "$P_ENT" month 10 2900 200)
+PRICE_ENT_YEAR=$(tiered "$P_ENT" year 10 29000 2000)
 
 echo "Webhook…"
 EVENTS=(checkout.session.completed customer.subscription.created customer.subscription.updated
@@ -59,12 +58,12 @@ HOOK_SECRET=$(echo "$HOOK" | field secret)
 
 cat <<EOF
 
-C'est prêt. À copier dans server/wrangler.toml, section [vars] :
+C'est prêt. Variables du Worker (type Text), ou section [vars] de wrangler.toml :
 
-STRIPE_PRICE_NETWORK = "$PRICE_NET"
-STRIPE_PRICE_PROTECT = "$PRICE_PRO"
-STRIPE_PRICE_COMPLETE = "$PRICE_ALL"
+STRIPE_PRICE_PRO = "$PRICE_PRO"
+STRIPE_PRICE_PRO_YEAR = "$PRICE_PRO_YEAR"
 STRIPE_PRICE_ENTERPRISE = "$PRICE_ENT"
+STRIPE_PRICE_ENTERPRISE_YEAR = "$PRICE_ENT_YEAR"
 
 Puis les deux secrets (la commande te demande la valeur, rien ne reste dans l'historique) :
 
@@ -75,5 +74,5 @@ Secret du webhook $HOOK_ID (à coller une fois, il ne sera plus affiché) :
 $HOOK_SECRET
 
 Reste à activer le portail client : Tableau de bord → Paramètres → Billing → Portail client
-(annulation, carte, factures, changement entre les quatre produits Vigix).
+(annulation, carte, factures, changement entre Pro et Entreprise, quantité modifiable).
 EOF

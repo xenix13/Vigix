@@ -65,7 +65,7 @@ function setup() {
     sendCode: null,
     devMode: true,
     now: () => t,
-    stripe: { secret: 'sk_test', webhookSecret: WHSEC, prices: { network: 'price_net', protect: 'price_pro', complete: 'price_all', enterprise: 'price_ent' }, fetch: stripe.fetch },
+    stripe: { secret: 'sk_test', webhookSecret: WHSEC, prices: { pro_month: 'price_net', pro_year: 'price_net_y', enterprise_month: 'price_ent', enterprise_year: 'price_ent_y' }, fetch: stripe.fetch },
   };
   const call = async (method: string, path: string, body?: unknown, token?: string) => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -94,18 +94,21 @@ test('offres et prix affichés', async () => {
   const { call } = setup();
   const r = await call('GET', '/v1/plans');
   assert.equal(r.body.payment, true);
+  assert.deepEqual([r.body.free.included, r.body.year_months], [3, 10]);
   assert.deepEqual(
-    r.body.plans.map((p: any) => [p.plan, p.price_eur, p.period_days, p.available]),
-    [['network', 4, 31, true], ['protect', 4, 31, true], ['complete', 6, 31, true], ['enterprise', 10, 31, true]],
+    r.body.plans.map((p: any) => [p.plan, p.price_eur, p.included, p.extra_eur, p.multi_site, p.available, p.available_year]),
+    [
+      ['pro', 9, 5, 1.5, false, true, true],
+      ['enterprise', 29, 10, 2, true, true, true],
+    ],
   );
-  assert.equal(r.body.plans[3].extra_site_eur, 5);
 });
 
 test('paiement : page Stripe, webhook signé, licence, résiliation et reprise', async () => {
   const { call, hook, register, stripe, now, advance } = setup();
   const { token, id } = await register();
 
-  const c = await call('POST', '/v1/billing/checkout', { plan: 'network' }, token);
+  const c = await call('POST', '/v1/billing/checkout', { plan: 'pro' }, token);
   assert.equal(c.status, 200);
   assert.equal(c.body.url, 'https://checkout.stripe.com/c/cs_1');
   const p = stripe.calls.at(-1)!.params;
@@ -115,27 +118,27 @@ test('paiement : page Stripe, webhook signé, licence, résiliation et reprise',
   assert.equal(p.get('tax_id_collection[enabled]'), 'true');
   assert.equal(p.has('payment_method_types[0]'), false); // moyens de paiement réglés dans le tableau de bord
   assert.equal(p.get('success_url'), 'https://comptes.test/paiement/ok');
-  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'gold' }, token)).status, 400);
+  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'network' }, token)).status, 400);
 
   // Paiement reçu : Stripe prévient le serveur.
   stripe.newSub('sub_1', id, 'price_net');
   assert.equal(await hook({ type: 'checkout.session.completed', data: { object: { subscription: 'sub_1' } } }), 200);
   let s = await call('GET', '/v1/subscription', undefined, token);
-  assert.deepEqual([s.body.plan, s.body.status, s.body.period_end, s.body.billing], ['network', 'active', now() + 31 * DAY, true]);
+  assert.deepEqual([s.body.plan, s.body.status, s.body.period_end, s.body.billing], ['pro', 'active', now() + 31 * DAY, true]);
   await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token);
   const lic = await call('GET', '/v1/license?site=maison', undefined, token);
-  assert.equal(lic.body.plan, 'network');
+  assert.equal(lic.body.plan, 'pro');
   assert.equal(lic.body.renews, true);
 
   // Déjà abonné : on passe par le portail.
-  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'complete' }, token)).status, 409);
+  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'pro' }, token)).status, 409);
   assert.equal((await call('POST', '/v1/billing/portal', {}, token)).body.url, 'https://billing.stripe.com/p/1');
   assert.equal(stripe.calls.at(-1)!.params.get('customer'), 'cus_1');
 
   // Résiliation depuis l'appli : prélèvements arrêtés chez Stripe, offre gardée jusqu'au bout.
   s = await call('POST', '/v1/subscription/cancel', {}, token);
   assert.equal(stripe.calls.find((x) => x.path === 'subscriptions/sub_1' && x.method === 'POST')!.params.get('cancel_at_period_end'), 'true');
-  assert.deepEqual([s.body.status, s.body.plan], ['canceled', 'network']);
+  assert.deepEqual([s.body.status, s.body.plan], ['canceled', 'pro']);
   s = await call('POST', '/v1/subscription/resume', {}, token);
   assert.equal(s.body.status, 'active');
 
@@ -165,14 +168,14 @@ test('paiement : page Stripe, webhook signé, licence, résiliation et reprise',
   s = await call('GET', '/v1/subscription', undefined, token);
   assert.deepEqual([s.body.plan, s.body.billing], ['free', true]);
   // Nouvel abonnement possible ensuite, avec le même client Stripe.
-  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'complete' }, token)).status, 200);
+  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'pro' }, token)).status, 200);
   assert.equal(stripe.calls.at(-1)!.params.get('customer'), 'cus_1');
 });
 
 test('webhook : signature, ancienneté et événements sans rapport', async () => {
   const { hook, register, stripe, now, call } = setup();
   const { token, id } = await register();
-  stripe.newSub('sub_9', id, 'price_all');
+  stripe.newSub('sub_9', id, 'price_net');
   const ev = { type: 'customer.subscription.updated', data: { object: { id: 'sub_9' } } };
   assert.equal(await hook(ev, await sign(JSON.stringify(ev), now(), 'whsec_autre')), 400);
   assert.equal(await hook(ev, await sign(JSON.stringify(ev), now() - 600)), 400);
@@ -180,13 +183,13 @@ test('webhook : signature, ancienneté et événements sans rapport', async () =
   assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.status, 'trial', 'rien appliqué');
   assert.equal(await hook({ type: 'customer.created', data: { object: { id: 'cus_1' } } }), 200);
   // Abonnement d'un compte inconnu, ou à un prix qui n'est pas une offre Vigix : ignoré.
-  stripe.newSub('sub_x', 'compte-inconnu', 'price_all');
+  stripe.newSub('sub_x', 'compte-inconnu', 'price_net');
   assert.equal(await hook({ type: 'customer.subscription.created', data: { object: { id: 'sub_x' } } }), 200);
   stripe.newSub('sub_y', id, 'price_autre');
   assert.equal(await hook({ type: 'customer.subscription.created', data: { object: { id: 'sub_y' } } }), 200);
   assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.status, 'trial');
   assert.equal(await hook(ev), 200);
-  assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.plan, 'complete');
+  assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.plan, 'pro');
 });
 
 test('pages de retour et paiement absent', async () => {
@@ -198,27 +201,30 @@ test('pages de retour et paiement absent', async () => {
   assert.equal(await verifyWebhook('{}', 't=abc,v1=00', WHSEC, 0), false);
 });
 
-test('Entreprise : nombre de sites payé, modifiable, facturé au prorata', async () => {
+test("nombre d'agents payé, mensuel ou annuel, modifiable au prorata", async () => {
   const { call, hook, register, stripe } = setup();
   const { token, id } = await register();
-  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'enterprise', sites: 0 }, token)).status, 400);
-  await call('POST', '/v1/billing/checkout', { plan: 'enterprise', sites: 5 }, token);
-  const p = stripe.calls.at(-1)!.params;
-  assert.deepEqual([p.get('line_items[0][price]'), p.get('line_items[0][quantity]')], ['price_ent', '5']);
+  assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'enterprise', agents: 9 }, token)).status, 400, 'moins que les 10 compris');
+  await call('POST', '/v1/billing/checkout', { plan: 'enterprise', agents: 25, period: 'year' }, token);
+  let p = stripe.calls.at(-1)!.params;
+  assert.deepEqual([p.get('line_items[0][price]'), p.get('line_items[0][quantity]')], ['price_ent_y', '25']);
+  await call('POST', '/v1/billing/checkout', { plan: 'pro' }, token);
+  p = stripe.calls.at(-1)!.params;
+  assert.deepEqual([p.get('line_items[0][price]'), p.get('line_items[0][quantity]')], ['price_net', '5']);
 
-  const sub = stripe.newSub('sub_e', id, 'price_ent');
-  sub.items.data[0].quantity = 5;
+  const sub = stripe.newSub('sub_e', id, 'price_ent_y');
+  sub.items.data[0].quantity = 25;
   sub.items.data[0].id = 'si_1';
   await hook({ type: 'checkout.session.completed', data: { object: { subscription: 'sub_e' } } });
   let s = await call('GET', '/v1/subscription', undefined, token);
-  assert.deepEqual([s.body.plan, s.body.sites], ['enterprise', 5]);
+  assert.deepEqual([s.body.plan, s.body.agents, s.body.monthly_eur], ['enterprise', 25, 59]);
 
-  // 8 sites : quantité changée chez Stripe, au prorata.
-  stripe.subs.sub_e.items.data[0].quantity = 8; // ce que Stripe renverra après la mise à jour
-  s = await call('POST', '/v1/billing/sites', { sites: 8 }, token);
+  // 30 agents : quantité changée chez Stripe, au prorata.
+  stripe.subs.sub_e.items.data[0].quantity = 30; // ce que Stripe renverra après la mise à jour
+  s = await call('POST', '/v1/billing/agents', { agents: 30 }, token);
   const up = stripe.calls.findLast((x) => x.method === 'POST' && x.path === 'subscriptions/sub_e')!.params;
-  assert.deepEqual([up.get('items[0][id]'), up.get('items[0][quantity]'), up.get('proration_behavior')], ['si_1', '8', 'always_invoice']);
-  assert.equal(s.body.sites, 8);
+  assert.deepEqual([up.get('items[0][id]'), up.get('items[0][quantity]'), up.get('proration_behavior')], ['si_1', '30', 'always_invoice']);
+  assert.equal(s.body.agents, 30);
 });
 
 test('litige, remboursement complet et alerte de fraude : abonnement arrêté tout de suite', async () => {
@@ -229,9 +235,9 @@ test('litige, remboursement complet et alerte de fraude : abonnement arrêté to
   ]) {
     const { call, hook, register, stripe } = setup();
     const { token, id } = await register();
-    stripe.newSub('sub_1', id, 'price_all');
+    stripe.newSub('sub_1', id, 'price_net');
     await hook({ type: 'checkout.session.completed', data: { object: { subscription: 'sub_1' } } });
-    assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.plan, 'complete');
+    assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.plan, 'pro');
 
     // Remboursement partiel : rien ne change.
     await hook({ type: 'charge.refunded', data: { object: { id: 'ch_0', customer: 'cus_1', refunded: false } } });

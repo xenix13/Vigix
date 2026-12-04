@@ -46,58 +46,70 @@ class AccountException implements Exception {
   String toString() => message;
 }
 
-/// Nom affiché d'une offre.
+/// Nom affiché d'une offre (anciens noms lus comme Pro).
 String planName(String plan) => switch (plan) {
-  'network' => 'Network',
-  'protect' => 'Protect',
-  'complete' => 'Complète',
+  'pro' || 'network' || 'protect' || 'complete' => 'Pro',
   'enterprise' => 'Entreprise',
   _ => 'Gratuite',
 };
 
-/// Offre proposée à l'achat (GET /v1/plans).
+/// Agents compris dans l'offre gratuite.
+const freeAgents = 3;
+
+/// Offre proposée à l'achat (GET /v1/plans) : prix de base pour [included] agents,
+/// puis [extraEur] par agent en plus, par mois ; à l'année, [yearMonths] mois payés.
 class PlanOffer {
   final String plan;
   final num priceEur;
-  final int periodDays;
+  final int included;
+  final num extraEur;
+  final bool multiSite;
   final bool available;
-  final num extraSiteEur; // Entreprise : par site en plus du premier
-  final int maxSites;
+  final bool availableYear;
+  final int yearMonths;
+  final int maxAgents;
 
   const PlanOffer({
     required this.plan,
     required this.priceEur,
-    this.periodDays = 31,
+    this.included = 5,
+    this.extraEur = 0,
+    this.multiSite = false,
     this.available = true,
-    this.extraSiteEur = 0,
-    this.maxSites = 1,
+    this.availableYear = false,
+    this.yearMonths = 10,
+    this.maxAgents = 5000,
   });
 
-  factory PlanOffer.fromJson(Map<String, dynamic> j) => PlanOffer(
+  factory PlanOffer.fromJson(Map<String, dynamic> j, {int yearMonths = 10}) => PlanOffer(
     plan: j['plan'] as String? ?? '',
     priceEur: j['price_eur'] as num? ?? 0,
-    periodDays: (j['period_days'] as num?)?.toInt() ?? 31,
+    included: (j['included'] as num?)?.toInt() ?? 1,
+    extraEur: j['extra_eur'] as num? ?? 0,
+    multiSite: j['multi_site'] == true,
     available: j['available'] == true,
-    extraSiteEur: j['extra_site_eur'] as num? ?? 0,
-    maxSites: (j['max_sites'] as num?)?.toInt() ?? 1,
+    availableYear: j['available_year'] == true,
+    yearMonths: yearMonths,
+    maxAgents: (j['max_agents'] as num?)?.toInt() ?? 5000,
   );
 
-  bool get multiSite => plan == 'enterprise';
+  static String euros(num v) => '${v == v.roundToDouble() ? v.toInt() : v.toStringAsFixed(2).replaceAll('.', ',')} €';
 
-  static String euros(num v) => '${v == v.roundToDouble() ? v.toInt() : v.toStringAsFixed(2)} €';
+  /// « 9 € / mois · 5 agents, puis 1,50 € par agent »
+  String get price => '${euros(priceEur)} / mois · $included agents, puis ${euros(extraEur)} par agent';
 
-  String get price => multiSite ? '${euros(priceEur)} + ${euros(extraSiteEur)}/site' : euros(priceEur);
-
-  /// Prix d'une période pour n sites.
-  num total(int sites) => multiSite ? priceEur + extraSiteEur * (sites - 1) : priceEur;
+  /// Prix pour n agents (par mois, ou par an).
+  num total(int agents, {bool year = false}) {
+    final n = agents < included ? included : agents;
+    final month = priceEur + extraEur * (n - included);
+    return ((year ? month * yearMonths : month) * 100).round() / 100;
+  }
 
   String get description => switch (plan) {
-    'network' => 'Carte du réseau avec les flux, globe des échanges, pile d\'agents, hôtes illimités.',
-    'protect' => 'Sécurité du réseau (nouvel appareil, usurpation, DHCP, DNS), pile d\'agents, hôtes illimités.',
     'enterprise' =>
-      'Tout Complète sur plusieurs sites (agences, clients d\'un prestataire), avec rapports mensuels en PDF '
-          'et contrôle approfondi des sauvegardes. Au nombre de sites.',
-    _ => 'Tout Network et Protect réunis, pour un site.',
+      'Pour les prestataires et les multi-sites : la réserve d\'agents se répartit entre tes sites clients. '
+          'Rapports mensuels en PDF, contrôle approfondi des sauvegardes. Tout Pro compris.',
+    _ => 'Un site : carte des flux et globe, sécurité du réseau (Protect), pile d\'agents, diagnostic des pannes.',
   };
 }
 
@@ -107,9 +119,17 @@ class Subscription {
   final String status; // trial | active | canceled | free
   final DateTime? periodEnd;
   final bool billing; // payé par carte (Stripe) : « Gérer le paiement » disponible
-  final int sites; // sites couverts par l'abonnement (Entreprise : nombre acheté)
+  final int agents; // agents achetés (la réserve)
+  final num monthlyEur;
 
-  const Subscription({this.plan = 'free', this.status = 'free', this.periodEnd, this.billing = false, this.sites = 0});
+  const Subscription({
+    this.plan = 'free',
+    this.status = 'free',
+    this.periodEnd,
+    this.billing = false,
+    this.agents = 0,
+    this.monthlyEur = 0,
+  });
 
   factory Subscription.fromJson(Map<String, dynamic> j) {
     final end = (j['period_end'] as num?)?.toInt() ?? 0;
@@ -118,7 +138,8 @@ class Subscription {
       status: j['status'] as String? ?? 'free',
       periodEnd: end > 0 ? DateTime.fromMillisecondsSinceEpoch(end * 1000) : null,
       billing: j['billing'] == true,
-      sites: (j['sites'] as num?)?.toInt() ?? 0,
+      agents: (j['agents'] as num?)?.toInt() ?? 0,
+      monthlyEur: j['monthly_eur'] as num? ?? 0,
     );
   }
 
@@ -127,10 +148,13 @@ class Subscription {
     'status': status,
     'period_end': (periodEnd?.millisecondsSinceEpoch ?? 0) ~/ 1000,
     'billing': billing,
-    'sites': sites,
+    'agents': agents,
+    'monthly_eur': monthlyEur,
   };
 
-  String get _key => '$plan|$status|${periodEnd?.millisecondsSinceEpoch}|$sites';
+  String get _key => '$plan|$status|${periodEnd?.millisecondsSinceEpoch}|$agents';
+
+  bool get multiSite => plan == 'enterprise';
 
   bool get trial => status == 'trial';
 
@@ -450,28 +474,46 @@ class AccountService extends ChangeNotifier {
   Future<List<PlanOffer>> plans() async {
     final j = await _call('GET', '/v1/plans');
     if (j['payment'] != true) return const [];
+    final months = (j['year_months'] as num?)?.toInt() ?? 10;
     return [
       for (final p in j['plans'] as List<dynamic>? ?? [])
-        if (PlanOffer.fromJson(p as Map<String, dynamic>) case final o when o.available) o,
+        if (PlanOffer.fromJson(p as Map<String, dynamic>, yearMonths: months) case final o when o.available) o,
     ];
   }
 
   /// Page de paiement Stripe pour cette offre (à ouvrir dans le navigateur).
-  Future<String> checkoutUrl(String plan, {int sites = 1}) async =>
-      (await _call('POST', '/v1/billing/checkout', auth: true, body: {'plan': plan, 'sites': sites}))['url'] as String;
+  Future<String> checkoutUrl(String plan, {required int agents, bool year = false}) async =>
+      (await _call(
+            'POST',
+            '/v1/billing/checkout',
+            auth: true,
+            body: {'plan': plan, 'agents': agents, 'period': year ? 'year' : 'month'},
+          ))['url']
+          as String;
 
-  /// Entreprise : nombre de sites (facturé au prorata). Les licences suivent.
-  Future<void> setSites(int sites) async {
-    subscription = Subscription.fromJson(await _call('POST', '/v1/billing/sites', auth: true, body: {'sites': sites}));
+  /// Nombre d'agents de l'abonnement (facturé au prorata). Les licences suivent.
+  Future<void> setAgents(int agents) async {
+    subscription = Subscription.fromJson(
+      await _call('POST', '/v1/billing/agents', auth: true, body: {'agents': agents}),
+    );
     await _save();
     notifyListeners();
     await pushTo(store?.sites ?? const []);
   }
 
-  /// Sites connus du compte, et lesquels l'abonnement couvre.
+  /// Entreprise : agents de la réserve attribués à un site, puis licences transmises.
+  Future<SiteCoverage> allocate(Site site, int agents) async {
+    final c = SiteCoverage.fromJson(
+      await _call('POST', '/v1/sites/agents', auth: true, body: {'site': site.id, 'agents': agents}),
+    );
+    await pushTo(store?.sites ?? const []);
+    return c;
+  }
+
+  /// Sites connus du compte, et les agents attribués à chacun.
   Future<SiteCoverage> coverage() async => SiteCoverage.fromJson(await _call('GET', '/v1/sites', auth: true));
 
-  /// Choisit si ce site profite de l'abonnement, puis lui transmet sa licence.
+  /// Pro : ce site prend toute la réserve (ou la rend). Entreprise : ce qui reste de la réserve.
   Future<SiteCoverage> cover(Site site, bool covered) async {
     final c = SiteCoverage.fromJson(
       await _call('POST', '/v1/sites/cover', auth: true, body: {'site': site.id, 'covered': covered}),
@@ -601,20 +643,33 @@ class AccountService extends ChangeNotifier {
   }
 }
 
-/// Sites du compte côté serveur et couverture par l'abonnement (GET /v1/sites).
+/// Sites du compte côté serveur et agents attribués à chacun (GET /v1/sites).
 class SiteCoverage {
-  final int allowance;
-  final Map<String, bool> covered; // identifiant du site → couvert
+  final String plan;
+  final bool multiSite;
+  final int agents; // réserve achetée
+  final int given; // déjà répartis
+  final Map<String, int> perSite; // identifiant du site → agents attribués
 
-  const SiteCoverage({this.allowance = 0, this.covered = const {}});
+  const SiteCoverage({
+    this.plan = 'free',
+    this.multiSite = false,
+    this.agents = 0,
+    this.given = 0,
+    this.perSite = const {},
+  });
 
   factory SiteCoverage.fromJson(Map<String, dynamic> j) => SiteCoverage(
-    allowance: (j['allowance'] as num?)?.toInt() ?? 0,
-    covered: {
+    plan: j['plan'] as String? ?? 'free',
+    multiSite: j['multi_site'] == true,
+    agents: (j['agents'] as num?)?.toInt() ?? 0,
+    given: (j['given'] as num?)?.toInt() ?? 0,
+    perSite: {
       for (final x in j['sites'] as List<dynamic>? ?? [])
-        (x as Map<String, dynamic>)['site'] as String: x['covered'] == true,
+        (x as Map<String, dynamic>)['site'] as String: (x['agents'] as num?)?.toInt() ?? 0,
     },
   );
 
-  int get used => covered.values.where((c) => c).length;
+  int get left => agents - given;
+  bool covers(String site) => (perSite[site] ?? 0) > 0;
 }

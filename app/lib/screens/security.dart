@@ -148,7 +148,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         title: 'Offre Protect',
         text:
             'Nouvel appareil, usurpation de la passerelle, DHCP pirate, DNS détourné : '
-            'cette surveillance est incluse dans les offres Protect et Complète.',
+            'cette surveillance est incluse dans les offres Pro et Entreprise.',
       );
     }
     return RefreshIndicator(

@@ -26,7 +26,7 @@ func TestApplyPlan(t *testing.T) {
 		t.Fatalf("gratuit : 3 hôtes, soit le hub et 2 agents (%d)", memberLimit(lic))
 	}
 	license.PublicKey = "" // version sans clé : tout est débloqué
-	if out := applyPlan(append([]check.Result(nil), in...), lic); len(out) != 4 || memberLimit(lic) != 0 {
+	if out := applyPlan(append([]check.Result(nil), in...), lic); len(out) != 4 || memberLimit(lic) != -1 {
 		t.Fatalf("dev : %+v", out)
 	}
 	if out := applyPlan(append([]check.Result(nil), in...), nil); len(out) != 4 {

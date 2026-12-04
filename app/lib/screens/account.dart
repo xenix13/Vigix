@@ -139,41 +139,59 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  /// Nombre de sites pour l'offre Entreprise (achat ou changement).
-  Future<int?> _askSites(PlanOffer? offer, int initial) => showDialog<int>(
+  /// Nombre d'agents (et, à l'achat, mois ou année).
+  Future<(int, bool)?> _askAgents(PlanOffer offer, int initial, {bool period = false}) => showDialog<(int, bool)>(
     context: context,
-    builder: (_) => _SitesDialog(offer: offer, initial: initial),
+    builder: (_) => _AgentsDialog(offer: offer, initial: initial, choosePeriod: period),
   );
 
   Future<void> _pick(PlanOffer o) async {
-    var sites = 1;
-    if (o.multiSite) {
-      final n = await _askSites(o, widget.store.sites.where((s) => !s.demo).length.clamp(2, o.maxSites));
-      if (n == null) return;
-      sites = n;
-    }
-    await _openStripe(() => _acc.checkoutUrl(o.plan, sites: sites), payment: true);
+    final hosts = widget.store.sites.where((s) => !s.demo).length;
+    final r = await _askAgents(o, o.included > hosts ? o.included : hosts, period: true);
+    if (r == null) return;
+    await _openStripe(() => _acc.checkoutUrl(o.plan, agents: r.$1, year: r.$2), payment: true);
   }
 
-  Future<void> _changeSites() async {
-    final offer = _plans.where((p) => p.multiSite).firstOrNull;
-    final n = await _askSites(offer, _acc.subscription.sites);
-    if (n == null || n == _acc.subscription.sites) return;
+  Future<void> _changeAgents() async {
+    final sub = _acc.subscription;
+    final offer = _plans.where((p) => p.plan == sub.plan).firstOrNull ?? _offerFor(sub.plan);
+    final r = await _askAgents(offer, sub.agents);
+    if (r == null || r.$1 == sub.agents) return;
     await _run(
       () async {
-        await _acc.setSites(n);
+        await _acc.setAgents(r.$1);
         await _loadSites();
       },
       busy: 'Mise à jour de l\'abonnement…',
-      done: 'Abonnement : $n sites. Licences transmises.',
+      done: 'Abonnement : ${r.$1} agents. Licences transmises.',
     );
   }
+
+  /// Offre affichée quand le paiement en ligne n'est pas ouvert (activation manuelle).
+  PlanOffer _offerFor(String plan) => plan == 'enterprise'
+      ? const PlanOffer(plan: 'enterprise', priceEur: 29, included: 10, extraEur: 2, multiSite: true)
+      : const PlanOffer(plan: 'pro', priceEur: 9, included: 5, extraEur: 1.5);
 
   Future<void> _toggleCover(Site s, bool cover) => _run(() async {
     final c = await _acc.cover(s, cover);
     await _loadSites();
     if (mounted) setState(() => _coverage = c);
   }, done: cover ? '${s.name} profite de l\'abonnement.' : '${s.name} repasse en offre gratuite.');
+
+  /// Entreprise : agents attribués à un site.
+  Future<void> _allocate(Site s, SiteCoverage c) async {
+    final mine = c.perSite[s.id] ?? 0;
+    final n = await showDialog<int>(
+      context: context,
+      builder: (_) => _AllocateDialog(site: s.name, current: mine, max: mine + c.left),
+    );
+    if (n == null || n == mine) return;
+    await _run(() async {
+      final next = await _acc.allocate(s, n);
+      await _loadSites();
+      if (mounted) setState(() => _coverage = next);
+    }, done: n == 0 ? '${s.name} repasse en offre gratuite.' : '${s.name} : $n agents.');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +242,7 @@ class _AccountScreenState extends State<AccountScreen> {
       'trial' => ('Essai gratuit : encore ${sub.daysLeft()} jours (jusqu\'au ${_date(end!)}).', Vx.accent),
       'active' => ('Renouvelé automatiquement le ${_date(end!)}.', Vx.ok),
       'canceled' => ('Résilié : actif jusqu\'au ${_date(end!)}, puis offre gratuite.', Vx.warning),
-      _ => ('Offre gratuite : jusqu\'à 3 hôtes, avec leurs journaux.', Vx.muted),
+      _ => ('Offre gratuite : $freeAgents agents par site, avec leurs journaux et leurs alertes.', Vx.muted),
     };
     return [
       Text(_acc.email ?? '', style: t.titleLarge),
@@ -240,13 +258,24 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
           const SizedBox(height: 4),
           Text(line, style: t.bodyMedium?.copyWith(color: color)),
-          if (sub.plan == 'enterprise' && sub.status != 'free') ...[
+          if (sub.status != 'free') ...[
             const SizedBox(height: 4),
             Row(
               children: [
-                Text('${sub.sites} sites couverts', style: t.bodyMedium),
-                const SizedBox(width: 4),
-                TextButton(onPressed: _busy ? null : _changeSites, child: const Text('Modifier')),
+                Flexible(
+                  child: Text(
+                    '${sub.agents} agents${sub.trial ? '' : ' · ${PlanOffer.euros(sub.monthlyEur)} / mois'}',
+                    style: t.bodyMedium,
+                  ),
+                ),
+                if (!sub.trial) ...[
+                  const SizedBox(width: 4),
+                  TextButton(
+                    key: const Key('agents-change'),
+                    onPressed: _busy ? null : _changeAgents,
+                    child: const Text('Modifier'),
+                  ),
+                ],
               ],
             ),
           ],
@@ -285,8 +314,10 @@ class _AccountScreenState extends State<AccountScreen> {
             for (final o in _plans) _PlanTile(offer: o, onPick: _busy ? null : () => _pick(o)),
             const SizedBox(height: 4),
             Text(
-              'Paiement par carte avec Stripe, renouvelé tous les 31 jours jusqu\'à résiliation. '
-              'Résiliable à tout moment depuis cet écran.',
+              'On compte les agents installés : les appareils surveillés sans agent (ping, carte, VM et '
+              'conteneurs vus par Proxmox) restent illimités. Paiement par carte avec Stripe, au mois ou à '
+              'l\'année (2 mois offerts), résiliable à tout moment depuis cet écran. Sans support garanti : '
+              'documentation et réponse par e-mail quand c\'est possible.',
               style: t.bodySmall?.copyWith(color: Vx.muted),
             ),
             if (sub.billing)
@@ -331,13 +362,15 @@ class _AccountScreenState extends State<AccountScreen> {
         title: 'Licence sur tes sites',
         children: [
           if (sites.isEmpty) Text('Aucun site pour l\'instant.', style: t.bodyMedium),
-          if (_coverage != null && _coverage!.allowance > 0)
+          if (_coverage case final c? when c.agents > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                _coverage!.allowance == 1
-                    ? 'Ton abonnement couvre 1 site ; les autres restent en offre gratuite (3 hôtes).'
-                    : 'Ton abonnement couvre ${_coverage!.allowance} sites (${_coverage!.used} utilisés).',
+                c.multiSite
+                    ? 'Réserve : ${c.given} agents répartis sur ${c.agents}. Touche un site pour lui en attribuer ; '
+                          'un site sans agents reste en offre gratuite ($freeAgents agents).'
+                    : 'Ton abonnement couvre 1 site avec ${c.agents} agents ; les autres restent en offre '
+                          'gratuite ($freeAgents agents).',
                 style: t.bodySmall?.copyWith(color: Vx.muted),
               ),
             ),
@@ -348,17 +381,22 @@ class _AccountScreenState extends State<AccountScreen> {
                 children: [
                   Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis)),
                   _siteState(t, _sites[s.id], loaded: _sites.containsKey(s.id)),
-                  if (_coverage case final c? when c.allowance > 0 && c.covered.containsKey(s.id))
-                    c.covered[s.id]!
-                        ? IconButton(
-                            tooltip: 'Libérer sa place (repasse en gratuit)',
-                            icon: const Icon(Icons.verified, color: Vx.ok, size: 20),
-                            onPressed: _busy ? null : () => _toggleCover(s, false),
+                  if (_coverage case final c? when c.agents > 0 && c.perSite.containsKey(s.id))
+                    c.multiSite
+                        ? TextButton(
+                            key: Key('allocate-${s.id}'),
+                            onPressed: _busy ? null : () => _allocate(s, c),
+                            child: Text(c.covers(s.id) ? '${c.perSite[s.id]} agents' : 'Attribuer'),
+                          )
+                        : c.covers(s.id)
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Icon(Icons.verified, color: Vx.ok, size: 20),
                           )
                         : IconButton(
-                            tooltip: c.used < c.allowance ? 'Couvrir ce site' : 'Plus de place dans l\'abonnement',
-                            icon: const Icon(Icons.add_circle_outline, size: 20),
-                            onPressed: _busy || c.used >= c.allowance ? null : () => _toggleCover(s, true),
+                            tooltip: 'Couvrir ce site à la place',
+                            icon: const Icon(Icons.swap_horiz, size: 20),
+                            onPressed: _busy ? null : () => _toggleCover(s, true),
                           ),
                 ],
               ),
@@ -617,7 +655,7 @@ class _SignInState extends State<_SignIn> {
           const SizedBox(height: 16),
           Text(
             _create
-                ? '15 jours d\'essai gratuit de l\'offre Complète, sans engagement. Tes sites sont chiffrés avec '
+                ? '15 jours d\'essai gratuit de l\'offre Pro (5 agents), sans engagement. Tes sites sont chiffrés avec '
                       'ton mot de passe : sans lui, personne ne peut les lire, pas même Vigix.'
                 : 'Retrouve tes sites et ton abonnement sur cet appareil.',
             style: t.bodyMedium?.copyWith(color: Vx.muted),
@@ -881,7 +919,7 @@ class _PlanTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final best = offer.plan == 'complete';
+    final best = offer.plan == 'pro';
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
@@ -901,10 +939,7 @@ class _PlanTile extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(planName(offer.plan), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                    Text(
-                      '${offer.price} / ${offer.periodDays} jours',
-                      style: t.bodySmall?.copyWith(color: Vx.accentSoft),
-                    ),
+                    Text(offer.price, style: t.bodySmall?.copyWith(color: Vx.accentSoft)),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -922,72 +957,158 @@ class _PlanTile extends StatelessWidget {
   }
 }
 
-/// Nombre de sites de l'offre Entreprise, avec le prix qui en découle.
-class _SitesDialog extends StatefulWidget {
-  final PlanOffer? offer;
+/// Nombre d'agents (et à l'achat : mois ou année), avec le prix qui en découle.
+class _AgentsDialog extends StatefulWidget {
+  final PlanOffer offer;
   final int initial;
-  const _SitesDialog({required this.offer, required this.initial});
+  final bool choosePeriod;
+  const _AgentsDialog({required this.offer, required this.initial, this.choosePeriod = false});
 
   @override
-  State<_SitesDialog> createState() => _SitesDialogState();
+  State<_AgentsDialog> createState() => _AgentsDialogState();
 }
 
-class _SitesDialogState extends State<_SitesDialog> {
-  late int _n = widget.initial.clamp(1, widget.offer?.maxSites ?? 500);
+class _AgentsDialogState extends State<_AgentsDialog> {
+  late int _n = widget.initial.clamp(widget.offer.included, widget.offer.maxAgents);
+  bool _year = false;
+
+  void _add(int d) => setState(() => _n = (_n + d).clamp(widget.offer.included, widget.offer.maxAgents));
 
   @override
   Widget build(BuildContext context) {
     final o = widget.offer;
-    final max = o?.maxSites ?? 500;
+    final t = Theme.of(context).textTheme;
+    final total = o.total(_n, year: _year);
     return AlertDialog(
-      title: const Text('Nombre de sites'),
+      title: Text('${planName(o.plan)} : nombre d\'agents'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              IconButton(
+                key: const Key('agents-minus10'),
+                onPressed: _n > o.included ? () => _add(-10) : null,
+                icon: const Icon(Icons.keyboard_double_arrow_left),
+              ),
               IconButton.filledTonal(
-                key: const Key('sites-minus'),
-                onPressed: _n > 1 ? () => setState(() => _n--) : null,
+                key: const Key('agents-minus'),
+                onPressed: _n > o.included ? () => _add(-1) : null,
                 icon: const Icon(Icons.remove),
               ),
               SizedBox(
-                width: 72,
+                width: 64,
                 child: Text(
                   '$_n',
-                  key: const Key('sites-count'),
+                  key: const Key('agents-count'),
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  style: t.headlineMedium,
                 ),
               ),
               IconButton.filledTonal(
-                key: const Key('sites-plus'),
-                onPressed: _n < max ? () => setState(() => _n++) : null,
+                key: const Key('agents-plus'),
+                onPressed: _n < o.maxAgents ? () => _add(1) : null,
                 icon: const Icon(Icons.add),
+              ),
+              IconButton(
+                key: const Key('agents-plus10'),
+                onPressed: _n < o.maxAgents ? () => _add(10) : null,
+                icon: const Icon(Icons.keyboard_double_arrow_right),
               ),
             ],
           ),
-          if (o != null) ...[
+          if (widget.choosePeriod && o.availableYear) ...[
             const SizedBox(height: 12),
-            Text(
-              '${PlanOffer.euros(o.total(_n))} tous les ${o.periodDays} jours',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Vx.accentSoft),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${PlanOffer.euros(o.priceEur)} le premier site, ${PlanOffer.euros(o.extraSiteEur)} chacun en plus. '
-              'Un changement en cours de période est facturé au prorata.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Vx.muted, fontSize: 12),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Au mois')),
+                ButtonSegment(value: true, label: Text('À l\'année')),
+              ],
+              selected: {_year},
+              onSelectionChanged: (v) => setState(() => _year = v.first),
             ),
           ],
+          const SizedBox(height: 12),
+          Text(
+            _year ? '${PlanOffer.euros(total)} par an' : '${PlanOffer.euros(total)} par mois',
+            key: const Key('agents-total'),
+            style: t.titleMedium?.copyWith(color: Vx.accentSoft),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${o.included} agents compris, puis ${PlanOffer.euros(o.extraEur)} par agent et par mois'
+            '${_year ? ' ; à l\'année, 2 mois offerts' : ''}. Un changement en cours de période est facturé au prorata.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Vx.muted, fontSize: 12),
+          ),
         ],
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-        FilledButton(onPressed: () => Navigator.pop(context, _n), child: const Text('Valider')),
+        FilledButton(onPressed: () => Navigator.pop(context, (_n, _year)), child: const Text('Valider')),
       ],
     );
   }
+}
+
+/// Entreprise : agents de la réserve attribués à un site.
+class _AllocateDialog extends StatefulWidget {
+  final String site;
+  final int current;
+  final int max;
+  const _AllocateDialog({required this.site, required this.current, required this.max});
+
+  @override
+  State<_AllocateDialog> createState() => _AllocateDialogState();
+}
+
+class _AllocateDialogState extends State<_AllocateDialog> {
+  late int _n = widget.current;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.site),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton.filledTonal(
+              key: const Key('alloc-minus'),
+              onPressed: _n > 0 ? () => setState(() => _n--) : null,
+              icon: const Icon(Icons.remove),
+            ),
+            SizedBox(
+              width: 64,
+              child: Text(
+                '$_n',
+                key: const Key('alloc-count'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+            ),
+            IconButton.filledTonal(
+              key: const Key('alloc-plus'),
+              onPressed: _n < widget.max ? () => setState(() => _n++) : null,
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _n == 0
+              ? 'Ce site repasse en offre gratuite ($freeAgents agents).'
+              : '${widget.max - _n} agents resteront dans la réserve.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Vx.muted, fontSize: 12),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+      FilledButton(onPressed: () => Navigator.pop(context, _n), child: const Text('Valider')),
+    ],
+  );
 }

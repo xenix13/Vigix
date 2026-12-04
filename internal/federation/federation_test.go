@@ -132,7 +132,7 @@ func TestPollLimit(t *testing.T) {
 	if polled != 2 || len(locked) != 1 || locked[0] != "c-troisieme" {
 		t.Fatalf("limite : %d interrogés, hors offre %v", polled, locked)
 	}
-	h.SetLimit(func() int { return 0 })
+	h.SetLimit(func() int { return -1 })
 	if res := h.Poll(context.Background()); len(res) != 6 {
 		t.Fatalf("sans limite : %d", len(res))
 	}

@@ -1,30 +1,59 @@
-// Offres Vigix : ce que chaque niveau débloque.
-export type Plan = 'free' | 'network' | 'protect' | 'complete' | 'enterprise';
+// Offres Vigix, au nombre d'agents installés. Les appareils surveillés sans agent
+// (ping, carte, VM vues par Proxmox, conteneurs) restent illimités dans toutes les offres.
+export type Plan = 'free' | 'pro' | 'enterprise';
+export type PaidPlan = Exclude<Plan, 'free'>;
+export type Period = 'month' | 'year';
 
-export const PLANS: Record<Plan, { features: string[]; maxHosts: number }> = {
-  free: { features: [], maxHosts: 3 },
-  // diagnostic : la cause probable d'une panne, en une phrase (toutes les offres payantes)
-  network: { features: ['network', 'stack', 'diagnostic'], maxHosts: 0 }, // 0 : illimité
-  protect: { features: ['protect', 'stack', 'diagnostic'], maxHosts: 0 },
-  complete: { features: ['network', 'protect', 'stack', 'diagnostic'], maxHosts: 0 },
-  // Entreprise : Complète sur plusieurs sites, plus les rapports mensuels et le contrôle
-  // approfondi des sauvegardes.
-  enterprise: { features: ['network', 'protect', 'stack', 'diagnostic', 'reports', 'backups'], maxHosts: 0 },
+export interface PlanDef {
+  features: string[];
+  included: number; // agents compris dans le prix de base
+  priceEur: number; // prix de base par mois
+  extraEur: number; // par agent en plus, par mois
+  multiSite: boolean; // la réserve d'agents se répartit entre plusieurs sites
+}
+
+export const PLANS: Record<Plan, PlanDef> = {
+  free: { features: [], included: 3, priceEur: 0, extraEur: 0, multiSite: false },
+  // diagnostic : la cause probable d'une panne, en une phrase
+  pro: { features: ['network', 'protect', 'stack', 'diagnostic'], included: 5, priceEur: 9, extraEur: 1.5, multiSite: false },
+  // Entreprise : plusieurs sites, rapports mensuels, contrôle approfondi des sauvegardes
+  enterprise: {
+    features: ['network', 'protect', 'stack', 'diagnostic', 'reports', 'backups'],
+    included: 10,
+    priceEur: 29,
+    extraEur: 2,
+    multiSite: true,
+  },
 };
 
+export const PAID_PLANS: PaidPlan[] = ['pro', 'enterprise'];
+export const YEAR_MONTHS = 10; // à l'année : 12 mois pour le prix de 10
+export const MAX_AGENTS = 5000;
 export const MAX_SITES = 500;
 
-export const isPaidPlan = (p: string): p is Exclude<Plan, 'free'> => p in PLANS && p !== 'free';
+// Anciennes offres (avant le passage au nombre d'agents) : lues comme Pro.
+const LEGACY: Record<string, PaidPlan> = { network: 'pro', protect: 'pro', complete: 'pro' };
+
+/** Offre payante d'un nom stocké (anciens noms compris), sinon null. */
+export function paidPlan(p: string): PaidPlan | null {
+  if (p === 'pro' || p === 'enterprise') return p;
+  return LEGACY[p] ?? null;
+}
+
+export const isPaidPlan = (p: string): p is PaidPlan => p === 'pro' || p === 'enterprise';
+export const isPeriod = (p: unknown): p is Period => p === 'month' || p === 'year';
 
 export const DAY = 24 * 3600;
-export const PERIOD = 31 * DAY; // un mois d'abonnement
+export const PERIOD = 31 * DAY; // un mois (activation manuelle)
 export const TRIAL = 15 * DAY; // essai à la création du compte
-export const TRIAL_PLAN: Plan = 'complete';
+export const TRIAL_PLAN: PaidPlan = 'pro';
 
-// Prix affichés (en euros, par période de 31 jours). Les vrais prix sont ceux de Stripe.
-// Entreprise : prix du premier site, puis ENTERPRISE_EXTRA_EUR par site en plus (paliers Stripe).
-export const PRICES_EUR: Record<Exclude<Plan, 'free'>, number> = { network: 4, protect: 4, complete: 6, enterprise: 10 };
-export const ENTERPRISE_EXTRA_EUR = 5;
+/** Agents réellement couverts : au moins ceux compris dans l'offre. */
+export const agentsOf = (plan: PaidPlan, n: number) => Math.min(MAX_AGENTS, Math.max(PLANS[plan].included, Math.floor(n) || 0));
 
-/** Sites couverts par un abonnement : un seul, sauf Entreprise (le nombre acheté). */
-export const siteAllowance = (plan: Plan, sites: number) => (plan === 'free' ? 0 : plan === 'enterprise' ? Math.max(1, sites) : 1);
+/** Prix affiché (euros) pour un nombre d'agents. Les vrais prix sont ceux de Stripe (paliers). */
+export function priceEur(plan: PaidPlan, agents: number, period: Period = 'month'): number {
+  const d = PLANS[plan];
+  const month = d.priceEur + d.extraEur * (agentsOf(plan, agents) - d.included);
+  return Math.round(month * (period === 'year' ? YEAR_MONTHS : 1) * 100) / 100;
+}

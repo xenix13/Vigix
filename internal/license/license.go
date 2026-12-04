@@ -43,7 +43,7 @@ type Info struct {
 	Plan      string   `json:"plan"`
 	Trial     bool     `json:"trial"`     // essai de 15 jours
 	Renews    bool     `json:"renews"`    // renouvellement automatique actif
-	MaxHosts  int      `json:"max_hosts"` // 0 : illimité
+	MaxHosts  int      `json:"max_hosts"` // agents du site, hub compris (0 : illimité)
 	Features  []string `json:"features"`
 	Issued    int64    `json:"issued"`
 	Expires   int64    `json:"expires"`

@@ -11,10 +11,11 @@ export interface Env {
   MAIL_FROM?: string; // ex. "Vigix <compte@vigix.fr>"
   STRIPE_SECRET_KEY?: string; // secret : clé restreinte rk_… (conseillé) ou sk_…, jamais dans le code
   STRIPE_WEBHOOK_SECRET?: string; // secret : whsec_… du webhook
-  STRIPE_PRICE_NETWORK?: string; // variables : identifiants price_… (31 jours)
-  STRIPE_PRICE_PROTECT?: string;
-  STRIPE_PRICE_COMPLETE?: string;
-  STRIPE_PRICE_ENTERPRISE?: string; // prix par paliers : 10 € le premier site, 5 € les suivants
+  // variables : identifiants price_… (paliers : agents compris, puis prix par agent)
+  STRIPE_PRICE_PRO?: string; // 9 €/mois pour 5 agents, puis 1,50 € par agent
+  STRIPE_PRICE_PRO_YEAR?: string; // 90 €/an pour 5 agents, puis 15 € par agent
+  STRIPE_PRICE_ENTERPRISE?: string; // 29 €/mois pour 10 agents, puis 2 € par agent
+  STRIPE_PRICE_ENTERPRISE_YEAR?: string; // 290 €/an pour 10 agents, puis 20 € par agent
   DEV_MODE?: string; // "1" : code de réinitialisation renvoyé dans la réponse si aucun envoi n'est configuré
 }
 
@@ -51,7 +52,12 @@ export default {
             ? {
                 secret: env.STRIPE_SECRET_KEY,
                 webhookSecret: env.STRIPE_WEBHOOK_SECRET,
-                prices: { network: env.STRIPE_PRICE_NETWORK, protect: env.STRIPE_PRICE_PROTECT, complete: env.STRIPE_PRICE_COMPLETE, enterprise: env.STRIPE_PRICE_ENTERPRISE },
+                prices: {
+                  pro_month: env.STRIPE_PRICE_PRO,
+                  pro_year: env.STRIPE_PRICE_PRO_YEAR,
+                  enterprise_month: env.STRIPE_PRICE_ENTERPRISE,
+                  enterprise_year: env.STRIPE_PRICE_ENTERPRISE_YEAR,
+                },
               }
             : undefined,
       });

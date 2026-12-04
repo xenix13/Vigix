@@ -126,9 +126,8 @@ class LockedPanel extends StatelessWidget {
           const Icon(Icons.lock_outline, size: 44, color: Vx.accent),
           const SizedBox(height: 14),
           Text(switch (locked.feature) {
-            'network' => 'Offre Network',
-            'protect' => 'Offre Protect',
-            _ => 'Offre payante',
+            'reports' || 'backups' => 'Offre Entreprise',
+            _ => 'Offre Pro',
           }, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Text(

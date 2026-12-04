@@ -1,17 +1,18 @@
 // Paiement par Stripe, sans bibliothèque : API REST (formulaires) et webhooks signés.
 //
-// À préparer dans le tableau de bord Stripe (voir README) : un produit par offre,
-// avec un prix récurrent « tous les 31 jours » ; le portail client activé ; un
-// webhook vers /v1/stripe/webhook.
+// À préparer avec scripts/stripe-setup.sh (voir README) : un produit par offre, avec un
+// prix mensuel et un prix annuel par paliers (agents compris, puis prix par agent) ; le
+// portail client activé ; un webhook vers /v1/stripe/webhook.
 import type { DB } from './db.ts';
-import { isPaidPlan, type Plan } from './plans.ts';
+import { agentsOf, isPaidPlan, type PaidPlan, type Period } from './plans.ts';
 
-export type PaidPlan = Exclude<Plan, 'free'>;
+export type { PaidPlan };
+export type PriceKey = `${PaidPlan}_${Period}`;
 
 export interface StripeConfig {
   secret: string; // clé restreinte rk_… (conseillé) ou secrète sk_…
   webhookSecret: string; // whsec_…
-  prices: Partial<Record<PaidPlan, string>>; // identifiants price_… par offre
+  prices: Partial<Record<PriceKey, string>>; // identifiants price_… par offre et période
   fetch?: typeof fetch; // remplaçable dans les tests
 }
 
@@ -49,8 +50,11 @@ function timingSafe(a: string, b: string) {
   return d === 0;
 }
 
-export function planOfPrice(cfg: StripeConfig, price: string): PaidPlan | null {
-  for (const [plan, id] of Object.entries(cfg.prices)) if (id === price && isPaidPlan(plan)) return plan;
+export function planOfPrice(cfg: StripeConfig, price: string): { plan: PaidPlan; period: Period } | null {
+  for (const [key, id] of Object.entries(cfg.prices)) {
+    const [plan, period] = key.split('_');
+    if (id === price && isPaidPlan(plan) && (period === 'month' || period === 'year')) return { plan, period };
+  }
   return null;
 }
 
@@ -62,8 +66,9 @@ export async function syncSubscription(cfg: StripeConfig, db: DB, subId: string,
   const acc = await db.prepare('SELECT id FROM accounts WHERE id = ?').bind(accountId).first<{ id: string }>();
   if (!acc) return null;
   const item = s.items?.data?.[0];
-  const plan = planOfPrice(cfg, String(item?.price?.id ?? ''));
-  if (!plan) return null;
+  const found = planOfPrice(cfg, String(item?.price?.id ?? ''));
+  if (!found) return null;
+  const plan = found.plan;
   const start = Number(s.current_period_start ?? item?.current_period_start ?? now);
   const end = Number(s.current_period_end ?? item?.current_period_end ?? now);
   const cur = await db.prepare('SELECT period_end, provider_ref FROM subscriptions WHERE account_id = ?').bind(accountId).first<{ period_end: number; provider_ref: string | null }>();
@@ -93,7 +98,7 @@ export async function syncSubscription(cfg: StripeConfig, db: DB, subId: string,
     .prepare(
       "INSERT OR REPLACE INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew, provider, provider_ref, sites) VALUES (?, ?, 0, ?, ?, ?, 'stripe', ?, ?)",
     )
-    .bind(accountId, plan, start, periodEnd, renew, s.id, plan === 'enterprise' ? Math.max(1, Number(item?.quantity ?? 1)) : 1)
+    .bind(accountId, plan, start, periodEnd, renew, s.id, agentsOf(plan, Number(item?.quantity ?? 0))) // sites : agents achetés
     .run();
   if (s.customer) await db.prepare('UPDATE accounts SET stripe_customer = ? WHERE id = ?').bind(String(s.customer), accountId).run();
   return accountId;

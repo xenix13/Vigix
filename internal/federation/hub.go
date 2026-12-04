@@ -64,7 +64,7 @@ func (h *Hub) SetLimit(f func() int) {
 }
 
 // LockedMessage : agent validé mais hors de l'offre en vigueur.
-const LockedMessage = "Hors offre : l'offre gratuite surveille 3 hôtes. Une offre payante débloque les autres."
+const LockedMessage = "Hors offre : ce site a atteint son nombre d'agents. Ajoute des agents à l'abonnement, ou attribue-en plus à ce site depuis l'appli."
 
 const maxPending = 50
 
@@ -201,14 +201,14 @@ func (h *Hub) Poll(ctx context.Context) []check.Result {
 			accepted = append(accepted, *m)
 		}
 	}
-	limit := 0
+	limit := -1 // illimité
 	if h.limit != nil {
 		limit = h.limit()
 	}
 	h.mu.Unlock()
 	// Au-delà de l'offre : les premiers validés restent surveillés, les suivants non.
 	var locked []Member
-	if limit > 0 && len(accepted) > limit {
+	if limit >= 0 && len(accepted) > limit {
 		sort.Slice(accepted, func(i, j int) bool {
 			if !accepted[i].Requested.Equal(accepted[j].Requested) {
 				return accepted[i].Requested.Before(accepted[j].Requested)

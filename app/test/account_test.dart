@@ -17,7 +17,7 @@ class FakeServer {
   final sessions = <String, String>{}; // jeton → email
   final checkouts = <String>[];
   final keys = <String>[]; // sites ayant reçu une clé
-  final covered = <String>{};
+  final alloc = <String, int>{}; // site → agents attribués
   int _n = 0;
 
   Future<(int, String)> call(String method, String url, {String? token, Object? body}) async {
@@ -31,17 +31,25 @@ class FakeServer {
       case 'GET /v1/plans':
         return ok({
           'payment': true,
+          'year_months': 10,
           'plans': [
-            {'plan': 'network', 'price_eur': 4, 'period_days': 31, 'available': true},
-            {'plan': 'protect', 'price_eur': 4, 'period_days': 31, 'available': true},
-            {'plan': 'complete', 'price_eur': 6, 'period_days': 31, 'available': true},
+            {
+              'plan': 'pro',
+              'price_eur': 9,
+              'included': 5,
+              'extra_eur': 1.5,
+              'multi_site': false,
+              'available': true,
+              'available_year': true,
+            },
             {
               'plan': 'enterprise',
-              'price_eur': 10,
-              'extra_site_eur': 5,
-              'max_sites': 500,
-              'period_days': 31,
+              'price_eur': 29,
+              'included': 10,
+              'extra_eur': 2,
+              'multi_site': true,
               'available': true,
+              'available_year': true,
             },
           ],
         });
@@ -57,7 +65,7 @@ class FakeServer {
           'escrow': b['vault_key'],
           'version': 1,
           'data': '',
-          'sub': {'plan': 'complete', 'status': 'trial', 'period_end': _now() + 15 * 86400},
+          'sub': {'plan': 'pro', 'status': 'trial', 'period_end': _now() + 15 * 86400, 'agents': 5},
         };
         return _session(b['email'] as String);
       case 'POST /v1/auth/login':
@@ -105,27 +113,40 @@ class FakeServer {
         (acc['sub'] as Map)['status'] = 'canceled';
         return ok(acc['sub']);
       case 'POST /v1/billing/checkout':
-        checkouts.add('${b['plan']}×${b['sites']}');
+        checkouts.add('${b['plan']}×${b['agents']}×${b['period']}');
         return ok({'url': 'https://checkout.stripe.com/c/${b['plan']}'});
-      case 'POST /v1/billing/sites':
-        (acc['sub'] as Map)['sites'] = b['sites'];
+      case 'POST /v1/billing/agents':
+        (acc['sub'] as Map)['agents'] = b['agents'];
         return ok(acc['sub']);
       case 'POST /v1/sites/key':
         keys.add(b['site'] as String);
         return ok({'key': 'cle-${b['site']}'});
       case 'GET /v1/sites':
       case 'POST /v1/sites/cover':
-        if (path.endsWith('cover')) b['covered'] == true ? covered.add(b['site'] as String) : covered.remove(b['site']);
+      case 'POST /v1/sites/agents':
+        final sub = acc['sub'] as Map;
+        final pool = (sub['agents'] as int?) ?? 0;
+        final multi = sub['plan'] == 'enterprise';
+        if (path.endsWith('cover') && b['covered'] == true) {
+          if (!multi) alloc.clear();
+          alloc[b['site'] as String] = multi ? pool - alloc.values.fold(0, (a, x) => a + x) : pool;
+        } else if (path.endsWith('cover')) {
+          alloc.remove(b['site']);
+        }
+        if (path.endsWith('agents')) alloc[b['site'] as String] = b['agents'] as int;
         return ok({
-          'allowance': (acc['sub'] as Map)['sites'] ?? 1,
+          'plan': sub['plan'],
+          'multi_site': multi,
+          'agents': pool,
+          'given': alloc.values.fold(0, (a, x) => a + x),
           'sites': [
-            for (final k in keys) {'site': k, 'label': k, 'covered': covered.contains(k)},
+            for (final k in keys) {'site': k, 'label': k, 'agents': alloc[k] ?? 0, 'covered': (alloc[k] ?? 0) > 0},
           ],
         });
       case 'POST /v1/billing/portal':
         return ok({'url': 'https://billing.stripe.com/p/1'});
       case 'GET /v1/license':
-        return ok({'license': 'corps.signature', 'account_id': acc['id'], 'issued': _now(), 'plan': 'complete'});
+        return ok({'license': 'corps.signature', 'account_id': acc['id'], 'issued': _now(), 'plan': 'pro'});
     }
     return err(404, 'Introuvable.');
   }
@@ -322,50 +343,53 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await tester.pumpAndSettle();
-    expect(find.text('Complète'), findsNWidgets(2)); // offre en cours + carte de l'offre à acheter
+    expect(find.text('Pro'), findsNWidgets(2)); // offre en cours + carte de l'offre à acheter
     expect(find.text('Essai'), findsOneWidget);
     expect(find.textContaining('Essai gratuit : encore 15 jours'), findsOneWidget);
     expect(find.text('Sites synchronisés'), findsOneWidget);
     // Pendant l'essai : les offres en vente, avec leur prix.
     expect(find.text('Pour continuer après l\'essai :'), findsOneWidget);
-    expect(find.text('4 € / 31 jours'), findsNWidgets(2));
-    expect(find.text('6 € / 31 jours'), findsOneWidget);
-    expect(find.text('Choisir'), findsNWidgets(4));
-    expect(find.text('10 € + 5 €/site / 31 jours'), findsOneWidget);
+    expect(find.text('9 € / mois · 5 agents, puis 1,50 € par agent'), findsOneWidget);
+    expect(find.text('29 € / mois · 10 agents, puis 2 € par agent'), findsOneWidget);
+    expect(find.text('Choisir'), findsNWidgets(2));
+    expect(find.text('5 agents'), findsOneWidget); // abonnement d'essai
 
-    // Entreprise : choix du nombre de sites, prix recalculé.
+    // Entreprise : nombre d'agents et période, prix recalculé.
     await tester.tap(find.text('Choisir').last);
     await tester.pumpAndSettle();
-    expect(find.text('Nombre de sites'), findsOneWidget);
-    expect(find.text('15 € tous les 31 jours'), findsOneWidget); // 2 sites par défaut
-    await tester.tap(find.byKey(const Key('sites-plus')));
+    expect(find.text('Entreprise : nombre d\'agents'), findsOneWidget);
+    expect(find.text('29 € par mois'), findsOneWidget); // 10 agents compris
+    await tester.tap(find.byKey(const Key('agents-plus10')));
     await tester.pump();
-    expect(find.text('20 € tous les 31 jours'), findsOneWidget);
+    expect(find.text('49 € par mois'), findsOneWidget);
+    await tester.tap(find.text('À l\'année'));
+    await tester.pump();
+    expect(find.text('490 € par an'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
   });
 
-  test('sites : licence par site, couverture et nombre de sites Entreprise', () async {
+  test('agents : Pro sur un site, réserve Entreprise répartie, nombre d\'agents modifiable', () async {
     final srv = FakeServer();
     final (store, acc) = await app(srv, {});
     await acc.register('moi@exemple.fr', 'mot de passe solide');
     final maison = site('maison', 'Maison');
-    final errors = await acc.pushTo([maison]); // agent injoignable ici, mais clé demandée pour ce site
-    expect(errors.keys, ['Maison']);
-    expect(srv.keys, ['maison']);
+    final bureau = site('bureau', 'Bureau');
+    final errors = await acc.pushTo([maison, bureau]); // agents injoignables ici, mais clés demandées
+    expect(errors.keys.toSet(), {'Maison', 'Bureau'});
     var c = await acc.cover(maison, true);
-    expect([c.allowance, c.used, c.covered['maison']], [1, 1, true]);
+    expect([c.agents, c.multiSite, c.covers('maison'), c.covers('bureau')], [5, false, true, false]);
     srv.accounts['moi@exemple.fr']!['sub'] = <String, dynamic>{
       'plan': 'enterprise',
       'status': 'active',
       'period_end': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 31 * 86400,
-      'sites': 3,
+      'agents': 10,
     };
     await acc.refreshSubscription();
-    await acc.setSites(5);
-    expect(acc.subscription.sites, 5);
-    c = await acc.coverage();
-    expect(c.allowance, 5);
+    await acc.setAgents(25);
+    expect(acc.subscription.agents, 25);
+    c = await acc.allocate(bureau, 15);
+    expect([c.multiSite, c.agents, c.perSite['bureau'], c.left], [true, 25, 15, 5]);
     expect(store.sites, isEmpty);
   });
 
@@ -375,29 +399,26 @@ void main() {
     await acc.register('moi@exemple.fr', 'mot de passe solide');
     final plans = await acc.plans();
     expect(plans.map((p) => '${p.plan} ${p.price}'), [
-      'network 4 €',
-      'protect 4 €',
-      'complete 6 €',
-      'enterprise 10 € + 5 €/site',
+      'pro 9 € / mois · 5 agents, puis 1,50 € par agent',
+      'enterprise 29 € / mois · 10 agents, puis 2 € par agent',
     ]);
-    final ent = plans.last;
-    expect([ent.total(1), ent.total(5)], [10, 30]);
-    expect(await acc.checkoutUrl('enterprise', sites: 5), 'https://checkout.stripe.com/c/enterprise');
-    srv.checkouts.removeLast();
-    expect(await acc.checkoutUrl('network'), 'https://checkout.stripe.com/c/network');
-    expect(srv.checkouts, ['network×1']);
+    final (pro, ent) = (plans.first, plans.last);
+    expect([pro.total(8), pro.total(3), ent.total(40), ent.total(10, year: true)], [13.5, 9, 89, 290]);
+    expect(await acc.checkoutUrl('enterprise', agents: 25, year: true), 'https://checkout.stripe.com/c/enterprise');
+    expect(await acc.checkoutUrl('pro', agents: 5), 'https://checkout.stripe.com/c/pro');
+    expect(srv.checkouts, ['enterprise×25×year', 'pro×5×month']);
 
     // Rien de changé (paiement abandonné).
     expect(await acc.afterPayment(tries: 2, every: Duration.zero), isFalse);
     // Stripe a prévenu le serveur : nouvelle offre, transmise aux sites.
     srv.accounts['moi@exemple.fr']!['sub'] = <String, dynamic>{
-      'plan': 'network',
+      'plan': 'pro',
       'status': 'active',
       'period_end': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 31 * 86400,
       'billing': true,
     };
     expect(await acc.afterPayment(tries: 2, every: Duration.zero), isTrue);
-    expect(acc.subscription.plan, 'network');
+    expect(acc.subscription.plan, 'pro');
     expect(acc.subscription.billing, isTrue);
     expect(await acc.portalUrl(), 'https://billing.stripe.com/p/1');
     expect(store.sites, isEmpty);

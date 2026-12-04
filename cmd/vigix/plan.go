@@ -30,11 +30,12 @@ func applyPlan(results []check.Result, lic *license.Store) []check.Result {
 	return out
 }
 
-// memberLimit : agents que le hub interroge en plus de lui-même (0 : illimité).
+// memberLimit : agents que le hub interroge en plus de lui-même (-1 : illimité).
+// La licence du site porte son nombre d'agents, hub compris.
 func memberLimit(lic *license.Store) int {
 	n := lic.Status(time.Now()).MaxHosts
 	if n <= 0 {
-		return 0
+		return -1
 	}
-	return max(n-1, 1)
+	return n - 1
 }

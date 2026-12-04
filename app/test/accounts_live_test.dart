@@ -34,7 +34,7 @@ void main() {
 
     final lic = await VigixApi(site).license();
     print('agent : ${lic?.state} ${lic?.plan} essai=${lic?.trial} renouvellement auto=${lic?.autoRefresh}');
-    expect(lic?.plan, 'complete');
+    expect(lic?.plan, 'pro');
     expect(lic?.trial, isTrue);
     expect(lic?.autoRefresh, isTrue);
 

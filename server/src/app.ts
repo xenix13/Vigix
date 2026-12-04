@@ -1,7 +1,7 @@
 // Logique HTTP du serveur de comptes, indépendante de Cloudflare (testable sous Node).
 import { b64url, checkSecret, escrowOpen, escrowSeal, fromB64, hashSecret, randomCode, randomToken, sha256, same, signLicense } from './crypto.ts';
 import type { DB } from './db.ts';
-import { DAY, ENTERPRISE_EXTRA_EUR, MAX_SITES, PERIOD, PLANS, PRICES_EUR, TRIAL, TRIAL_PLAN, isPaidPlan, siteAllowance, type Plan } from './plans.ts';
+import { DAY, MAX_AGENTS, MAX_SITES, PAID_PLANS, PERIOD, PLANS, TRIAL, TRIAL_PLAN, YEAR_MONTHS, agentsOf, isPaidPlan, isPeriod, paidPlan, priceEur, type PaidPlan, type Plan } from './plans.ts';
 import { riskEvent, stripeApi, subscriptionOf, syncSubscription, verifyWebhook, type StripeConfig } from './stripe.ts';
 
 export interface Deps {
@@ -142,8 +142,8 @@ async function route(req: Request, d: Deps): Promise<Response> {
       }
       // Essai de 15 jours, sans renouvellement : ensuite, offre gratuite sauf souscription.
       await db
-        .prepare('INSERT INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew) VALUES (?, ?, 1, ?, ?, 0)')
-        .bind(id, TRIAL_PLAN, now, now + TRIAL)
+        .prepare('INSERT INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew, sites) VALUES (?, ?, 1, ?, ?, 0, ?)')
+        .bind(id, TRIAL_PLAN, now, now + TRIAL, PLANS[TRIAL_PLAN].included)
         .run();
       return json(200, { token: await newSession(id), email: mail, wrapped_key: wrapped, vault_version: 1, escrow: !!(d.escrowKey && b.vault_key) });
     }
@@ -277,13 +277,18 @@ async function route(req: Request, d: Deps): Promise<Response> {
     case 'GET /v1/plans':
       return json(200, {
         payment: !!d.stripe,
-        plans: (['network', 'protect', 'complete', 'enterprise'] as const).map((p) => ({
+        year_months: YEAR_MONTHS,
+        free: { included: PLANS.free.included },
+        plans: PAID_PLANS.map((p) => ({
           plan: p,
-          price_eur: PRICES_EUR[p],
-          ...(p === 'enterprise' ? { extra_site_eur: ENTERPRISE_EXTRA_EUR, max_sites: MAX_SITES } : {}),
-          period_days: PERIOD / DAY,
+          price_eur: PLANS[p].priceEur,
+          included: PLANS[p].included,
+          extra_eur: PLANS[p].extraEur,
+          multi_site: PLANS[p].multiSite,
+          max_agents: MAX_AGENTS,
           features: PLANS[p].features,
-          available: !!d.stripe?.prices[p],
+          available: !!d.stripe?.prices[`${p}_month`],
+          available_year: !!d.stripe?.prices[`${p}_year`],
         })),
       });
 
@@ -307,19 +312,20 @@ async function route(req: Request, d: Deps): Promise<Response> {
       const a = await authed();
       if (!d.stripe) throw new HttpError(503, 'Le paiement en ligne n\'est pas encore ouvert.');
       const plan = String(b.plan);
-      const price = isPaidPlan(plan) ? d.stripe.prices[plan] : undefined;
-      if (!price) throw new HttpError(400, 'Offre inconnue.');
+      const period = isPeriod(b.period) ? b.period : 'month';
+      const price = isPaidPlan(plan) ? d.stripe.prices[`${plan}_${period}`] : undefined;
+      if (!isPaidPlan(plan) || !price) throw new HttpError(400, 'Offre inconnue.');
       const s = await sub(a.id);
       if (s?.provider === 'stripe' && s.auto_renew && s.period_end > now) {
         throw new HttpError(409, 'Tu as déjà un abonnement : change d\'offre ou de carte depuis « Gérer le paiement ».');
       }
-      const sites = plan === 'enterprise' ? siteCount(b.sites) : 1;
+      const agents = agentCount(plan, b.agents);
       await limit(`checkout:${a.id}`, 3600, 20, 'Trop de tentatives, réessaie plus tard.');
       const origin = new URL(req.url).origin;
       const session = await stripeApi(d.stripe, 'POST', 'checkout/sessions', {
         mode: 'subscription',
         'line_items[0][price]': price,
-        'line_items[0][quantity]': String(sites),
+        'line_items[0][quantity]': String(agents),
         client_reference_id: a.id,
         'subscription_data[metadata][account_id]': a.id,
         'metadata[account_id]': a.id,
@@ -336,24 +342,25 @@ async function route(req: Request, d: Deps): Promise<Response> {
       return json(200, { url: session.url });
     }
 
-    case 'POST /v1/billing/sites': {
-      // Entreprise : nombre de sites, facturé au prorata dès maintenant.
+    case 'POST /v1/billing/agents': {
+      // Nombre d'agents de l'abonnement, facturé au prorata dès maintenant.
       const a = await authed();
       const s = await sub(a.id);
-      const sites = siteCount(b.sites);
-      if (!s || s.plan !== 'enterprise' || s.period_end <= now) throw new HttpError(400, 'Le nombre de sites se règle avec l\'offre Entreprise.');
+      const plan = s ? paidPlan(s.plan) : null;
+      if (!s || !plan || s.trial || s.period_end <= now) throw new HttpError(400, 'Aucun abonnement en cours.');
+      const agents = agentCount(plan, b.agents);
       if (s.provider === 'stripe' && s.provider_ref && d.stripe) {
         const cur = await stripeApi(d.stripe, 'GET', `subscriptions/${encodeURIComponent(s.provider_ref)}`);
         const item = cur.items?.data?.[0]?.id;
         if (!item) throw new HttpError(500, 'Abonnement Stripe illisible.');
         await stripeApi(d.stripe, 'POST', `subscriptions/${encodeURIComponent(s.provider_ref)}`, {
           'items[0][id]': String(item),
-          'items[0][quantity]': String(sites),
+          'items[0][quantity]': String(agents),
           proration_behavior: 'always_invoice',
         });
         await syncSubscription(d.stripe, db, s.provider_ref, now);
       } else {
-        await db.prepare('UPDATE subscriptions SET sites = ? WHERE account_id = ?').bind(sites, a.id).run();
+        await db.prepare('UPDATE subscriptions SET sites = ? WHERE account_id = ?').bind(agents, a.id).run();
       }
       return json(200, view(await sub(a.id), now));
     }
@@ -376,24 +383,23 @@ async function route(req: Request, d: Deps): Promise<Response> {
       const byKey = await db.prepare('SELECT site FROM site_keys WHERE hash = ?').bind(await sha256(tok)).first<{ site: string }>();
       const site = byKey?.site ?? new URL(req.url).searchParams.get('site') ?? '';
       const v = view(await sub(a.id), now);
-      // Site hors abonnement (ou non précisé) : licence gratuite.
-      const covered = site !== '' && v.plan !== 'free' && (await coverage(db, a.id, v.sites, site)).has(site);
-      const plan: Plan = covered ? v.plan : 'free';
-      const def = PLANS[plan];
+      // Agents attribués à ce site ; aucun (ou site non précisé) : licence gratuite.
+      const given = site === '' || v.plan === 'free' ? 0 : ((await allocation(db, a.id, v, site)).get(site) ?? 0);
+      const plan: Plan = given > 0 ? v.plan : 'free';
       const info = {
         v: 2,
         account_id: a.id,
         email: a.email,
         site,
         plan,
-        trial: covered && v.trial,
-        renews: covered && v.auto_renew,
-        max_hosts: def.maxHosts,
-        features: def.features,
+        trial: given > 0 && v.trial,
+        renews: given > 0 && v.auto_renew,
+        max_hosts: given > 0 ? given : PLANS.free.included,
+        features: PLANS[plan].features,
         issued: now,
         expires: plan === 'free' ? now + LICENSE_TTL : Math.min(v.period_end, now + LICENSE_TTL),
       };
-      return json(200, { license: await signLicense(await d.signingKey(), info), ...info, covered });
+      return json(200, { license: await signLicense(await d.signingKey(), info), ...info, covered: given > 0 });
     }
 
     case 'POST /v1/sites/key': {
@@ -418,29 +424,42 @@ async function route(req: Request, d: Deps): Promise<Response> {
       return json(200, await sitesView(db, a.id, view(await sub(a.id), now)));
     }
 
+    case 'POST /v1/sites/agents':
     case 'POST /v1/sites/cover': {
-      // Choisir les sites couverts par l'abonnement (l'appli : « couvrir ce site »).
+      // Répartir la réserve d'agents entre les sites (Entreprise), ou choisir le site couvert (Pro).
+      // « cover » : ancien nom (covered: true → ce qui reste de la réserve, false → rien).
       const a = await authed();
       const site = str(b.site, 100, 'Site invalide.');
       const v = view(await sub(a.id), now);
       const row = await db.prepare('SELECT covered FROM site_keys WHERE account_id = ? AND site = ?').bind(a.id, site).first<{ covered: number }>();
       if (!row) throw new HttpError(404, 'Site inconnu : transmets-lui d\'abord la licence.');
-      if (b.covered === true) {
-        const cov = await coverage(db, a.id, v.sites, '');
-        if (!cov.has(site) && cov.size >= v.sites) {
-          throw new HttpError(409, v.sites === 0
-            ? 'Aucun abonnement en cours.'
-            : `Ton abonnement couvre ${v.sites} site${v.sites > 1 ? 's' : ''}, déjà pris : libère-en un, ou ajoute des sites (offre Entreprise).`);
-        }
-        await db.prepare('UPDATE site_keys SET covered = 1 WHERE account_id = ? AND site = ?').bind(a.id, site).run();
-      } else {
-        await db.prepare('UPDATE site_keys SET covered = 0 WHERE account_id = ? AND site = ?').bind(a.id, site).run();
+      if (v.plan === 'free' || v.agents === 0) throw new HttpError(409, 'Aucun abonnement en cours.');
+      const cur = await allocation(db, a.id, v, '');
+      const others = [...cur].filter(([k]) => k !== site).reduce((n, [, x]) => n + x, 0);
+      let want: number;
+      if (path.endsWith('/cover')) want = b.covered === true ? (PLANS[v.plan].multiSite ? v.agents - others : v.agents) : 0;
+      else {
+        want = Number(b.agents);
+        if (!Number.isInteger(want) || want < 0 || want > v.agents) throw new HttpError(400, `Nombre d'agents invalide (0 à ${v.agents}).`);
       }
+      if (!PLANS[v.plan].multiSite) {
+        // Pro : un seul site, qui prend toute la réserve.
+        if (want > 0) {
+          await db.prepare('UPDATE site_keys SET covered = 0 WHERE account_id = ?').bind(a.id).run();
+          want = v.agents;
+        }
+      } else if (want + others > v.agents) {
+        const free = v.agents - others;
+        throw new HttpError(409, free > 0
+          ? `Il reste ${free} agent${free > 1 ? 's' : ''} à répartir : réduis un autre site, ou ajoute des agents à l'abonnement.`
+          : 'Toute la réserve d\'agents est répartie : réduis un autre site, ou ajoute des agents à l\'abonnement.');
+      }
+      await db.prepare('UPDATE site_keys SET covered = ? WHERE account_id = ? AND site = ?').bind(want, a.id, site).run();
       return json(200, await sitesView(db, a.id, v));
     }
 
     case 'POST /v1/sites/remove': {
-      // Site retiré de l'appli : sa clé ne sert plus, sa place se libère.
+      // Site retiré de l'appli : sa clé ne sert plus, ses agents reviennent dans la réserve.
       const a = await authed();
       await db.prepare('DELETE FROM site_keys WHERE account_id = ? AND site = ?').bind(a.id, str(b.site, 100, 'Site invalide.')).run();
       return json(200, await sitesView(db, a.id, view(await sub(a.id), now)));
@@ -455,13 +474,13 @@ async function route(req: Request, d: Deps): Promise<Response> {
     }
 
     case 'POST /v1/admin/subscribe': {
-      // Paiement reçu (manuel en attendant le prestataire) : 31 jours de plus, renouvellement actif.
+      // Paiement reçu (manuel, sans Stripe) : 31 jours de plus, renouvellement actif.
       if (!d.adminToken || !same(req.headers.get('authorization') ?? '', `Bearer ${d.adminToken}`)) throw new HttpError(404, 'Introuvable.');
       const a = await accountByEmail(email(b.email));
       if (!a) throw new HttpError(404, 'Compte introuvable.');
       const plan = String(b.plan);
-      if (!isPaidPlan(plan)) throw new HttpError(400, 'Offre inconnue.');
-      await extend(db, a.id, plan, now, plan === 'enterprise' ? siteCount(b.sites ?? 1) : 1);
+      if (!isPaidPlan(plan)) throw new HttpError(400, 'Offre inconnue (pro ou enterprise).');
+      await extend(db, a.id, plan, now, agentCount(plan, b.agents ?? PLANS[plan].included));
       return json(200, view(await sub(a.id), now));
     }
   }
@@ -472,52 +491,85 @@ async function route(req: Request, d: Deps): Promise<Response> {
  * Ajoute une période payée de 31 jours. Même offre déjà en cours : la période
  * s'ajoute à la fin de la précédente ; sinon (essai, autre offre, échue) elle part d'aujourd'hui.
  */
-export async function extend(db: DB, accountId: string, plan: Exclude<Plan, 'free'>, now: number, sites = 1) {
+export async function extend(db: DB, accountId: string, plan: PaidPlan, now: number, agents = PLANS[plan].included) {
   const s = await db.prepare('SELECT * FROM subscriptions WHERE account_id = ?').bind(accountId).first<Sub>();
-  const chain = s && !s.trial && s.plan === plan && s.period_end > now;
+  const chain = s && !s.trial && paidPlan(s.plan) === plan && s.period_end > now;
   const start = chain ? s.period_start : now;
   const end = chain ? s.period_end + PERIOD : now + PERIOD;
   await db
     .prepare('INSERT OR REPLACE INTO subscriptions (account_id, plan, trial, period_start, period_end, auto_renew, sites) VALUES (?, ?, 0, ?, ?, 1, ?)')
-    .bind(accountId, plan, start, end, sites)
+    .bind(accountId, plan, start, end, agentsOf(plan, agents))
     .run();
 }
 
 /** Abonnement tel que l'appli l'affiche (offre gratuite une fois la période passée). */
 function view(s: Sub | null, now: number) {
   const billing = s?.provider === 'stripe'; // « Gérer le paiement » disponible
-  if (!s || s.period_end <= now || !isPaidPlan(s.plan)) {
-    return { plan: 'free' as Plan, status: 'free', trial: false, auto_renew: false, period_end: 0, billing, sites: 0 };
+  const plan = s ? paidPlan(s.plan) : null;
+  if (!s || !plan || s.period_end <= now) {
+    return { plan: 'free' as Plan, status: 'free', trial: false, auto_renew: false, period_end: 0, billing, agents: 0, monthly_eur: 0 };
   }
   const status = s.trial ? 'trial' : s.auto_renew ? 'active' : 'canceled';
-  const sites = siteAllowance(s.plan as Plan, s.sites ?? 1);
-  return { plan: s.plan as Plan, status, trial: !!s.trial, auto_renew: !!s.auto_renew, period_end: s.period_end, billing, sites };
+  const agents = agentsOf(plan, s.sites ?? 0); // colonne « sites » : agents achetés
+  return { plan: plan as Plan, status, trial: !!s.trial, auto_renew: !!s.auto_renew, period_end: s.period_end, billing, agents, monthly_eur: priceEur(plan, agents) };
 }
 
 /**
- * Sites couverts par l'abonnement : ceux choisis (les plus anciens d'abord), dans la
- * limite de l'offre. S'il reste de la place, le site demandé la prend.
+ * Agents attribués à chaque site (colonne site_keys.covered). Pro : un seul site prend
+ * toute la réserve. Entreprise : les attributions, dans l'ordre des sites, sans dépasser
+ * la réserve (si elle a baissé, les derniers sites perdent des agents). Un site qui
+ * demande sa licence et n'a rien reçoit ce qui reste, si la réserve n'est pas encore entamée
+ * (Pro) ou s'il en reste (Entreprise).
  */
-async function coverage(db: DB, accountId: string, allowance: number, want: string): Promise<Set<string>> {
-  const rows = await db.prepare('SELECT site, covered FROM site_keys WHERE account_id = ? ORDER BY created, site').bind(accountId).all<{ site: string; covered: number }>();
-  const list = rows.results ?? [];
-  const set = new Set(list.filter((r) => r.covered).slice(0, allowance).map((r) => r.site));
-  if (want && !set.has(want) && set.size < allowance && list.some((r) => r.site === want)) {
-    await db.prepare('UPDATE site_keys SET covered = 1 WHERE account_id = ? AND site = ?').bind(accountId, want).run();
-    set.add(want);
+async function allocation(db: DB, accountId: string, v: ReturnType<typeof view>, want: string): Promise<Map<string, number>> {
+  const rows = (await db.prepare('SELECT site, covered FROM site_keys WHERE account_id = ? ORDER BY created, site').bind(accountId).all<{ site: string; covered: number }>()).results ?? [];
+  const out = new Map<string, number>();
+  if (v.plan === 'free' || v.agents === 0) return out;
+  const set = async (site: string, n: number) => {
+    await db.prepare('UPDATE site_keys SET covered = ? WHERE account_id = ? AND site = ?').bind(n, accountId, site).run();
+  };
+  if (!PLANS[v.plan].multiSite) {
+    let chosen = rows.find((r) => r.covered > 0)?.site;
+    if (!chosen && want && rows.some((r) => r.site === want)) chosen = want;
+    if (chosen) {
+      out.set(chosen, v.agents);
+      if (rows.find((r) => r.site === chosen)?.covered !== v.agents) await set(chosen, v.agents);
+    }
+    return out;
   }
-  return set;
+  let left = v.agents;
+  for (const r of rows) {
+    if (r.covered <= 0) continue;
+    const n = Math.min(r.covered, left);
+    if (n > 0) out.set(r.site, n);
+    left -= n;
+  }
+  if (want && !out.has(want) && left > 0 && rows.some((r) => r.site === want)) {
+    out.set(want, left);
+    await set(want, left);
+  }
+  return out;
 }
 
 async function sitesView(db: DB, accountId: string, v: ReturnType<typeof view>) {
-  const cov = await coverage(db, accountId, v.sites, '');
+  const alloc = await allocation(db, accountId, v, '');
   const rows = await db.prepare('SELECT site, label FROM site_keys WHERE account_id = ? ORDER BY created, site').bind(accountId).all<{ site: string; label: string }>();
-  return { allowance: v.sites, sites: (rows.results ?? []).map((r) => ({ site: r.site, label: r.label, covered: cov.has(r.site) })) };
+  const given = [...alloc.values()].reduce((a, b) => a + b, 0);
+  return {
+    plan: v.plan,
+    multi_site: PLANS[v.plan].multiSite,
+    agents: v.agents, // réserve achetée
+    given, // déjà répartis
+    free_agents: PLANS.free.included, // agents d'un site sans attribution
+    sites: (rows.results ?? []).map((r) => ({ site: r.site, label: r.label, agents: alloc.get(r.site) ?? 0, covered: alloc.has(r.site) })),
+  };
 }
 
-function siteCount(v: unknown): number {
-  const n = Number(v);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_SITES) throw new HttpError(400, `Nombre de sites invalide (1 à ${MAX_SITES}).`);
+function agentCount(plan: PaidPlan, v: unknown): number {
+  const n = v === undefined || v === null ? PLANS[plan].included : Number(v);
+  if (!Number.isInteger(n) || n < PLANS[plan].included || n > MAX_AGENTS) {
+    throw new HttpError(400, `Nombre d'agents invalide (${PLANS[plan].included} à ${MAX_AGENTS}).`);
+  }
   return n;
 }
 

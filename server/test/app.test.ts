@@ -37,19 +37,21 @@ async function verifyLicense(license: string) {
   return JSON.parse(new TextDecoder().decode(fromB64(body)));
 }
 
-test('création de compte : essai de 15 jours sur l’offre complète, puis gratuit', async () => {
+test('création de compte : essai de 15 jours sur l’offre Pro, puis gratuit', async () => {
   const { call, register, advance, now } = setup();
   const token = await register();
   let s = await call('GET', '/v1/subscription', undefined, token);
   assert.equal(s.body.status, 'trial');
-  assert.equal(s.body.plan, 'complete');
+  assert.equal(s.body.plan, 'pro');
+  assert.equal(s.body.agents, 5);
   assert.equal(s.body.period_end, now() + 15 * DAY);
 
   await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token);
   const l = await call('GET', '/v1/license?site=maison', undefined, token);
   const p = await verifyLicense(l.body.license);
   assert.equal(p.v, 2);
-  assert.equal(p.plan, 'complete');
+  assert.equal(p.plan, 'pro');
+  assert.equal(p.max_hosts, 5);
   assert.equal(p.trial, true);
   assert.equal(p.renews, false); // l'essai ne se renouvelle pas
   assert.equal(p.expires, now() + 15 * DAY);
@@ -100,28 +102,28 @@ test('abonnement : 31 jours, renouvellement, résiliation puis gratuit sans grâ
   const { call, register, advance, now } = setup();
   const token = await register();
   const admin = (body: unknown) => call('POST', '/v1/admin/subscribe', body, 'admin-secret');
-  assert.equal((await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'network' }, 'mauvais')).status, 404);
+  assert.equal((await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'pro' }, 'mauvais')).status, 404);
 
   advance(3 * DAY); // souscrit pendant l'essai : la période part d'aujourd'hui
-  let s = await admin({ email: 'moi@exemple.fr', plan: 'network' });
+  let s = await admin({ email: 'moi@exemple.fr', plan: 'pro' });
   assert.equal(s.body.status, 'active');
   assert.equal(s.body.period_end, now() + 31 * DAY);
   const end1 = s.body.period_end;
 
   // Paiement suivant : la période s'ajoute à la précédente.
   advance(30 * DAY);
-  s = await admin({ email: 'moi@exemple.fr', plan: 'network' });
+  s = await admin({ email: 'moi@exemple.fr', plan: 'pro' });
   assert.equal(s.body.period_end, end1 + 31 * DAY);
 
   await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token);
   let p = await verifyLicense((await call('GET', '/v1/license?site=maison', undefined, token)).body.license);
-  assert.equal(p.plan, 'network');
+  assert.equal(p.plan, 'pro');
   assert.equal(p.renews, true);
   assert.equal(p.trial, false);
 
   s = await call('POST', '/v1/subscription/cancel', undefined, token);
   assert.equal(s.body.status, 'canceled');
-  assert.equal(s.body.plan, 'network'); // reste actif jusqu'au bout de la période
+  assert.equal(s.body.plan, 'pro'); // reste actif jusqu'au bout de la période
   p = await verifyLicense((await call('GET', '/v1/license?site=maison', undefined, token)).body.license);
   assert.equal(p.renews, false);
   assert.equal(p.expires, Math.min(end1 + 31 * DAY, now() + 31 * DAY)); // jamais au-delà de la période payée
@@ -140,7 +142,7 @@ test("clé de site : l'agent renouvelle sa licence, et ne peut rien d'autre", as
   const key = (await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token)).body.key;
   const l = await call('GET', '/v1/license', undefined, key);
   assert.equal(l.status, 200);
-  assert.equal(l.body.plan, 'complete');
+  assert.equal(l.body.plan, 'pro');
   assert.equal((await call('GET', '/v1/vault', undefined, key)).status, 401);
   assert.equal((await call('GET', '/v1/subscription', undefined, key)).status, 401);
 });
@@ -230,49 +232,57 @@ test('entrées invalides et créations de compte limitées', async () => {
   assert.equal((await call('POST', '/v1/auth/register', { email: 'u9@b.fr', auth_hash: AUTH, wrapped_key: 'k', kdf_iter: 300000 }, undefined, '9.9.9.9')).status, 429);
 });
 
-test('sites : un site couvert (Complète), les autres en gratuit ; Entreprise en couvre plusieurs', async () => {
+test('agents : Pro sur un seul site, Entreprise répartit sa réserve entre les sites', async () => {
   const { call, register } = setup();
   const token = await register();
   const keys: Record<string, string> = {};
   for (const s of ['maison', 'bureau', 'parents']) {
     keys[s] = (await call('POST', '/v1/sites/key', { label: s, site: s }, token)).body.key;
   }
-  const plan = async (s: string) => (await call('GET', '/v1/license', undefined, keys[s])).body.plan;
-  // Essai (Complète) : un site, le premier qui demande.
-  assert.equal(await plan('bureau'), 'complete');
-  assert.equal(await plan('maison'), 'free');
+  const lic = async (s: string) => (await call('GET', '/v1/license', undefined, keys[s])).body;
+  // Essai (Pro, 5 agents) : un site, le premier qui demande ; les autres en gratuit (3 agents).
+  assert.deepEqual([(await lic('bureau')).plan, (await lic('bureau')).max_hosts], ['pro', 5]);
+  assert.deepEqual([(await lic('maison')).plan, (await lic('maison')).max_hosts], ['free', 3]);
   assert.equal((await call('GET', '/v1/license', undefined, token)).body.plan, 'free', 'sans site : gratuit');
   let v = await call('GET', '/v1/sites', undefined, token);
-  assert.equal(v.body.allowance, 1);
-  assert.deepEqual(v.body.sites.filter((x: any) => x.covered).map((x: any) => x.site), ['bureau']);
+  assert.deepEqual([v.body.agents, v.body.given, v.body.multi_site], [5, 5, false]);
 
-  // Changer de site couvert : il faut d'abord libérer la place.
-  assert.equal((await call('POST', '/v1/sites/cover', { site: 'maison', covered: true }, token)).status, 409);
-  await call('POST', '/v1/sites/cover', { site: 'bureau', covered: false }, token);
+  // Pro : choisir un autre site y déplace toute la réserve.
   assert.equal((await call('POST', '/v1/sites/cover', { site: 'maison', covered: true }, token)).status, 200);
-  assert.equal(await plan('maison'), 'complete');
-  assert.equal(await plan('bureau'), 'free');
+  assert.equal((await lic('maison')).plan, 'pro');
+  assert.equal((await lic('bureau')).plan, 'free');
 
-  // Clé redemandée par un autre appareil : remplace l'ancienne, même site, pas de place en plus.
+  // Clé redemandée par un autre appareil : remplace l'ancienne, même site.
   const again = (await call('POST', '/v1/sites/key', { label: 'Maison', site: 'maison' }, token)).body.key;
   assert.equal((await call('GET', '/v1/license', undefined, keys.maison)).status, 401);
-  assert.equal((await call('GET', '/v1/license', undefined, again)).body.plan, 'complete');
   keys.maison = again;
+  assert.equal((await lic('maison')).plan, 'pro');
 
-  // Entreprise, 3 sites : tous couverts.
-  await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'enterprise', sites: 3 }, 'admin-secret');
-  assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.sites, 3);
-  for (const s of ['maison', 'bureau', 'parents']) assert.equal(await plan(s), 'enterprise', s);
-  // Réduit à 2 : le dernier venu repasse en gratuit.
-  await call('POST', '/v1/billing/sites', { sites: 2 }, token);
+  // Pro à 8 agents : prix 9 + 3 × 1,50.
+  let s = await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'pro', agents: 8 }, 'admin-secret');
+  assert.deepEqual([s.body.agents, s.body.monthly_eur], [8, 13.5]);
+  assert.equal((await lic('maison')).max_hosts, 8);
+  assert.equal((await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'pro', agents: 4 }, 'admin-secret')).status, 400);
+
+  // Entreprise, 20 agents : répartis entre les sites.
+  s = await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'enterprise', agents: 20 }, 'admin-secret');
+  assert.deepEqual([s.body.plan, s.body.agents, s.body.monthly_eur], ['enterprise', 20, 49]);
+  assert.equal((await call('POST', '/v1/sites/agents', { site: 'maison', agents: 12 }, token)).status, 200);
+  assert.equal((await call('POST', '/v1/sites/agents', { site: 'bureau', agents: 10 }, token)).status, 409, 'dépasse la réserve');
+  v = await call('POST', '/v1/sites/agents', { site: 'bureau', agents: 6 }, token);
+  assert.deepEqual([v.body.given, v.body.multi_site], [18, true]);
+  assert.deepEqual([(await lic('maison')).max_hosts, (await lic('bureau')).max_hosts], [12, 6]);
+  assert.equal((await lic('bureau')).features.includes('reports'), true);
+  // Un nouveau site qui demande sa licence prend ce qui reste.
+  assert.deepEqual([(await lic('parents')).plan, (await lic('parents')).max_hosts], ['enterprise', 2]);
+  // Retirer un site rend ses agents à la réserve ; sa clé ne sert plus.
+  await call('POST', '/v1/sites/remove', { site: 'maison' }, token);
+  assert.equal((await call('GET', '/v1/license', undefined, keys.maison)).status, 401);
   v = await call('GET', '/v1/sites', undefined, token);
-  assert.equal(v.body.allowance, 2);
-  assert.equal(v.body.sites.filter((x: any) => x.covered).length, 2);
-  assert.equal((await call('POST', '/v1/billing/sites', { sites: 0 }, token)).status, 400);
-  // Site retiré : sa place se libère, sa clé ne sert plus.
-  const loser = v.body.sites.find((x: any) => !x.covered).site;
-  const winner = v.body.sites.find((x: any) => x.covered).site;
-  await call('POST', '/v1/sites/remove', { site: winner }, token);
-  assert.equal((await call('GET', '/v1/license', undefined, keys[winner])).status, 401);
-  assert.equal(await plan(loser), 'enterprise');
+  assert.deepEqual([v.body.agents, v.body.given], [20, 8]);
+  // Réserve réduite : les derniers sites perdent des agents.
+  await call('POST', '/v1/billing/agents', { agents: 10 }, token);
+  v = await call('GET', '/v1/sites', undefined, token);
+  assert.deepEqual(v.body.sites.map((x: any) => x.agents), [6, 2]);
+  assert.equal((await call('POST', '/v1/billing/agents', { agents: 9 }, token)).status, 400, 'moins que les 10 compris');
 });

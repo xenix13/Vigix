@@ -27,12 +27,12 @@ CREATE TABLE IF NOT EXISTS vaults (
 -- Abonnement : une période de 31 jours, renouvelée automatiquement tant qu'il n'est pas résilié.
 CREATE TABLE IF NOT EXISTS subscriptions (
   account_id   TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
-  plan         TEXT NOT NULL,           -- network | protect | complete
+  plan         TEXT NOT NULL,           -- pro | enterprise (anciens noms network/protect/complete : lus comme pro)
   trial        INTEGER NOT NULL DEFAULT 0,  -- 1 : essai de 15 jours
   period_start INTEGER NOT NULL,        -- secondes Unix
   period_end   INTEGER NOT NULL,
   auto_renew   INTEGER NOT NULL,        -- 0 : résilié, s'arrête à period_end
-  sites        INTEGER NOT NULL DEFAULT 1, -- sites couverts (offre Entreprise : nombre acheté)
+  sites        INTEGER NOT NULL DEFAULT 1, -- agents achetés (au moins ceux compris dans l'offre)
   provider     TEXT,                    -- 'stripe' (vide : essai ou activation manuelle)
   provider_ref TEXT                     -- identifiant de l'abonnement chez le prestataire
 );
@@ -45,14 +45,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 -- Sites du compte et leurs clés : une clé permet à l'agent du site de renouveler
--- sa licence, et rien d'autre. L'abonnement couvre un site (Entreprise : plusieurs) ;
--- les autres reçoivent une licence gratuite.
+-- sa licence, et rien d'autre. Pro : toute la réserve d'agents va à un site ; Entreprise :
+-- elle se répartit entre les sites. Un site sans agents attribués reçoit la licence gratuite.
 CREATE TABLE IF NOT EXISTS site_keys (
   hash       TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   site       TEXT NOT NULL,             -- identifiant du site dans l'appli (synchronisé entre appareils)
   label      TEXT NOT NULL,
-  covered    INTEGER NOT NULL DEFAULT 0, -- choisi pour être couvert par l'abonnement
+  covered    INTEGER NOT NULL DEFAULT 0, -- agents de la réserve attribués à ce site (0 : licence gratuite)
   created    INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS site_keys_site ON site_keys(account_id, site);

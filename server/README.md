@@ -5,7 +5,7 @@ Petit serveur (Cloudflare Worker + base D1), gratuit dans les limites de Cloudfl
 
 - les **comptes** (e-mail + mot de passe) ;
 - la **synchronisation des sites** entre les applis d'un même compte, chiffrés de bout en bout ;
-- l'**abonnement** : essai de 15 jours, puis périodes de 31 jours renouvelées jusqu'à résiliation ;
+- l'**abonnement** au nombre d'agents : essai de 15 jours, puis mois ou années renouvelés jusqu'à résiliation ;
 - la **licence signée** (Ed25519) que les agents vérifient hors ligne et renouvellent seuls.
 
 ## Sécurité du compte et mot de passe oublié
@@ -33,8 +33,8 @@ coffre repart de zéro et l'appli y renvoie les sites qu'elle a encore.
 
 | État | Ce qui se passe |
 |---|---|
-| `trial` | 15 jours de l'offre Complète à la création du compte, une seule fois, sans renouvellement |
-| `active` | période de 31 jours ; chaque paiement ajoute 31 jours à la fin de la période en cours |
+| `trial` | 15 jours de l'offre Pro (5 agents) à la création du compte, une seule fois, sans renouvellement |
+| `active` | période payée (mois ou année chez Stripe, 31 jours en activation manuelle) |
 | `canceled` | résilié : l'offre reste jusqu'à la fin de la période payée, puis passe en gratuit, sans délai de grâce |
 | `free` | aucune période en cours |
 
@@ -45,15 +45,23 @@ est injoignable, ils gardent l'offre 14 jours ; s'il est résilié, ils passent 
 
 Le prélèvement automatique passe par **Stripe** (voir « Paiement par carte » plus bas) :
 l'appli ouvre la page de paiement Stripe, et Stripe prévient le serveur à chaque paiement,
-renouvellement, résiliation ou échec. Prix : Network 4 €, Protect 4 €, Complète 6 €
-(un site, hôtes illimités), Entreprise 10 € le premier site puis 5 € par site en plus (avec rapports mensuels et contrôle approfondi des sauvegardes),
-tous les 31 jours.
+renouvellement, résiliation ou échec.
 
-**Sites couverts.** La licence est propre à chaque site. L'abonnement couvre un site
-(Entreprise : le nombre acheté) ; les autres sites du compte reçoivent une licence
-gratuite (3 hôtes). Les places vont aux premiers sites qui demandent leur licence ;
-l'utilisateur choisit ensuite dans l'appli lesquels en profitent. Un site retiré de
-l'appli libère sa place. Sans Stripe configuré, `POST /v1/admin/subscribe` reste possible (voir plus bas).
+| Offre | Prix | Agents compris | Agent en plus | Fonctions |
+|---|---|---|---|---|
+| Gratuit | 0 € | 3 | — | supervision, journaux, alertes |
+| Pro | 9 €/mois ou 90 €/an | 5 | 1,50 €/mois | + réseau, Protect, pile d'agents, diagnostic ; un site |
+| Entreprise | 29 €/mois ou 290 €/an | 10 | 2 €/mois | + plusieurs sites, rapports PDF, contrôle des sauvegardes |
+
+On compte les **agents installés**. Les appareils surveillés sans agent (ping, carte, VM et
+conteneurs vus par Proxmox) restent illimités.
+
+**Réserve d'agents.** La licence est propre à chaque site et porte son nombre d'agents ;
+le hub du site refuse les agents en trop. Pro : toute la réserve va à un site (le premier
+qui demande sa licence, puis celui choisi dans l'appli). Entreprise : la réserve se
+répartit entre les sites depuis l'appli ; un nouveau site prend ce qui reste. Un site sans
+agents attribués reçoit la licence gratuite (3 agents). Un site retiré rend ses agents à
+la réserve. Sans Stripe configuré, `POST /v1/admin/subscribe` reste possible (voir plus bas).
 
 ## Routes
 
@@ -73,8 +81,8 @@ l'appli libère sa place. Sans Stripe configuré, `POST /v1/admin/subscribe` res
 | `GET /paiement/ok`, `/annule`, `/retour` | pages de retour après Stripe |
 | `GET /v1/license` | licence signée d'un site (clé du site, ou session de l'appli avec `?site=`) |
 | `POST /v1/sites/key` | clé d'un site pour son agent (une par site, remplacée si redemandée) |
-| `GET /v1/sites`, `POST /v1/sites/cover`, `POST /v1/sites/remove` | sites du compte, choix des sites couverts |
-| `POST /v1/billing/sites` | Entreprise : nombre de sites (prorata) |
+| `GET /v1/sites`, `POST /v1/sites/agents`, `POST /v1/sites/remove` | sites du compte, agents attribués à chacun |
+| `POST /v1/billing/agents` | nombre d'agents de l'abonnement (prorata) |
 | `DELETE /v1/account` | suppression du compte |
 | `POST /v1/admin/subscribe` | paiement reçu (jeton `ADMIN_TOKEN`) |
 
@@ -139,12 +147,13 @@ exemple) : en attendant, tout fonctionne en **mode test** avec de fausses cartes
    npm install -g @stripe/cli
    stripe login                      # choisis le bac à sable
    ```
-2. Le catalogue et le webhook en une commande (produits, prix tous les 31 jours, Entreprise
-   par paliers 10 € puis 5 € par site, webhook avec ses neuf événements) :
+2. Le catalogue et le webhook en une commande (Pro et Entreprise, prix mensuels et annuels
+   par paliers au nombre d'agents, webhook avec ses neuf événements) :
    ```bash
    ./scripts/stripe-setup.sh https://<adresse du serveur de comptes>
    ```
-   Le script affiche les quatre `price_…` à copier dans `wrangler.toml` (section `[vars]`)
+   Le script affiche les quatre `price_…` (`STRIPE_PRICE_PRO`, `…_PRO_YEAR`, `…_ENTERPRISE`,
+   `…_ENTERPRISE_YEAR`) à mettre en variables du Worker ou dans `wrangler.toml` (section `[vars]`)
    et le secret du webhook. Les prix sont TTC (`tax_behavior=inclusive`).
 3. **Une clé restreinte**, pas la clé secrète : Développeurs → Clés API → Créer une clé
    restreinte « Vigix comptes », avec seulement :
@@ -157,7 +166,7 @@ exemple) : en attendant, tout fonctionne en **mode test** avec de fausses cartes
    Si une clé fuit un jour, elle ne permet ni de rembourser ni de lire tes clients.
    Ajoute aussi une restriction d'adresse IP si ton hébergeur en a de fixes.
 4. **Paramètres → Billing → Portail client** : active-le (moyen de paiement, factures,
-   résiliation ; changement d'offre entre les quatre produits Vigix ; quantité pour Entreprise).
+   résiliation ; changement entre Pro et Entreprise ; quantité modifiable).
 5. Les deux secrets, que tu tapes toi-même (jamais dans le code ni dans un fichier suivi par git) :
    ```bash
    npx wrangler secret put STRIPE_SECRET_KEY      # rk_test_… de l'étape 3
@@ -189,14 +198,14 @@ sans immatriculation active, Stripe ne collecte rien et ne prévient pas.
 ## Enregistrer un paiement à la main (sans Stripe)
 
 ```bash
-# 31 jours d'offre Complète (ajoutés à la période en cours si c'est la même offre)
+# 31 jours d'offre Pro, 5 agents (ajoutés à la période en cours si c'est la même offre)
 curl -X POST https://<adresse>/v1/admin/subscribe \
   -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -d '{"email":"client@exemple.fr","plan":"complete"}'
-# Entreprise, 5 sites
+  -d '{"email":"client@exemple.fr","plan":"pro"}'
+# Entreprise, 25 agents
 curl -X POST https://<adresse>/v1/admin/subscribe \
   -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -d '{"email":"client@exemple.fr","plan":"enterprise","sites":5}'
+  -d '{"email":"client@exemple.fr","plan":"enterprise","agents":25}'
 
 # comptes et abonnements
 npx wrangler d1 execute vigix-accounts --remote --command \
