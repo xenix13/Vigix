@@ -10,7 +10,7 @@ DEV_MODE = "1"
 # STRIPE_PRICE_NETWORK = "price_…"
 # STRIPE_PRICE_PROTECT = "price_…"
 # STRIPE_PRICE_COMPLETE = "price_…"
-# STRIPE_PRICE_ENTERPRISE = "price_…"  # paliers : 6 € le premier site, 4 € les suivants
+# STRIPE_PRICE_ENTERPRISE = "price_…"  # paliers : 10 € le premier site, 5 € les suivants
 
 [[d1_databases]]
 binding = "DB"

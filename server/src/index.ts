@@ -14,7 +14,7 @@ export interface Env {
   STRIPE_PRICE_NETWORK?: string; // variables : identifiants price_… (31 jours)
   STRIPE_PRICE_PROTECT?: string;
   STRIPE_PRICE_COMPLETE?: string;
-  STRIPE_PRICE_ENTERPRISE?: string; // prix par paliers : 6 € le premier site, 4 € les suivants
+  STRIPE_PRICE_ENTERPRISE?: string; // prix par paliers : 10 € le premier site, 5 € les suivants
   DEV_MODE?: string; // "1" : code de réinitialisation renvoyé dans la réponse si aucun envoi n'est configuré
 }
 

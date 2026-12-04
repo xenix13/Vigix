@@ -90,9 +90,9 @@ test('offres et prix affichés', async () => {
   assert.equal(r.body.payment, true);
   assert.deepEqual(
     r.body.plans.map((p: any) => [p.plan, p.price_eur, p.period_days, p.available]),
-    [['network', 4, 31, true], ['protect', 4, 31, true], ['complete', 6, 31, true], ['enterprise', 6, 31, true]],
+    [['network', 4, 31, true], ['protect', 4, 31, true], ['complete', 6, 31, true], ['enterprise', 10, 31, true]],
   );
-  assert.equal(r.body.plans[3].extra_site_eur, 4);
+  assert.equal(r.body.plans[3].extra_site_eur, 5);
 });
 
 test('paiement : page Stripe, webhook signé, licence, résiliation et reprise', async () => {

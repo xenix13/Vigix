@@ -46,7 +46,7 @@ est injoignable, ils gardent l'offre 14 jours ; s'il est résilié, ils passent 
 Le prélèvement automatique passe par **Stripe** (voir « Paiement par carte » plus bas) :
 l'appli ouvre la page de paiement Stripe, et Stripe prévient le serveur à chaque paiement,
 renouvellement, résiliation ou échec. Prix : Network 4 €, Protect 4 €, Complète 6 €
-(un site, hôtes illimités), Entreprise 6 € le premier site puis 4 € par site en plus,
+(un site, hôtes illimités), Entreprise 10 € le premier site puis 5 € par site en plus (avec rapports mensuels et contrôle approfondi des sauvegardes),
 tous les 31 jours.
 
 **Sites couverts.** La licence est propre à chaque site. L'abonnement couvre un site
@@ -138,7 +138,7 @@ exemple) : en attendant, tout fonctionne en **mode test** avec de fausses cartes
    « Vigix Complète ». Pour chacun, un prix **récurrent**, en EUR (4, 4 et 6), période
    **personnalisée : tous les 31 jours**. Note les trois identifiants `price_…`.
    Puis un quatrième, « Vigix Entreprise », avec un prix récurrent de 31 jours au modèle
-   **par paliers, progressif** (« graduated ») : unités 1 à 1 → 6 €, unités 2 et plus → 4 €
+   **par paliers, progressif** (« graduated ») : unités 1 à 1 → 10 €, unités 2 et plus → 5 €
    chacune. Une unité = un site.
 3. Dans `wrangler.toml`, section `[vars]` :
    ```toml

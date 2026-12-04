@@ -37,8 +37,8 @@ class FakeServer {
             {'plan': 'complete', 'price_eur': 6, 'period_days': 31, 'available': true},
             {
               'plan': 'enterprise',
-              'price_eur': 6,
-              'extra_site_eur': 4,
+              'price_eur': 10,
+              'extra_site_eur': 5,
               'max_sites': 500,
               'period_days': 31,
               'available': true,
@@ -331,16 +331,16 @@ void main() {
     expect(find.text('4 € / 31 jours'), findsNWidgets(2));
     expect(find.text('6 € / 31 jours'), findsOneWidget);
     expect(find.text('Choisir'), findsNWidgets(4));
-    expect(find.text('6 € + 4 €/site / 31 jours'), findsOneWidget);
+    expect(find.text('10 € + 5 €/site / 31 jours'), findsOneWidget);
 
     // Entreprise : choix du nombre de sites, prix recalculé.
     await tester.tap(find.text('Choisir').last);
     await tester.pumpAndSettle();
     expect(find.text('Nombre de sites'), findsOneWidget);
-    expect(find.text('10 € tous les 31 jours'), findsOneWidget); // 2 sites par défaut
+    expect(find.text('15 € tous les 31 jours'), findsOneWidget); // 2 sites par défaut
     await tester.tap(find.byKey(const Key('sites-plus')));
     await tester.pump();
-    expect(find.text('14 € tous les 31 jours'), findsOneWidget);
+    expect(find.text('20 € tous les 31 jours'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
   });
@@ -378,10 +378,10 @@ void main() {
       'network 4 €',
       'protect 4 €',
       'complete 6 €',
-      'enterprise 6 € + 4 €/site',
+      'enterprise 10 € + 5 €/site',
     ]);
     final ent = plans.last;
-    expect([ent.total(1), ent.total(5)], [6, 22]);
+    expect([ent.total(1), ent.total(5)], [10, 30]);
     expect(await acc.checkoutUrl('enterprise', sites: 5), 'https://checkout.stripe.com/c/enterprise');
     srv.checkouts.removeLast();
     expect(await acc.checkoutUrl('network'), 'https://checkout.stripe.com/c/network');

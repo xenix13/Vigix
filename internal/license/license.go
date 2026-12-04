@@ -99,14 +99,14 @@ type Status struct {
 var Free = Status{State: "none", Plan: "free", MaxHosts: 3, Features: []string{}}
 
 // AllFeatures : fonctions réservées aux offres payantes.
-var AllFeatures = []string{"network", "protect", "stack"}
+var AllFeatures = []string{"network", "protect", "stack", "diagnostic", "reports", "backups"}
 
 // Unlocked : version compilée sans clé de licence (développement, pré-versions
 // avant la mise en place des comptes) : rien n'est bridé.
 func Unlocked() bool { return PublicKey == "" }
 
 // Dev : offre en vigueur d'une version sans clé de licence.
-var Dev = Status{State: "dev", Plan: "complete", MaxHosts: 0, Features: AllFeatures}
+var Dev = Status{State: "dev", Plan: "enterprise", MaxHosts: 0, Features: AllFeatures}
 
 // Store garde la licence du site sur disque (license.json, 0600).
 type Store struct {
