@@ -198,4 +198,26 @@ void main() {
       ..children.add(MapNode('box', NodeKind.gateway)..children.addAll([dev('a', 'NAS'), dev('b', 'Imprimante')]));
     expect(FlowNetwork.build(small, topo, const FlowView()).nodes.any((n) => n.node.kind == NodeKind.group), isFalse);
   });
+
+  test('globe : le centre de l\'écran est le point regardé, zoom borné', () {
+    final cam = GlobeCamera()
+      ..lat = 48.1
+      ..lon = -1.7;
+    const size = Size(400, 400);
+    final (la, lo) = cam.unproject(const Offset(200, 200), size)!;
+    expect(la, closeTo(48.1, 0.01));
+    expect(lo, closeTo(-1.7, 0.01));
+    expect(cam.unproject(const Offset(5, 5), size), isNull, reason: 'hors du globe');
+    // Un peu au-dessus du centre : plus au nord, même longitude.
+    final (north, lon2) = cam.unproject(const Offset(200, 150), size)!;
+    expect(north, greaterThan(48.1));
+    expect(lon2, closeTo(-1.7, 0.5));
+    cam
+      ..zoomStart()
+      ..zoomBy(10);
+    expect(cam.zoom, 4);
+    // Zoomé ×4 : le même écart à l'écran couvre 4 fois moins de terrain.
+    final (n4, _) = cam.unproject(const Offset(200, 150), size)!;
+    expect(n4 - 48.1, lessThan((north - 48.1) / 3));
+  });
 }

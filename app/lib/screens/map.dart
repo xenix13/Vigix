@@ -32,6 +32,23 @@ class _MapViewState extends State<MapView> {
   void initState() {
     super.initState();
     _loadUplinks();
+    widget.ctrl.addListener(_retryUplinks);
+  }
+
+  @override
+  void dispose() {
+    widget.ctrl.removeListener(_retryUplinks);
+    super.dispose();
+  }
+
+  // Hub injoignable à l'ouverture (accès distant qui démarre, réseau mobile) :
+  // on réessaie à chaque actualisation réussie du site, au plus toutes les 10 s.
+  DateTime _lastTry = DateTime.now();
+  void _retryUplinks() {
+    if (_uplinksLoaded || widget.ctrl.status == null) return;
+    if (DateTime.now().difference(_lastTry) < const Duration(seconds: 10)) return;
+    _lastTry = DateTime.now();
+    _loadUplinks();
   }
 
   Future<void> _loadUplinks() async {

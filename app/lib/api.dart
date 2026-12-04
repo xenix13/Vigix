@@ -136,6 +136,10 @@ class VigixApi {
   }
 
   /// Adresses publiques situées sur le globe.
+  /// Position du site sur le globe (null : position déduite de l'adresse publique).
+  Future<void> setHome(({double lat, double lon, String city})? p) =>
+      _call('PUT', '/api/geo/home', payload: p == null ? {'auto': true} : {'lat': p.lat, 'lon': p.lon, 'city': p.city});
+
   Future<GeoView> geo() async {
     final j = await _call('GET', '/api/geo') as Map<String, dynamic>?;
     return j == null ? const GeoView() : GeoView.fromJson(j);

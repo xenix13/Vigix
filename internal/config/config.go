@@ -54,6 +54,8 @@ type Flows struct {
 	NoConntrackRule bool `yaml:"no_conntrack_rule,omitempty"`
 	// Location : position du site « latitude,longitude » (sinon déduite de l'adresse publique).
 	Location string `yaml:"location,omitempty"`
+	// LocationName : nom affiché pour cette position (ex. « Rennes »).
+	LocationName string `yaml:"location_name,omitempty"`
 }
 
 // Logs règle la collecte des journaux (journald, journaux Windows, syslog reçu).

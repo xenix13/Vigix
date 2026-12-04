@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/xenix13/vigix/internal/federation"
@@ -42,8 +43,10 @@ func TestCarteDuMonde(t *testing.T) {
 	}
 
 	// Par l'API, avec la position fixée dans la configuration.
+	var home atomic.Pointer[geo.Place]
+	home.Store(&geo.Place{Lat: 1, Lon: 2})
 	col := flows.NewCollector()
-	srv := httptest.NewServer(Handler("jeton", Info{Host: "pve"}, &Store{}, Options{Flows: col, Geo: db, Home: &geo.Place{Lat: 1, Lon: 2}}))
+	srv := httptest.NewServer(Handler("jeton", Info{Host: "pve"}, &Store{}, Options{Flows: col, Geo: db, Home: home.Load, SetHome: func(p *geo.Place) error { home.Store(p); return nil }}))
 	defer srv.Close()
 	req, _ := http.NewRequest("GET", srv.URL+"/api/geo", nil)
 	req.Header.Set("Authorization", "Bearer jeton")
@@ -85,5 +88,32 @@ func TestFeatureGate(t *testing.T) {
 	req.Header.Set(federation.HeaderHub, "hub")
 	if locked(opt, "network", httptest.NewRecorder(), req) {
 		t.Fatal("le hub interroge ses agents sans licence propre")
+	}
+}
+
+func TestSetHome(t *testing.T) {
+	var home atomic.Pointer[geo.Place]
+	db := geo.NewFixed(nil, &geo.Place{Lat: 47.2, Lon: -1.55, City: "Nantes"})
+	srv := httptest.NewServer(Handler("jeton", Info{Host: "pve"}, &Store{}, Options{Flows: flows.NewCollector(), Geo: db,
+		Home: home.Load, SetHome: func(p *geo.Place) error { home.Store(p); return nil }}))
+	defer srv.Close()
+	put := func(body string) int {
+		req, _ := http.NewRequest("PUT", srv.URL+"/api/geo/home", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer jeton")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if c := put(`{"lat":48.11,"lon":-1.68,"city":"Rennes"}`); c != 200 || home.Load().City != "Rennes" {
+		t.Fatalf("%d %+v", c, home.Load())
+	}
+	if c := put(`{"lat":120,"lon":0}`); c != 400 {
+		t.Fatalf("hors du globe accepté : %d", c)
+	}
+	if c := put(`{"auto":true}`); c != 200 || home.Load() != nil {
+		t.Fatalf("retour automatique : %d", c)
 	}
 }

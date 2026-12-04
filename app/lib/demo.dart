@@ -87,6 +87,10 @@ class Demo {
       return body;
     }
     if (path == '/api/flows') return DemoFlows.view();
+    if (path == '/api/geo/home' && body != null) {
+      DemoGeo.home = body['auto'] == true ? null : {'lat': body['lat'], 'lon': body['lon'], 'city': body['city']};
+      return {'ok': true};
+    }
     if (path == '/api/geo') return DemoGeo.view();
     if (path == '/api/protect') return DemoProtect.view();
     if (path == '/api/protect/approve' && body != null) return DemoProtect.approve(body['mac'] as String);

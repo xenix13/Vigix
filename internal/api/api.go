@@ -104,11 +104,13 @@ type Options struct {
 	// OnLicense : appelée après l'enregistrement d'une nouvelle licence (copie sur la pile).
 	OnLicense func()
 	// Logs : journaux de l'agent ; LogPeers : hub et agents du site à interroger aussi.
-	Logs     *logs.Store
-	Flows    *flows.Collector
-	Geo      *geo.DB    // carte du monde : base DB-IP Lite
-	GeoSeen  *geo.Seen  // adresses publiques déjà vues (repérer les nouvelles)
-	Home     *geo.Place // position du site fixée dans la configuration
+	Logs    *logs.Store
+	Flows   *flows.Collector
+	Geo     *geo.DB           // carte du monde : base DB-IP Lite
+	GeoSeen *geo.Seen         // adresses publiques déjà vues (repérer les nouvelles)
+	Home    func() *geo.Place // position du site fixée dans la configuration (nil : automatique)
+	// SetHome fixe la position du site depuis l'appli (nil : position automatique).
+	SetHome  func(*geo.Place) error
 	LogPeers func() (*federation.Hub, []federation.Member)
 	// LogForward : copie des journaux vers Graylog ; SaveLogForward l'enregistre dans la config.
 	LogForward     *logs.Forwarder

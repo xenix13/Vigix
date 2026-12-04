@@ -1,9 +1,12 @@
 package api
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/netip"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/xenix13/vigix/internal/geo"
@@ -31,8 +34,43 @@ func flowRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Op
 				return
 			}
 			opt.Geo.Ensure()
-			writeJSON(w, geoView(siteFlows(r, opt), opt.Geo, opt.GeoSeen, opt.Home))
+			var home *geo.Place
+			if opt.Home != nil {
+				home = opt.Home()
+			}
+			writeJSON(w, geoView(siteFlows(r, opt), opt.Geo, opt.GeoSeen, home))
 		})))
+		if opt.SetHome != nil {
+			// Position du site sur le globe, choisie dans l'appli (appui long).
+			mux.Handle("PUT /api/geo/home", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var in struct {
+					Lat, Lon float64
+					City     string
+					Auto     bool
+				}
+				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+					writeError(w, http.StatusBadRequest, errors.New("position illisible"))
+					return
+				}
+				var p *geo.Place
+				if !in.Auto {
+					if in.Lat < -90 || in.Lat > 90 || in.Lon < -180 || in.Lon > 180 {
+						writeError(w, http.StatusBadRequest, errors.New("position hors du globe"))
+						return
+					}
+					city := strings.TrimSpace(in.City)
+					if len(city) > 60 {
+						city = city[:60]
+					}
+					p = &geo.Place{Lat: in.Lat, Lon: in.Lon, City: city}
+				}
+				if err := opt.SetHome(p); err != nil {
+					writeError(w, http.StatusInternalServerError, err)
+					return
+				}
+				writeJSON(w, map[string]bool{"ok": true})
+			})))
+		}
 	}
 }
 

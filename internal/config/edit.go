@@ -231,3 +231,40 @@ func SetLogForward(path string, f *LogForward) error {
 		return nil
 	})
 }
+
+// SetLocation enregistre la position du site sur le globe (flows.location,
+// « latitude,longitude », et son nom) ; loc vide : position automatique.
+func SetLocation(path, loc, name string) error {
+	return editFile(path, func(root *yaml.Node) error {
+		fl, _ := mapValue(root, "flows")
+		if fl == nil {
+			if loc == "" {
+				return nil
+			}
+			fl = &yaml.Node{Kind: yaml.MappingNode}
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "flows"}, fl)
+		}
+		if fl.Kind != yaml.MappingNode {
+			fl.Kind, fl.Tag, fl.Value = yaml.MappingNode, "", ""
+		}
+		set := func(key, val string) {
+			v, i := mapValue(fl, key)
+			switch {
+			case val == "" && v != nil:
+				fl.Content = append(fl.Content[:i], fl.Content[i+2:]...)
+			case v != nil:
+				v.Kind, v.Value, v.Tag, v.Style = yaml.ScalarNode, val, "!!str", yaml.DoubleQuotedStyle
+			case val != "":
+				fl.Content = append(fl.Content,
+					&yaml.Node{Kind: yaml.ScalarNode, Value: key},
+					&yaml.Node{Kind: yaml.ScalarNode, Value: val, Tag: "!!str", Style: yaml.DoubleQuotedStyle})
+			}
+		}
+		set("location", loc)
+		if loc == "" {
+			name = ""
+		}
+		set("location_name", name)
+		return nil
+	})
+}

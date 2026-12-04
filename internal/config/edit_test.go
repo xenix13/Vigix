@@ -146,3 +146,23 @@ func TestSetLogForward(t *testing.T) {
 		t.Fatal("non retiré")
 	}
 }
+
+func TestSetLocation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vigix.yaml")
+	os.WriteFile(path, []byte("site: Maison\nflows:\n  netflow: \":2055\" # routeur\n"), 0o600)
+	if err := SetLocation(path, "48.1173,-1.6778", "Rennes"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil || c.Flows.Location != "48.1173,-1.6778" || c.Flows.LocationName != "Rennes" || c.Flows.NetFlow != ":2055" {
+		t.Fatalf("%v %+v", err, c.Flows)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), "# routeur") {
+		t.Fatalf("commentaire perdu :\n%s", b)
+	}
+	SetLocation(path, "", "")
+	if c, _ = Load(path); c.Flows.Location != "" || c.Flows.LocationName != "" {
+		t.Fatalf("non retiré : %+v", c.Flows)
+	}
+}

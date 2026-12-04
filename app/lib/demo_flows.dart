@@ -70,6 +70,7 @@ class DemoFlows {
 /// Globe du site de démonstration (même format que /api/geo).
 class DemoGeo {
   static final _r = Random();
+  static Map<String, dynamic>? home; // position choisie dans l'appli (démo)
 
   static const _points = [
     // ip, lat, lon, ville, pays, opérateur, entrant, sortant, local, nouvelle
@@ -100,7 +101,7 @@ class DemoGeo {
     return {
       'state': 'ready',
       'attribution': 'IP Geolocation by DB-IP (db-ip.com)',
-      'home': {'lat': 43.30, 'lon': 5.37, 'city': 'Marseille', 'cc': 'FR', 'country': 'France'},
+      'home': home ?? {'lat': 43.30, 'lon': 5.37, 'city': 'Marseille', 'cc': 'FR', 'country': 'France'},
       'unknown': 2,
       'points': [
         for (final p in _points)

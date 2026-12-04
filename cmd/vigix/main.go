@@ -217,7 +217,27 @@ func runAgent(ctx context.Context, args []string) {
 				dir := filepath.Join(filepath.Dir(*cfgPath), "geo")
 				opts.Geo = geo.New(dir)
 				opts.GeoSeen = geo.OpenSeen(filepath.Join(dir, "seen.json"))
-				opts.Home = homeFromConfig(cfg.Flows.Location)
+				var home atomic.Pointer[geo.Place]
+				if h := homeFromConfig(cfg.Flows.Location); h != nil {
+					h.City = cfg.Flows.LocationName
+					home.Store(h)
+				}
+				opts.Home = home.Load
+				opts.SetHome = func(p *geo.Place) error {
+					loc := ""
+					if p != nil {
+						loc = fmt.Sprintf("%.4f,%.4f", p.Lat, p.Lon)
+					}
+					var name string
+					if p != nil {
+						name = p.City
+					}
+					if err := config.SetLocation(*cfgPath, loc, name); err != nil {
+						return err
+					}
+					home.Store(p)
+					return nil
+				}
 			}
 			opts.LogPeers = func() (*federation.Hub, []federation.Member) {
 				hub, _, _, _ := pl.Current()

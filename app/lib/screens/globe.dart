@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../models.dart';
 import '../site_controller.dart';
 import '../theme/palette.dart';
@@ -56,6 +57,61 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
     _timer?.cancel();
     _clock.dispose();
     super.dispose();
+  }
+
+  /// Appui long : « mon site est ici » (nom facultatif), ou retour à la position automatique.
+  Future<void> _placeHome(Offset at, Size size) async {
+    final pos = _cam.unproject(at, size);
+    if (pos == null) return;
+    final (la, lo) = pos;
+    final name = TextEditingController(text: _view?.home?.city ?? '');
+    final messenger = ScaffoldMessenger.of(context);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Placer ton site ici ?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${la.abs().toStringAsFixed(2)}° ${la >= 0 ? 'N' : 'S'}, ${lo.abs().toStringAsFixed(2)}° ${lo >= 0 ? 'E' : 'O'}',
+              style: const TextStyle(color: Vx.muted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'Nom affiché (facultatif)', hintText: 'ex. Rennes'),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Sinon, la position est déduite de ton adresse publique : souvent la ville de ton opérateur, pas la tienne.',
+              style: TextStyle(color: Vx.muted, fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'auto'), child: const Text('Position automatique')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'set'), child: const Text('Placer ici')),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    try {
+      if (choice == 'auto') {
+        await widget.ctrl.api.setHome(null);
+      } else {
+        await widget.ctrl.api.setHome((lat: la, lon: lo, city: name.text.trim()));
+        _cam.lookAt(la, lo);
+      }
+      await _load();
+      messenger.showSnackBar(
+        SnackBar(content: Text(choice == 'auto' ? 'Position automatique rétablie.' : 'Ton site est placé ici.')),
+      );
+    } on VigixException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Future<void> _load() async {
@@ -152,25 +208,57 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: GestureDetector(
-                    onPanStart: (_) => _cam.dragging = true,
-                    onPanUpdate: (d) => setState(() => _cam.drag(d.delta)),
-                    onPanEnd: (_) => _cam.dragging = false,
-                    child: Semantics(
-                      label:
-                          'Globe : ${points.length} adresses publiques reliées au site'
-                          '${v.home?.city.isNotEmpty == true ? ' (${v.home!.city})' : ''}',
-                      child: CustomPaint(
-                        painter: GlobePainter(
-                          cam: _cam,
-                          clock: _clock,
-                          home: v.home,
-                          points: points,
-                          selected: _selected,
-                          dir: _dir,
+                  child: LayoutBuilder(
+                    builder: (context, box) => GestureDetector(
+                      // Un doigt : tourner ; deux doigts : zoomer ; appui long : placer le site.
+                      onScaleStart: (_) {
+                        _cam.dragging = true;
+                        _cam.zoomStart();
+                      },
+                      onScaleUpdate: (d) => setState(() {
+                        if (d.pointerCount > 1) _cam.zoomBy(d.scale);
+                        _cam.drag(d.focalPointDelta);
+                      }),
+                      onScaleEnd: (_) => _cam.dragging = false,
+                      onLongPressStart: (d) => _placeHome(d.localPosition, box.biggest),
+                      child: Semantics(
+                        label:
+                            'Globe : ${points.length} adresses publiques reliées au site'
+                            '${v.home?.city.isNotEmpty == true ? ' (${v.home!.city})' : ''}',
+                        child: CustomPaint(
+                          painter: GlobePainter(
+                            cam: _cam,
+                            clock: _clock,
+                            home: v.home,
+                            points: points,
+                            selected: _selected,
+                            dir: _dir,
+                          ),
                         ),
                       ),
                     ),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Column(
+                    children: [
+                      IconButton.filledTonal(
+                        tooltip: 'Zoomer',
+                        onPressed: _cam.zoom >= 4
+                            ? null
+                            : () => setState(() => _cam.zoom = math.min(4, _cam.zoom * 1.5)),
+                        icon: const Icon(Icons.add),
+                      ),
+                      IconButton.filledTonal(
+                        tooltip: 'Dézoomer',
+                        onPressed: _cam.zoom <= 1
+                            ? null
+                            : () => setState(() => _cam.zoom = math.max(1, _cam.zoom / 1.5)),
+                        icon: const Icon(Icons.remove),
+                      ),
+                    ],
                   ),
                 ),
                 if (sel != null)
@@ -192,7 +280,10 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
             _dot(flowIn, 'Entrant', t),
             _dot(flowOut, 'Sortant', t),
             _dot(_newColor, 'Nouvelle adresse', t, ring: true),
-            Text('Fais glisser pour tourner', style: t.bodySmall?.copyWith(color: Vx.muted)),
+            Text(
+              'Glisse pour tourner, pince pour zoomer · appui long pour placer ton site',
+              style: t.bodySmall?.copyWith(color: Vx.muted),
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -249,6 +340,8 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
 /// Orientation du globe : rotation lente, glisser pour tourner, vol vers une adresse.
 class GlobeCamera {
   double lon = 0, lat = 25; // centre de la vue
+  double zoom = 1; // 1 : globe entier, jusqu'à 4
+  double _zoomStart = 1;
   double? _toLon, _toLat;
   bool dragging = false;
   bool still = false;
@@ -267,8 +360,29 @@ class GlobeCamera {
 
   void drag(Offset d) {
     _toLon = _toLat = null;
-    lon -= d.dx * 0.35;
-    lat = (lat + d.dy * 0.35).clamp(-60.0, 70.0);
+    lon -= d.dx * 0.35 / zoom; // zoomé : on tourne moins vite
+    lat = (lat + d.dy * 0.35 / zoom).clamp(-60.0, 70.0);
+  }
+
+  void zoomStart() => _zoomStart = zoom;
+  void zoomBy(double scale) => zoom = (_zoomStart * scale).clamp(1.0, 4.0);
+
+  /// Rayon du globe à l'écran.
+  double radius(Size size) => size.shortestSide * 0.38 * zoom;
+
+  /// Point de l'écran → (latitude, longitude), null hors du globe.
+  (double, double)? unproject(Offset s, Size size) {
+    final rad = radius(size), c = size.center(Offset.zero);
+    final x = (s.dx - c.dx) / rad, y2 = -(s.dy - c.dy) / rad;
+    final d = x * x + y2 * y2;
+    if (d > 1) return null;
+    final z2 = math.sqrt(1 - d);
+    final l = -lon * math.pi / 180, p = lat * math.pi / 180;
+    final v1 = y2 * math.cos(p) + z2 * math.sin(p);
+    final z = -y2 * math.sin(p) + z2 * math.cos(p);
+    final v0 = x * math.cos(l) - z * math.sin(l);
+    final v2 = x * math.sin(l) + z * math.cos(l);
+    return (math.asin(v1.clamp(-1.0, 1.0)) * 180 / math.pi, math.atan2(v0, v2) * 180 / math.pi);
   }
 
   /// Avance la caméra jusqu'à l'instant t.
@@ -356,7 +470,7 @@ class GlobePainter extends CustomPainter {
     cam.tick(clock.lastElapsedDuration ?? Duration.zero);
     final t = (clock.lastElapsedDuration?.inMicroseconds ?? 0) / 1e6;
     final c = size.center(Offset.zero);
-    final rad = size.shortestSide * 0.38;
+    final rad = cam.radius(size);
 
     // Halo et océan.
     canvas.drawCircle(

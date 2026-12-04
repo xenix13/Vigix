@@ -207,7 +207,7 @@ class FlowNode {
   Offset pos = Offset.zero;
   // Rangées d'appareils (écran étroit) : couloir vertical à gauche de la grille, et
   // hauteur du passage horizontal au-dessus de la première rangée.
-  double? gutter, bus;
+  double? gutter, bus, rail; // rail : barre d'où descend l'appareil (commune à sa rangée)
   double rx = 0, tx = 0; // octets par seconde reçus / envoyés par l'équipement (et ce qu'il héberge)
   double down = 0, up = 0; // sur le lien vers son parent : descendant (entrant) / montant (sortant)
   FlowNode(this.node, this.parent, this.depth);
@@ -219,7 +219,8 @@ class FlowNode {
     _ => 18,
   };
 
-  bool get wireless => node.guessed || _wirelessRole(node.role);
+  bool get wireless =>
+      node.guessed || _wirelessRole(node.role) || (node.kind == NodeKind.group && node.id.endsWith('Wi-Fi'));
   static bool _wirelessRole(String r) {
     final l = r.toLowerCase();
     return l.contains('téléphone') || l.contains('tablette') || l.contains('portable') || l.contains('montre');
@@ -339,10 +340,16 @@ class FlowNetwork {
       if (leaves && n.children.length > cols) {
         // Grille : `cols` colonnes, couloir à gauche pour les rangées suivantes.
         final left = cursor + margin;
+        // Même hauteur de barre pour toute une rangée, quelle que soit la taille des
+        // icônes (un switch est plus gros qu'un téléphone) : pas de traits doublés.
+        final maxR = n.children.map((c) => c.radius).reduce(math.max);
+        final bus = y + level - maxR - 22;
         for (final (i, c) in n.children.indexed) {
-          c.pos = Offset(left + (i % cols) * slot + slot / 2, y + level + (i ~/ cols) * row);
+          final rowY = y + level + (i ~/ cols) * row;
+          c.pos = Offset(left + (i % cols) * slot + slot / 2, rowY);
           c.gutter = left - 4;
-          c.bus = y + level - c.radius - 22;
+          c.bus = bus;
+          c.rail = rowY - maxR - 22;
           bottom = math.max(bottom, c.pos.dy);
         }
         cursor = left + cols * slot;
@@ -499,7 +506,7 @@ Path _link(FlowNode n) {
   final bus = n.bus, gutter = n.gutter;
   if (bus != null && gutter != null) {
     // Grille : chemin à angles droits, le long du peigne commun (dessiné une fois par _comb).
-    if (y2 - bus <= FlowNetwork.row) {
+    if (_rail(n) == bus) {
       return path
         ..lineTo(x1, bus)
         ..lineTo(x2, bus)
@@ -527,10 +534,7 @@ Path _link(FlowNode n) {
 }
 
 /// Hauteur de la barre d'où descend un appareil de grille (première rangée : le bus).
-double _rail(FlowNode n) {
-  final y2 = n.pos.dy - n.radius - 3;
-  return y2 - n.bus! <= FlowNetwork.row ? n.bus! : y2 - 19;
-}
+double _rail(FlowNode n) => n.rail ?? n.bus!;
 
 /// Raccord propre à un appareil de grille : la descente depuis sa barre.
 Path _drop(FlowNode n) => Path()
@@ -651,15 +655,20 @@ class _LinksPainter extends CustomPainter {
       if (n.parent != null && n.gutter != null) (grids[n.parent!] ??= []).add(n);
     }
     for (final e in grids.entries) {
-      canvas.drawPath(
-        _comb(e.key, e.value),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = e.key.depth == 0 ? 3 : 2.2
-          ..color = Vx.accent.withValues(alpha: 0.45),
-      );
+      // Que des appareils Wi-Fi : le peigne entier en pointillés roses, comme leurs raccords.
+      final wifi = e.value.every((k) => k.wireless);
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = e.key.depth == 0 ? 3 : 2.2
+        ..color = wifi ? Vx.wifi.withValues(alpha: 0.55) : Vx.accent.withValues(alpha: 0.45);
+      final comb = _comb(e.key, e.value);
+      if (wifi) {
+        _dashed(canvas, comb, paint);
+      } else {
+        canvas.drawPath(comb, paint);
+      }
     }
     for (final n in net.nodes) {
       if (n.parent == null) continue;
