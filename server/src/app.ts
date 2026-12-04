@@ -2,7 +2,7 @@
 import { b64url, checkSecret, escrowOpen, escrowSeal, fromB64, hashSecret, randomCode, randomToken, sha256, same, signLicense } from './crypto.ts';
 import type { DB } from './db.ts';
 import { DAY, ENTERPRISE_EXTRA_EUR, MAX_SITES, PERIOD, PLANS, PRICES_EUR, TRIAL, TRIAL_PLAN, isPaidPlan, siteAllowance, type Plan } from './plans.ts';
-import { stripeApi, subscriptionOf, syncSubscription, verifyWebhook, type StripeConfig } from './stripe.ts';
+import { riskEvent, stripeApi, subscriptionOf, syncSubscription, verifyWebhook, type StripeConfig } from './stripe.ts';
 
 export interface Deps {
   db: DB;
@@ -323,7 +323,11 @@ async function route(req: Request, d: Deps): Promise<Response> {
         client_reference_id: a.id,
         'subscription_data[metadata][account_id]': a.id,
         'metadata[account_id]': a.id,
-        ...(a.stripe_customer ? { customer: a.stripe_customer } : { customer_email: a.email }),
+        ...(a.stripe_customer
+          ? { customer: a.stripe_customer, 'customer_update[name]': 'auto', 'customer_update[address]': 'auto' }
+          : { customer_email: a.email }),
+        // Entreprises : raison sociale et numéro de TVA sur la facture.
+        'tax_id_collection[enabled]': 'true',
         allow_promotion_codes: 'true',
         locale: 'fr',
         success_url: `${origin}/paiement/ok`,
@@ -530,7 +534,8 @@ async function stripeWebhook(req: Request, d: Deps, now: number): Promise<Respon
   } catch {
     return json(400, { error: 'Événement illisible.' });
   }
-  const subId = subscriptionOf(event);
+  // Litige, remboursement complet ou alerte de fraude : l'abonnement s'arrête tout de suite.
+  const subId = (await riskEvent(d.stripe, d.db, event)) ?? subscriptionOf(event);
   if (subId) await syncSubscription(d.stripe, d.db, subId, now); // une erreur : Stripe renverra l'événement
   return json(200, { received: true });
 }

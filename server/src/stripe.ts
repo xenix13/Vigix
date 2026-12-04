@@ -9,14 +9,14 @@ import { isPaidPlan, type Plan } from './plans.ts';
 export type PaidPlan = Exclude<Plan, 'free'>;
 
 export interface StripeConfig {
-  secret: string; // sk_live_… / sk_test_…
+  secret: string; // clé restreinte rk_… (conseillé) ou secrète sk_…
   webhookSecret: string; // whsec_…
   prices: Partial<Record<PaidPlan, string>>; // identifiants price_… par offre
   fetch?: typeof fetch; // remplaçable dans les tests
 }
 
 /** Appel de l'API Stripe (corps en formulaire, clés imbriquées « a[b][0] »). */
-export async function stripeApi(cfg: StripeConfig, method: 'GET' | 'POST', path: string, params: Record<string, string> = {}) {
+export async function stripeApi(cfg: StripeConfig, method: 'GET' | 'POST' | 'DELETE', path: string, params: Record<string, string> = {}) {
   const f = cfg.fetch ?? fetch;
   const form = new URLSearchParams(params).toString();
   const url = `https://api.stripe.com/v1/${path}${method === 'GET' && form ? `?${form}` : ''}`;
@@ -117,4 +117,38 @@ export function subscriptionOf(event: any): string | null {
     }
   }
   return null;
+}
+
+/**
+ * Événements de risque : litige, remboursement complet, alerte de fraude. On remonte du
+ * paiement au client Stripe, puis à son abonnement, qu'on arrête tout de suite (plus de
+ * prélèvement, licence repassée en gratuit). Renvoie l'abonnement arrêté.
+ */
+export async function riskEvent(cfg: StripeConfig, db: DB, event: any): Promise<string | null> {
+  const o = event?.data?.object ?? {};
+  let charge: any;
+  switch (event?.type) {
+    case 'charge.dispute.created':
+    case 'radar.early_fraud_warning.created':
+      charge = typeof o.charge === 'string' ? await stripeApi(cfg, 'GET', `charges/${encodeURIComponent(o.charge)}`) : o.charge;
+      break;
+    case 'charge.refunded':
+      if (!o.refunded) return null; // remboursement partiel : l'abonnement continue
+      charge = o;
+      break;
+    default:
+      return null;
+  }
+  const customer = typeof charge?.customer === 'string' ? charge.customer : charge?.customer?.id;
+  if (!customer) return null;
+  const row = await db
+    .prepare("SELECT s.provider_ref AS ref FROM accounts a JOIN subscriptions s ON s.account_id = a.id WHERE a.stripe_customer = ? AND s.provider = 'stripe'")
+    .bind(customer)
+    .first<{ ref: string | null }>();
+  if (!row?.ref) return null;
+  const sub = await stripeApi(cfg, 'GET', `subscriptions/${encodeURIComponent(row.ref)}`);
+  if (!['canceled', 'incomplete_expired'].includes(sub.status)) {
+    await stripeApi(cfg, 'DELETE', `subscriptions/${encodeURIComponent(row.ref)}`);
+  }
+  return row.ref;
 }

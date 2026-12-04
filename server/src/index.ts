@@ -9,7 +9,7 @@ export interface Env {
   ESCROW_KEY?: string; // secret : 32 octets en base64, garde de quoi rendre les sites après un oubli du mot de passe
   RESEND_API_KEY?: string; // secret : quand un domaine est prêt
   MAIL_FROM?: string; // ex. "Vigix <compte@vigix.fr>"
-  STRIPE_SECRET_KEY?: string; // secret : sk_live_… (ou sk_test_… pour essayer)
+  STRIPE_SECRET_KEY?: string; // secret : clé restreinte rk_… (conseillé) ou sk_…, jamais dans le code
   STRIPE_WEBHOOK_SECRET?: string; // secret : whsec_… du webhook
   STRIPE_PRICE_NETWORK?: string; // variables : identifiants price_… (31 jours)
   STRIPE_PRICE_PROTECT?: string;

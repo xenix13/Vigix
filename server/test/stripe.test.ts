@@ -21,7 +21,13 @@ function fakeStripe(now: () => number) {
     const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200 });
     if (path === 'checkout/sessions') return ok({ id: 'cs_1', url: 'https://checkout.stripe.com/c/cs_1' });
     if (path === 'billing_portal/sessions') return ok({ url: 'https://billing.stripe.com/p/1' });
+    const ch = path.match(/^charges\/(.+)$/);
+    if (ch) return ok({ id: ch[1], customer: 'cus_1', refunded: false });
     const m = path.match(/^subscriptions\/(.+)$/);
+    if (m && subs[m[1]] && init.method === 'DELETE') {
+      Object.assign(subs[m[1]], { status: 'canceled', ended_at: now() });
+      return ok(subs[m[1]]);
+    }
     if (m && subs[m[1]]) {
       if (init.method === 'POST' && params.has('cancel_at_period_end')) subs[m[1]].cancel_at_period_end = params.get('cancel_at_period_end') === 'true';
       return ok(subs[m[1]]);
@@ -106,6 +112,8 @@ test('paiement : page Stripe, webhook signé, licence, résiliation et reprise',
   assert.equal(p.get('line_items[0][price]'), 'price_net');
   assert.equal(p.get('subscription_data[metadata][account_id]'), id);
   assert.equal(p.get('customer_email'), 'client@exemple.fr');
+  assert.equal(p.get('tax_id_collection[enabled]'), 'true');
+  assert.equal(p.has('payment_method_types[0]'), false); // moyens de paiement réglés dans le tableau de bord
   assert.equal(p.get('success_url'), 'https://comptes.test/paiement/ok');
   assert.equal((await call('POST', '/v1/billing/checkout', { plan: 'gold' }, token)).status, 400);
 
@@ -211,4 +219,27 @@ test('Entreprise : nombre de sites payé, modifiable, facturé au prorata', asyn
   const up = stripe.calls.findLast((x) => x.method === 'POST' && x.path === 'subscriptions/sub_e')!.params;
   assert.deepEqual([up.get('items[0][id]'), up.get('items[0][quantity]'), up.get('proration_behavior')], ['si_1', '8', 'always_invoice']);
   assert.equal(s.body.sites, 8);
+});
+
+test('litige, remboursement complet et alerte de fraude : abonnement arrêté tout de suite', async () => {
+  for (const event of [
+    { type: 'charge.dispute.created', data: { object: { charge: 'ch_1' } } },
+    { type: 'radar.early_fraud_warning.created', data: { object: { charge: 'ch_1' } } },
+    { type: 'charge.refunded', data: { object: { id: 'ch_1', customer: 'cus_1', refunded: true } } },
+  ]) {
+    const { call, hook, register, stripe } = setup();
+    const { token, id } = await register();
+    stripe.newSub('sub_1', id, 'price_all');
+    await hook({ type: 'checkout.session.completed', data: { object: { subscription: 'sub_1' } } });
+    assert.equal((await call('GET', '/v1/subscription', undefined, token)).body.plan, 'complete');
+
+    // Remboursement partiel : rien ne change.
+    await hook({ type: 'charge.refunded', data: { object: { id: 'ch_0', customer: 'cus_1', refunded: false } } });
+    assert.equal(stripe.calls.some((x) => x.method === 'DELETE'), false);
+
+    assert.equal(await hook(event), 200);
+    assert.ok(stripe.calls.some((x) => x.method === 'DELETE' && x.path === 'subscriptions/sub_1'), event.type);
+    const s = await call('GET', '/v1/subscription', undefined, token);
+    assert.equal(s.body.plan, 'free', event.type);
+  }
 });

@@ -133,39 +133,58 @@ Stripe ne coûte rien tant qu'il n'y a pas de vente (commission par paiement). P
 encaisser pour de vrai, Stripe demande ton identité et un statut (micro-entreprise par
 exemple) : en attendant, tout fonctionne en **mode test** avec de fausses cartes.
 
-1. Crée un compte sur stripe.com et reste en **mode test** (interrupteur en haut).
-2. **Catalogue de produits** → crée trois produits : « Vigix Network », « Vigix Protect »,
-   « Vigix Complète ». Pour chacun, un prix **récurrent**, en EUR (4, 4 et 6), période
-   **personnalisée : tous les 31 jours**. Note les trois identifiants `price_…`.
-   Puis un quatrième, « Vigix Entreprise », avec un prix récurrent de 31 jours au modèle
-   **par paliers, progressif** (« graduated ») : unités 1 à 1 → 10 €, unités 2 et plus → 5 €
-   chacune. Une unité = un site.
-3. Dans `wrangler.toml`, section `[vars]` :
-   ```toml
-   STRIPE_PRICE_NETWORK = "price_…"
-   STRIPE_PRICE_PROTECT = "price_…"
-   STRIPE_PRICE_COMPLETE = "price_…"
-   STRIPE_PRICE_ENTERPRISE = "price_…"
-   ```
-4. **Développeurs → Webhooks → Ajouter une destination** : adresse
-   `https://<adresse du serveur>/v1/stripe/webhook`, événements
-   `checkout.session.completed`, `customer.subscription.created`,
-   `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`,
-   `invoice.payment_failed`. Copie le **secret de signature** (`whsec_…`).
-5. **Paramètres → Facturation → Portail client** : active-le (modifier le moyen de paiement,
-   voir les factures, résilier ; changement d'offre entre les trois produits si tu veux).
-6. Les deux secrets, que tu tapes toi-même :
+1. Crée un compte sur stripe.com, puis un **bac à sable** (Tableau de bord → menu du compte →
+   Bacs à sable) : un environnement de test isolé de la production. Sur ton ordinateur :
    ```bash
-   npx wrangler secret put STRIPE_SECRET_KEY      # sk_test_… (Développeurs → Clés API)
-   npx wrangler secret put STRIPE_WEBHOOK_SECRET  # whsec_… de l'étape 4
+   npm install -g @stripe/cli
+   stripe login                      # choisis le bac à sable
+   ```
+2. Le catalogue et le webhook en une commande (produits, prix tous les 31 jours, Entreprise
+   par paliers 10 € puis 5 € par site, webhook avec ses neuf événements) :
+   ```bash
+   ./scripts/stripe-setup.sh https://<adresse du serveur de comptes>
+   ```
+   Le script affiche les quatre `price_…` à copier dans `wrangler.toml` (section `[vars]`)
+   et le secret du webhook. Les prix sont TTC (`tax_behavior=inclusive`).
+3. **Une clé restreinte**, pas la clé secrète : Développeurs → Clés API → Créer une clé
+   restreinte « Vigix comptes », avec seulement :
+   - Checkout Sessions : écriture
+   - Subscriptions : écriture (résiliation, nombre de sites, arrêt en cas de litige)
+   - Customer portal : écriture
+   - Charges : lecture (litiges et alertes de fraude)
+   - tout le reste : aucun accès
+
+   Si une clé fuit un jour, elle ne permet ni de rembourser ni de lire tes clients.
+   Ajoute aussi une restriction d'adresse IP si ton hébergeur en a de fixes.
+4. **Paramètres → Billing → Portail client** : active-le (moyen de paiement, factures,
+   résiliation ; changement d'offre entre les quatre produits Vigix ; quantité pour Entreprise).
+5. Les deux secrets, que tu tapes toi-même (jamais dans le code ni dans un fichier suivi par git) :
+   ```bash
+   npx wrangler secret put STRIPE_SECRET_KEY      # rk_test_… de l'étape 3
+   npx wrangler secret put STRIPE_WEBHOOK_SECRET  # whsec_… affiché à l'étape 2
    npx wrangler deploy
    ```
-7. Essai : dans l'appli, Compte → Choisir → carte `4242 4242 4242 4242`, date future,
+6. Essai : dans l'appli, Compte → Choisir → carte `4242 4242 4242 4242`, date future,
    n'importe quel code. Retourne dans l'appli : l'offre passe active et part vers tes sites.
+   Pour suivre les événements en direct : `stripe logs tail`.
 
-Pour vendre : refais les étapes 2 à 6 en **mode production** (nouveaux `price_…`,
-`sk_live_…`, nouveau webhook). Le serveur relit toujours l'abonnement chez Stripe :
-l'ordre ou la répétition des événements n'a pas d'importance.
+Pour vendre : `LIVE=1 ./scripts/stripe-setup.sh …` sur le compte en production, une nouvelle
+clé restreinte `rk_live_…`, et les nouveaux `price_…` / `whsec_…`. Le serveur relit toujours
+l'abonnement chez Stripe : l'ordre ou la répétition des événements n'a pas d'importance.
+
+Ce que fait le serveur à chaque événement :
+- paiement, renouvellement, changement d'offre, résiliation : l'abonnement est relu chez
+  Stripe et la licence suit ;
+- **litige**, **remboursement complet** ou **alerte de fraude** : l'abonnement est arrêté
+  tout de suite (plus de prélèvement, licence gratuite) ; tu décides ensuite du reste
+  depuis le tableau de bord (rembourser, contester) ;
+- la page de paiement demande la raison sociale et le numéro de TVA aux entreprises qui le
+  souhaitent, pour qu'ils figurent sur la facture.
+
+**TVA.** En micro-entreprise sous le seuil de la franchise, tu ne factures pas de TVA : rien
+à régler. Le jour où tu y es assujetti, il faudra activer Stripe Tax (Paramètres → Taxes),
+déclarer ton immatriculation, puis activer le calcul automatique sur la page de paiement :
+sans immatriculation active, Stripe ne collecte rien et ne prévient pas.
 
 ## Enregistrer un paiement à la main (sans Stripe)
 
