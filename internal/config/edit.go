@@ -197,3 +197,37 @@ func SetUplink(path, node, parent string) error {
 		return nil
 	})
 }
+
+// SetLogForward enregistre (ou retire, si f est nil) l'envoi des journaux vers Graylog.
+func SetLogForward(path string, f *LogForward) error {
+	return editFile(path, func(root *yaml.Node) error {
+		logs, _ := mapValue(root, "logs")
+		if logs == nil {
+			if f == nil {
+				return nil
+			}
+			logs = &yaml.Node{Kind: yaml.MappingNode}
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "logs"}, logs)
+		}
+		if logs.Kind != yaml.MappingNode {
+			logs.Kind, logs.Tag, logs.Value = yaml.MappingNode, "", ""
+		}
+		v, i := mapValue(logs, "forward")
+		if f == nil {
+			if v != nil {
+				logs.Content = append(logs.Content[:i], logs.Content[i+2:]...)
+			}
+			return nil
+		}
+		var n yaml.Node
+		if err := n.Encode(f); err != nil {
+			return err
+		}
+		if v != nil {
+			*v = n
+		} else {
+			logs.Content = append(logs.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "forward"}, &n)
+		}
+		return nil
+	})
+}

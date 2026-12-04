@@ -160,8 +160,20 @@ func runAgent(ctx context.Context, args []string) {
 
 	logStore := startLogs(ctx, cfg, filepath.Dir(*cfgPath))
 	flowCol := startFlows(ctx, cfg)
+	var logForward *logs.Forwarder
 	if logStore != nil { // alertes sur les journaux : un module comme les autres
 		active = append(active, logs.Watch(ctx, logStore, logRules(cfg.Logs.Alerts)))
+		// Copie vers Graylog (réglée dans la config ou depuis l'appli).
+		host, _ := os.Hostname()
+		logForward = logs.NewForwarder(cfg.Site, host)
+		if f := cfg.Logs.Forward; f != nil {
+			if err := logs.Validate(f); err != nil {
+				log.Printf("journaux : envoi vers Graylog ignoré : %v", err)
+			} else {
+				logForward.Set(f)
+			}
+		}
+		go logForward.Run(ctx, logStore)
 	}
 
 	store := &api.Store{}
@@ -189,6 +201,10 @@ func runAgent(ctx context.Context, args []string) {
 			go lic.RenewLoop(ctx, log.Printf)
 			opts.History = hist
 			opts.Logs = logStore
+			if logForward != nil {
+				opts.LogForward = logForward
+				opts.SaveLogForward = func(f *config.LogForward) error { return config.SetLogForward(*cfgPath, f) }
+			}
 			opts.Flows = flowCol
 			opts.Addresses = func() []string { return api.LocalURLs(cfg.API.Listen) }
 			opts.Protect = prot

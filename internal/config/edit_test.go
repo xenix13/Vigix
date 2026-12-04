@@ -121,3 +121,28 @@ func TestAlertDefaultsAndExplicitChoice(t *testing.T) {
 		t.Fatalf("activation non prise en compte : %v", err)
 	}
 }
+
+func TestSetLogForward(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vigix.yaml")
+	os.WriteFile(path, []byte("site: Maison # mon site\nlogs:\n  retention_days: 3 # court\n"), 0o600)
+	if err := SetLogForward(path, &LogForward{Host: "graylog.lan", Port: 12201, Protocol: "tcp", MinLevel: "avertissement"}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), "# mon site") || !strings.Contains(string(b), "retention_days: 3 # court") {
+		t.Fatalf("commentaires perdus :\n%s", b)
+	}
+	c, err := Load(path)
+	if err != nil || c.Logs.Forward == nil || c.Logs.Forward.Host != "graylog.lan" || c.Logs.Forward.Protocol != "tcp" || c.Logs.RetentionDays != 3 {
+		t.Fatalf("%v %+v", err, c.Logs)
+	}
+	SetLogForward(path, &LogForward{Host: "10.0.0.5"}) // remplacé, pas ajouté
+	c, _ = Load(path)
+	if c.Logs.Forward.Host != "10.0.0.5" || c.Logs.Forward.Protocol != "" {
+		t.Fatalf("%+v", c.Logs.Forward)
+	}
+	SetLogForward(path, nil)
+	if c, _ = Load(path); c.Logs.Forward != nil {
+		t.Fatal("non retiré")
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/federation"
 	"github.com/xenix13/vigix/internal/flows"
 	"github.com/xenix13/vigix/internal/geo"
@@ -109,6 +110,9 @@ type Options struct {
 	GeoSeen  *geo.Seen  // adresses publiques déjà vues (repérer les nouvelles)
 	Home     *geo.Place // position du site fixée dans la configuration
 	LogPeers func() (*federation.Hub, []federation.Member)
+	// LogForward : copie des journaux vers Graylog ; SaveLogForward l'enregistre dans la config.
+	LogForward     *logs.Forwarder
+	SaveLogForward func(*config.LogForward) error
 	// Feature : l'offre en vigueur inclut-elle cette fonction (network, protect, stack) ?
 	Feature func(string) bool
 	// Addresses : adresses actuelles de l'API (calculées à chaque demande).
@@ -174,6 +178,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	logRoutes(mux, auth, opt)
 	flowRoutes(mux, auth, opt)
 	protectRoutes(mux, auth, opt)
+	forwardRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
 	if opt.History != nil {

@@ -67,6 +67,18 @@ type Logs struct {
 	// Alerts : règles d'alerte sur les journaux. Absentes : règles par défaut
 	// (message critique, échecs de connexion répétés, sauvegarde échouée).
 	Alerts []LogAlert `yaml:"alerts,omitempty"`
+	// Forward : copie des journaux vers un serveur Graylog (format GELF).
+	Forward *LogForward `yaml:"forward,omitempty"`
+}
+
+// LogForward : envoi des journaux vers Graylog (entrée « GELF UDP » ou « GELF TCP »).
+type LogForward struct {
+	Host     string `yaml:"host" json:"host"`
+	Port     int    `yaml:"port,omitempty" json:"port,omitempty"`         // défaut 12201
+	Protocol string `yaml:"protocol,omitempty" json:"protocol,omitempty"` // udp (défaut), tcp, tls
+	// MinLevel : niveau minimum envoyé : erreur, avertissement, info (défaut), debug.
+	MinLevel string `yaml:"min_level,omitempty" json:"min_level,omitempty"`
+	Disabled bool   `yaml:"disabled,omitempty" json:"disabled,omitempty"`
 }
 
 // LogAlert prévient quand assez de lignes correspondent sur une période.

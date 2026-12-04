@@ -252,3 +252,24 @@ func TestLearningStartsWhenActive(t *testing.T) {
 		t.Fatal("alertes sans apprentissage")
 	}
 }
+
+// Une mise à jour redémarre l'agent : l'apprentissage déjà fait ne recommence pas.
+func TestLearningSurvivesRestart(t *testing.T) {
+	f, p, path := setup(t)
+	run(t, p, f, 0)
+	started := p.st.Started
+	run(t, p, f, 10*time.Hour) // en cours d'apprentissage
+	again := New(path, f.env())
+	if again.st.Started != started {
+		t.Fatal("début d'apprentissage perdu au redémarrage")
+	}
+	if end := again.Learning(); !end.Equal(time.Unix(started, 0).Add(24 * time.Hour)) {
+		t.Fatalf("fin d'apprentissage déplacée : %v", end)
+	}
+	f.now = f.now.Add(15 * time.Hour) // 25 h après le début
+	after := New(path, f.env())
+	rs, _ := after.Run(context.Background())
+	if s := find(rs, "Surveillance"); s == nil || s.Labels["learning"] != "false" || !after.Learning().IsZero() {
+		t.Fatalf("apprentissage relancé après redémarrage : %+v", s)
+	}
+}

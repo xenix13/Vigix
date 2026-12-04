@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -351,10 +352,30 @@ func LocalIPToward(url string) string { return localIPToward(url) }
 
 // GetJSON interroge un agent du site (empreinte vérifiée) et décode sa réponse.
 func (h *Hub) GetJSON(ctx context.Context, m Member, path string, out any) error {
+	return h.sendJSON(ctx, m, http.MethodGet, path, nil, out)
+}
+
+// PutJSON transmet un réglage à un agent (ex. envoi des journaux vers Graylog).
+func (h *Hub) PutJSON(ctx context.Context, m Member, path string, body, out any) error {
+	return h.sendJSON(ctx, m, http.MethodPut, path, body, out)
+}
+
+func (h *Hub) sendJSON(ctx context.Context, m Member, method, path string, body, out any) error {
 	client := PinnedClient(m.Fingerprint, 20*time.Second)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.URL+path, nil)
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, m.URL+path, rd)
 	if err != nil {
 		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+m.Token)
 	req.Header.Set(HeaderHub, h.ID)
