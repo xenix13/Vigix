@@ -95,7 +95,7 @@ class PlanOffer {
 
   static String euros(num v) => '${v == v.roundToDouble() ? v.toInt() : v.toStringAsFixed(2).replaceAll('.', ',')} €';
 
-  /// « 9 € / mois · 5 agents, puis 1,50 € par agent »
+  /// « 9 € / mois · 5 agents, puis 2,50 € par agent »
   String get price => '${euros(priceEur)} / mois · $included agents, puis ${euros(extraEur)} par agent';
 
   /// Prix pour n agents (par mois, ou par an).

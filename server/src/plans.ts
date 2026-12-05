@@ -15,13 +15,13 @@ export interface PlanDef {
 export const PLANS: Record<Plan, PlanDef> = {
   free: { features: [], included: 3, priceEur: 0, extraEur: 0, multiSite: false },
   // diagnostic : la cause probable d'une panne, en une phrase
-  pro: { features: ['network', 'protect', 'stack', 'diagnostic'], included: 5, priceEur: 9, extraEur: 1.5, multiSite: false },
+  pro: { features: ['network', 'protect', 'stack', 'diagnostic'], included: 5, priceEur: 9, extraEur: 2.5, multiSite: false },
   // Entreprise : plusieurs sites, rapports mensuels, contrôle approfondi des sauvegardes
   enterprise: {
     features: ['network', 'protect', 'stack', 'diagnostic', 'reports', 'backups'],
     included: 10,
     priceEur: 29,
-    extraEur: 2,
+    extraEur: 3,
     multiSite: true,
   },
 };

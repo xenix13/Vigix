@@ -169,8 +169,8 @@ class _AccountScreenState extends State<AccountScreen> {
 
   /// Offre affichée quand le paiement en ligne n'est pas ouvert (activation manuelle).
   PlanOffer _offerFor(String plan) => plan == 'enterprise'
-      ? const PlanOffer(plan: 'enterprise', priceEur: 29, included: 10, extraEur: 2, multiSite: true)
-      : const PlanOffer(plan: 'pro', priceEur: 9, included: 5, extraEur: 1.5);
+      ? const PlanOffer(plan: 'enterprise', priceEur: 29, included: 10, extraEur: 3, multiSite: true)
+      : const PlanOffer(plan: 'pro', priceEur: 9, included: 5, extraEur: 2.5);
 
   Future<void> _toggleCover(Site s, bool cover) => _run(() async {
     final c = await _acc.cover(s, cover);

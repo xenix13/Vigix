@@ -12,10 +12,10 @@ export interface Env {
   STRIPE_SECRET_KEY?: string; // secret : clé restreinte rk_… (conseillé) ou sk_…, jamais dans le code
   STRIPE_WEBHOOK_SECRET?: string; // secret : whsec_… du webhook
   // variables : identifiants price_… (paliers : agents compris, puis prix par agent)
-  STRIPE_PRICE_PRO?: string; // 9 €/mois pour 5 agents, puis 1,50 € par agent
-  STRIPE_PRICE_PRO_YEAR?: string; // 90 €/an pour 5 agents, puis 15 € par agent
-  STRIPE_PRICE_ENTERPRISE?: string; // 29 €/mois pour 10 agents, puis 2 € par agent
-  STRIPE_PRICE_ENTERPRISE_YEAR?: string; // 290 €/an pour 10 agents, puis 20 € par agent
+  STRIPE_PRICE_PRO?: string; // 9 €/mois pour 5 agents, puis 2,50 € par agent
+  STRIPE_PRICE_PRO_YEAR?: string; // 90 €/an pour 5 agents, puis 25 € par agent
+  STRIPE_PRICE_ENTERPRISE?: string; // 29 €/mois pour 10 agents, puis 3 € par agent
+  STRIPE_PRICE_ENTERPRISE_YEAR?: string; // 290 €/an pour 10 agents, puis 30 € par agent
   DEV_MODE?: string; // "1" : code de réinitialisation renvoyé dans la réponse si aucun envoi n'est configuré
 }
 

@@ -50,8 +50,8 @@ renouvellement, résiliation ou échec.
 | Offre | Prix | Agents compris | Agent en plus | Fonctions |
 |---|---|---|---|---|
 | Gratuit | 0 € | 3 | — | supervision, journaux, alertes |
-| Pro | 9 €/mois ou 90 €/an | 5 | 1,50 €/mois | + réseau, Protect, pile d'agents, diagnostic ; un site |
-| Entreprise | 29 €/mois ou 290 €/an | 10 | 2 €/mois | + plusieurs sites, rapports PDF, contrôle des sauvegardes |
+| Pro | 9 €/mois ou 90 €/an | 5 | 2,50 €/mois | + réseau, Protect, pile d'agents, diagnostic ; un site |
+| Entreprise | 29 €/mois ou 290 €/an | 10 | 3 €/mois | + plusieurs sites, rapports PDF, contrôle des sauvegardes |
 
 On compte les **agents installés**. Les appareils surveillés sans agent (ping, carte, VM et
 conteneurs vus par Proxmox) restent illimités.

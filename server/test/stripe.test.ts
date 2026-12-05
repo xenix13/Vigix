@@ -98,8 +98,8 @@ test('offres et prix affichés', async () => {
   assert.deepEqual(
     r.body.plans.map((p: any) => [p.plan, p.price_eur, p.included, p.extra_eur, p.multi_site, p.available, p.available_year]),
     [
-      ['pro', 9, 5, 1.5, false, true, true],
-      ['enterprise', 29, 10, 2, true, true, true],
+      ['pro', 9, 5, 2.5, false, true, true],
+      ['enterprise', 29, 10, 3, true, true, true],
     ],
   );
 });
@@ -217,7 +217,7 @@ test("nombre d'agents payé, mensuel ou annuel, modifiable au prorata", async ()
   sub.items.data[0].id = 'si_1';
   await hook({ type: 'checkout.session.completed', data: { object: { subscription: 'sub_e' } } });
   let s = await call('GET', '/v1/subscription', undefined, token);
-  assert.deepEqual([s.body.plan, s.body.agents, s.body.monthly_eur], ['enterprise', 25, 59]);
+  assert.deepEqual([s.body.plan, s.body.agents, s.body.monthly_eur], ['enterprise', 25, 74]);
 
   // 30 agents : quantité changée chez Stripe, au prorata.
   stripe.subs.sub_e.items.data[0].quantity = 30; // ce que Stripe renverra après la mise à jour

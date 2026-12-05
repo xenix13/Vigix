@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prépare Stripe pour Vigix : deux produits (Pro, Entreprise), chacun avec un prix
 # mensuel et un prix annuel par paliers (agents compris, puis prix par agent), et le webhook.
-#   Pro        :  9 €/mois pour 5 agents, puis 1,50 € par agent  (annuel : 90 €, puis 15 €)
-#   Entreprise : 29 €/mois pour 10 agents, puis 2 € par agent    (annuel : 290 €, puis 20 €)
+#   Pro        :  9 €/mois pour 5 agents, puis 2,50 € par agent  (annuel : 90 €, puis 25 €)
+#   Entreprise : 29 €/mois pour 10 agents, puis 3 € par agent     (annuel : 290 €, puis 30 €)
 #
 # À lancer sur TON ordinateur, avec la CLI Stripe connectée à ton compte :
 #   stripe login            (ou un bac à sable : Tableau de bord → Bacs à sable)
@@ -40,10 +40,10 @@ echo "Produits et prix…"
 P_PRO=$(product "Vigix Pro" "Un site : réseau, Protect, pile d'agents, diagnostic des pannes. 5 agents compris.")
 P_ENT=$(product "Vigix Entreprise" "Plusieurs sites, rapports mensuels en PDF, contrôle approfondi des sauvegardes. 10 agents compris.")
 
-PRICE_PRO=$(tiered "$P_PRO" month 5 900 150)
-PRICE_PRO_YEAR=$(tiered "$P_PRO" year 5 9000 1500)
-PRICE_ENT=$(tiered "$P_ENT" month 10 2900 200)
-PRICE_ENT_YEAR=$(tiered "$P_ENT" year 10 29000 2000)
+PRICE_PRO=$(tiered "$P_PRO" month 5 900 250)
+PRICE_PRO_YEAR=$(tiered "$P_PRO" year 5 9000 2500)
+PRICE_ENT=$(tiered "$P_ENT" month 10 2900 300)
+PRICE_ENT_YEAR=$(tiered "$P_ENT" year 10 29000 3000)
 
 echo "Webhook…"
 EVENTS=(checkout.session.completed customer.subscription.created customer.subscription.updated

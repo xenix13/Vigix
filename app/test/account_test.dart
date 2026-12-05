@@ -37,7 +37,7 @@ class FakeServer {
               'plan': 'pro',
               'price_eur': 9,
               'included': 5,
-              'extra_eur': 1.5,
+              'extra_eur': 2.5,
               'multi_site': false,
               'available': true,
               'available_year': true,
@@ -46,7 +46,7 @@ class FakeServer {
               'plan': 'enterprise',
               'price_eur': 29,
               'included': 10,
-              'extra_eur': 2,
+              'extra_eur': 3,
               'multi_site': true,
               'available': true,
               'available_year': true,
@@ -349,8 +349,8 @@ void main() {
     expect(find.text('Sites synchronisés'), findsOneWidget);
     // Pendant l'essai : les offres en vente, avec leur prix.
     expect(find.text('Pour continuer après l\'essai :'), findsOneWidget);
-    expect(find.text('9 € / mois · 5 agents, puis 1,50 € par agent'), findsOneWidget);
-    expect(find.text('29 € / mois · 10 agents, puis 2 € par agent'), findsOneWidget);
+    expect(find.text('9 € / mois · 5 agents, puis 2,50 € par agent'), findsOneWidget);
+    expect(find.text('29 € / mois · 10 agents, puis 3 € par agent'), findsOneWidget);
     expect(find.text('Choisir'), findsNWidgets(2));
     expect(find.text('5 agents'), findsOneWidget); // abonnement d'essai
 
@@ -361,10 +361,10 @@ void main() {
     expect(find.text('29 € par mois'), findsOneWidget); // 10 agents compris
     await tester.tap(find.byKey(const Key('agents-plus10')));
     await tester.pump();
-    expect(find.text('49 € par mois'), findsOneWidget);
+    expect(find.text('59 € par mois'), findsOneWidget);
     await tester.tap(find.text('À l\'année'));
     await tester.pump();
-    expect(find.text('490 € par an'), findsOneWidget);
+    expect(find.text('590 € par an'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
   });
@@ -399,11 +399,11 @@ void main() {
     await acc.register('moi@exemple.fr', 'mot de passe solide');
     final plans = await acc.plans();
     expect(plans.map((p) => '${p.plan} ${p.price}'), [
-      'pro 9 € / mois · 5 agents, puis 1,50 € par agent',
-      'enterprise 29 € / mois · 10 agents, puis 2 € par agent',
+      'pro 9 € / mois · 5 agents, puis 2,50 € par agent',
+      'enterprise 29 € / mois · 10 agents, puis 3 € par agent',
     ]);
     final (pro, ent) = (plans.first, plans.last);
-    expect([pro.total(8), pro.total(3), ent.total(40), ent.total(10, year: true)], [13.5, 9, 89, 290]);
+    expect([pro.total(8), pro.total(3), ent.total(40), ent.total(10, year: true)], [16.5, 9, 119, 290]);
     expect(await acc.checkoutUrl('enterprise', agents: 25, year: true), 'https://checkout.stripe.com/c/enterprise');
     expect(await acc.checkoutUrl('pro', agents: 5), 'https://checkout.stripe.com/c/pro');
     expect(srv.checkouts, ['enterprise×25×year', 'pro×5×month']);

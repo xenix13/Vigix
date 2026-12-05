@@ -258,15 +258,15 @@ test('agents : Pro sur un seul site, Entreprise répartit sa réserve entre les 
   keys.maison = again;
   assert.equal((await lic('maison')).plan, 'pro');
 
-  // Pro à 8 agents : prix 9 + 3 × 1,50.
+  // Pro à 8 agents : prix 9 + 3 × 2,50.
   let s = await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'pro', agents: 8 }, 'admin-secret');
-  assert.deepEqual([s.body.agents, s.body.monthly_eur], [8, 13.5]);
+  assert.deepEqual([s.body.agents, s.body.monthly_eur], [8, 16.5]);
   assert.equal((await lic('maison')).max_hosts, 8);
   assert.equal((await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'pro', agents: 4 }, 'admin-secret')).status, 400);
 
   // Entreprise, 20 agents : répartis entre les sites.
   s = await call('POST', '/v1/admin/subscribe', { email: 'moi@exemple.fr', plan: 'enterprise', agents: 20 }, 'admin-secret');
-  assert.deepEqual([s.body.plan, s.body.agents, s.body.monthly_eur], ['enterprise', 20, 49]);
+  assert.deepEqual([s.body.plan, s.body.agents, s.body.monthly_eur], ['enterprise', 20, 59]);
   assert.equal((await call('POST', '/v1/sites/agents', { site: 'maison', agents: 12 }, token)).status, 200);
   assert.equal((await call('POST', '/v1/sites/agents', { site: 'bureau', agents: 10 }, token)).status, 409, 'dépasse la réserve');
   v = await call('POST', '/v1/sites/agents', { site: 'bureau', agents: 6 }, token);
