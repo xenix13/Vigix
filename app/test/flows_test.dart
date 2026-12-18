@@ -18,11 +18,12 @@ void main() {
       box.children.add(MapNode('appareil-$i', NodeKind.device));
     }
     final topo = Topology.from(SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>));
-    final net = FlowNetwork.build(internet, topo, const FlowView(), width: 390);
+    const open = {'livebox · Postes et objets'}; // groupe déplié par l'utilisateur
+    final net = FlowNetwork.build(internet, topo, const FlowView(), width: 390, open: open);
     final devs = net.nodes.where((n) => n.node.id.startsWith('appareil')).toList();
     expect(net.size.width, lessThanOrEqualTo(390), reason: 'tient en largeur, sans réduction');
     final rows = devs.map((n) => n.pos.dy).toSet();
-    expect(rows.length, 5, reason: '4 par rangée');
+    expect(rows.length, 7, reason: '3 par rangée, à côté du couloir du groupe');
     for (final n in devs) {
       expect(n.pos.dx - n.gutter!, greaterThan(FlowNetwork.slot / 2 - 1), reason: 'couloir à gauche, hors des noms');
     }
@@ -32,9 +33,40 @@ void main() {
         internet,
         topo,
         const FlowView(),
+        open: open,
       ).nodes.where((n) => n.node.id.startsWith('appareil')).map((n) => n.pos.dy).toSet().length,
       1,
     );
+  });
+
+  test('beaucoup de postes : un seul point replié, qui reçoit leur trafic et montre leurs alertes', () {
+    MapNode tree() {
+      final internet = MapNode('Internet', NodeKind.site);
+      final box = MapNode('box', NodeKind.gateway);
+      internet.children.add(box);
+      for (var i = 0; i < 30; i++) {
+        box.children.add(
+          MapNode('poste-$i', NodeKind.device, status: i == 7 ? Status.warning : Status.ok)
+            ..ip = '192.168.13.${100 + i}',
+        );
+      }
+      return internet;
+    }
+
+    final topo = Topology.from(SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>));
+    const view = FlowView(pairs: [FlowPair('8.8.8.8', '192.168.13.107', 1e6, 1e4)]);
+    final net = FlowNetwork.build(tree(), topo, view, width: 390);
+    expect(net.nodes.where((n) => n.node.id.startsWith('poste')), isEmpty, reason: 'repliés');
+    final g = net.nodes.singleWhere((n) => n.node.kind == NodeKind.group);
+    expect(g.folded, isTrue);
+    expect(g.node.label, 'Postes et objets (30)');
+    expect(g.rx, 1e6, reason: 'le trafic d\'un poste arrive au groupe');
+    expect(g.node.worst, Status.warning, reason: 'le poste en alerte colore le groupe');
+    expect(net.size.height, lessThan(400), reason: 'la carte reste courte');
+
+    final opened = FlowNetwork.build(tree(), topo, view, width: 390, open: {g.node.id});
+    expect(opened.nodes.where((n) => n.node.id.startsWith('poste')).length, 30);
+    expect(opened.nodes.firstWhere((n) => n.node.id == 'poste-7').rx, 1e6);
   });
 
   test('débits posés sur le bon chemin de la carte', () {

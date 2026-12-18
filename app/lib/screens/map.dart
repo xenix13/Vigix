@@ -129,8 +129,8 @@ class _MapViewState extends State<MapView> {
             else if (_physical && !_list)
               Text(
                 'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. '
-                'Touche un appareil pour dire sur quoi il est branché, ou un groupe (ex. Wi-Fi) pour tous les '
-                'rattacher d\'un coup.',
+                'Les postes et le Wi-Fi sont regroupés : touche un groupe pour voir ses appareils, '
+                'l\'afficher sur la carte ou tous les rattacher d\'un coup.',
                 style: t.bodySmall,
               )
             else
@@ -168,14 +168,14 @@ class _MapViewState extends State<MapView> {
                 ctrl: ctrl,
                 topo: topo,
                 uplinks: _uplinks,
-                onNodeTap: (n, net) => n.node.role == 'groupe'
-                    ? _pickGroupUplink(context, n.node, topo)
-                    : _details(
-                        context,
-                        n.node,
-                        topo,
-                        extra: FlowNodeTraffic(node: n, net: net),
-                      ),
+                onGroupAssign: (g) => _pickGroupUplink(context, g, topo),
+                onDeviceTap: (m) => _details(context, m, topo),
+                onNodeTap: (n, net) => _details(
+                  context,
+                  n.node,
+                  topo,
+                  extra: FlowNodeTraffic(node: n, net: net),
+                ),
               ),
             ),
           ],

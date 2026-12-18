@@ -26,7 +26,19 @@ class FlowsView extends StatefulWidget {
 
   /// Appui sur un équipement (sinon : fiche de trafic simple).
   final void Function(FlowNode node, FlowNetwork net)? onNodeTap;
-  const FlowsView({super.key, required this.ctrl, required this.topo, required this.uplinks, this.onNodeTap});
+
+  /// Fiche d'un groupe : un de ses appareils touché, et « tous les rattacher à… ».
+  final void Function(MapNode device)? onDeviceTap;
+  final void Function(MapNode group)? onGroupAssign;
+  const FlowsView({
+    super.key,
+    required this.ctrl,
+    required this.topo,
+    required this.uplinks,
+    this.onNodeTap,
+    this.onDeviceTap,
+    this.onGroupAssign,
+  });
 
   @override
   State<FlowsView> createState() => _FlowsViewState();
@@ -37,6 +49,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
   Object? _error;
   Timer? _timer;
   FlowDir _dir = FlowDir.both;
+  final Set<String> _open = {}; // groupes dépliés par l'utilisateur
   late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 600));
 
   @override
@@ -87,7 +100,9 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
     return LayoutBuilder(
       builder: (context, outer) {
         // Largeur du dessin : celle de l'écran, moins les marges de la liste et le cadre.
-        final FlowNetwork? net = v == null ? null : FlowNetwork.build(root, widget.topo, v, width: outer.maxWidth - 26);
+        final FlowNetwork? net = v == null
+            ? null
+            : FlowNetwork.build(root, widget.topo, v, width: outer.maxWidth - 26, open: _open);
         return ListView(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 32),
           children: [
@@ -132,9 +147,11 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                     dir: _dir,
                     clock: _clock,
                     still: still,
-                    onTap: (n) => widget.onNodeTap != null
+                    onTap: (n) => n.node.role == 'groupe'
+                        ? _groupSheet(n, net)
+                        : widget.onNodeTap != null
                         ? widget.onNodeTap!(n, net)
-                        : (n.node.role == 'groupe' ? null : _details(n, net)),
+                        : _details(n, net),
                   ),
                 ),
               ),
@@ -161,6 +178,93 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
           ],
         );
       },
+    );
+  }
+
+  /// Fiche d'un groupe : déplier ou regrouper, ses appareils (ceux en alerte d'abord).
+  void _groupSheet(FlowNode n, FlowNetwork net) {
+    final g = n.node;
+    final t = Theme.of(context).textTheme;
+    final members = [...g.children]
+      ..sort((a, b) {
+        final d = b.worst.severity - a.worst.severity;
+        return d != 0 ? d : a.label.toLowerCase().compareTo(b.label.toLowerCase());
+      });
+    final alerts = members.where((m) => m.worst != Status.ok).length;
+    final foldable = FlowNetwork.foldable(g);
+    final open = _open.contains(g.id);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          children: [
+            Text(g.label, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              alerts == 0 ? 'Tous en bon état' : '$alerts en alerte',
+              style: t.bodySmall?.copyWith(color: alerts == 0 ? Vx.muted : Vx.warning),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _Rate(label: 'Reçoivent', value: formatRate(n.rx), color: flowIn),
+                const SizedBox(width: 24),
+                _Rate(label: 'Envoient', value: formatRate(n.tx), color: flowOut),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (foldable)
+                  FilledButton.tonalIcon(
+                    icon: Icon(open ? Icons.unfold_less : Icons.unfold_more),
+                    label: Text(open ? 'Regrouper sur la carte' : 'Afficher sur la carte'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      setState(() => open ? _open.remove(g.id) : _open.add(g.id));
+                    },
+                  ),
+                if (widget.onGroupAssign != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.cable),
+                    label: const Text('Tous branchés sur…'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      widget.onGroupAssign!(g);
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final m in members)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(flowIcon(m), color: m.worst == Status.ok ? Vx.muted : m.worst.color),
+                title: Text(m.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  [m.ip, m.role].where((x) => x.isNotEmpty).join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: m.worst == Status.ok ? null : Icon(Icons.circle, size: 10, color: m.worst.color),
+                onTap: widget.onDeviceTap == null
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        widget.onDeviceTap!(m);
+                      },
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -210,6 +314,7 @@ class FlowNode {
   double? gutter, bus, rail; // rail : barre d'où descend l'appareil (commune à sa rangée)
   double rx = 0, tx = 0; // octets par seconde reçus / envoyés par l'équipement (et ce qu'il héberge)
   double down = 0, up = 0; // sur le lien vers son parent : descendant (entrant) / montant (sortant)
+  bool folded = false; // groupe replié : ses appareils sont comptés dedans, pas dessinés
   FlowNode(this.node, this.parent, this.depth);
 
   double get radius => switch (node.kind) {
@@ -285,14 +390,15 @@ class FlowNetwork {
     for (final c in m.children) {
       _groupLeaves(c);
     }
-    if (m.children.any((c) => c.kind == NodeKind.group)) return;
+    if (m.kind == NodeKind.group || m.children.any((c) => c.kind == NodeKind.group)) return;
     final leaves = m.children.where((c) => c.children.isEmpty).toList();
     if (leaves.length < 5) return;
     final by = <int, List<MapNode>>{};
     for (final l in leaves) {
       (by[category(l)] ??= []).add(l);
     }
-    if (by.length < 2) return;
+    // Une seule sorte : on ne regroupe que les postes ou le Wi-Fi, quand ils sont nombreux.
+    if (by.length < 2 && !(leaves.length > foldOver && !by.containsKey(0))) return;
     final branches = m.children.where((c) => c.children.isNotEmpty).toList();
     m.children
       ..clear()
@@ -306,17 +412,38 @@ class FlowNetwork {
     }
   }
 
+  /// Au-delà, les groupes de postes et de Wi-Fi sont repliés en un seul point (dépliables).
+  static const foldOver = 6;
+
+  static bool foldable(MapNode g) =>
+      g.kind == NodeKind.group && !g.id.endsWith('Serveurs et infra') && g.children.length > foldOver;
+
   static const margin = 14.0; // place du couloir à gauche d'une grille
 
   /// [width] : largeur disponible. Les appareils d'un même parent qui n'y tiennent pas
   /// côte à côte sont rangés en plusieurs rangées, pour garder des noms lisibles.
-  factory FlowNetwork.build(MapNode tree, Topology topo, FlowView view, {double width = double.infinity}) {
+  /// [open] : groupes que l'utilisateur a dépliés (les autres grands groupes de postes
+  /// et de Wi-Fi restent repliés).
+  factory FlowNetwork.build(
+    MapNode tree,
+    Topology topo,
+    FlowView view, {
+    double width = double.infinity,
+    Set<String> open = const {},
+  }) {
     final all = <FlowNode>[];
     final byId = <String, FlowNode>{};
     FlowNode wrap(MapNode m, FlowNode? parent, int depth) {
       final n = FlowNode(m, parent, depth);
       all.add(n);
       byId[m.id] = n;
+      if (foldable(m) && !open.contains(m.id)) {
+        n.folded = true;
+        for (final c in m.children) {
+          byId[c.id] = n; // son trafic arrive au groupe
+        }
+        return n;
+      }
       for (final c in m.children) {
         n.children.add(wrap(c, n, depth + 1));
       }
@@ -358,10 +485,12 @@ class FlowNetwork {
       }
       // Branches par groupe : la largeur disponible est partagée entre les groupes,
       // au prorata de leur nombre d'appareils (au moins une colonne chacun).
-      final groups = n.children.where((c) => c.node.kind == NodeKind.group).toList();
+      // Un groupe replié ne prend qu'une place, comme un appareil.
+      final groups = n.children.where((c) => c.node.kind == NodeKind.group && !c.folded).toList();
       final share = <FlowNode, int>{};
       if (groups.isNotEmpty && cols < 1 << 20) {
-        final avail = math.max(groups.length, ((cols * slot - groups.length * margin) / slot).floor());
+        final others = n.children.length - groups.length;
+        final avail = math.max(groups.length, ((cols * slot - groups.length * margin) / slot).floor() - others);
         final total = groups.fold(0, (s, g) => s + g.children.length);
         for (final g in groups) {
           share[g] = math.max(1, (avail * g.children.length / total).round());
@@ -389,6 +518,11 @@ class FlowNetwork {
     }
     for (final n in all) {
       if (n.node.ip.isNotEmpty) byIp.putIfAbsent(n.node.ip, () => n);
+      if (n.folded) {
+        for (final c in n.node.children) {
+          if (c.ip.isNotEmpty) byIp.putIfAbsent(c.ip, () => n);
+        }
+      }
     }
     final net = FlowNetwork._(root, size, view, byIp, topo)..nodes.addAll(all);
 
@@ -750,6 +884,7 @@ class _NodeWidget extends StatelessWidget {
     var w = n.muted ? Status.ok : n.status;
     if (n.kind == NodeKind.machine && n.inherited.severity > w.severity) w = n.inherited;
     if (n.kind == NodeKind.site) w = Status.ok;
+    if (node.folded) w = n.worst; // groupe replié : un appareil en alerte doit se voir
     final (Color border, Color bg) = switch (n.kind) {
       _ when w == Status.critical => (Vx.critical, const Color(0xFF2E1517)),
       _ when w == Status.warning => (Vx.warning, const Color(0xFF2B2210)),
@@ -783,7 +918,31 @@ class _NodeWidget extends StatelessWidget {
                       : BorderRadius.circular(r > 20 ? 12 : 9),
                   border: Border.all(color: border, width: 1.5),
                 ),
-                child: Icon(flowIcon(n), size: r > 20 ? 22 : 16, color: n.kind == NodeKind.device ? Vx.text : border),
+                child: node.folded
+                    ? Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(flowIcon(n), size: 22, color: border),
+                          Positioned(
+                            right: -9,
+                            bottom: -9,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(9)),
+                              child: Text(
+                                '${n.children.length}',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF121118),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Icon(flowIcon(n), size: r > 20 ? 22 : 16, color: n.kind == NodeKind.device ? Vx.text : border),
               ),
               const SizedBox(height: 5),
               Text(
