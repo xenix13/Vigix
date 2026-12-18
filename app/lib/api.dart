@@ -175,6 +175,27 @@ class VigixApi {
     }
   }
 
+  /// Langue des messages, alertes et rapports des agents du site (fr ou en) ; null si l'agent est trop ancien.
+  Future<String?> language() async {
+    try {
+      final j = await _call('GET', '/api/language?local=1') as Map<String, dynamic>;
+      return j['language'] as String?;
+    } on LockedFeature {
+      rethrow;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Règle la langue sur tout le site ; renvoie les machines qui n'ont pas pu être réglées.
+  Future<List<String>> setLanguage(String lang) async {
+    final j = await _call('PUT', '/api/language', payload: {'language': lang}) as Map<String, dynamic>;
+    return [
+      for (final a in j['agents'] as List<dynamic>? ?? [])
+        if (((a as Map<String, dynamic>)['error'] as String? ?? '').isNotEmpty) a['host'] as String,
+    ];
+  }
+
   /// Envoi des journaux (syslog ou Graylog) : réglage et état, sur tous les agents du site.
   Future<ForwardView> logForward() async =>
       ForwardView.fromJson(await _call('GET', '/api/logs/forward') as Map<String, dynamic>);

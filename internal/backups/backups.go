@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Point : un point de restauration (ou une exécution, réussie ou non).
@@ -246,9 +247,9 @@ func judge(target string, ps []Point, now time.Time, maxAge time.Duration) Item 
 
 	if len(valid) == 0 {
 		it.Status = check.Critical
-		it.Message = "Aucun point de restauration valide"
+		it.Message = i18n.T("Aucun point de restauration valide")
 		if it.Failures > 0 {
-			it.Message += fmt.Sprintf(" (%d échec(s))", it.Failures)
+			it.Message += fmt.Sprintf(i18n.T(" (%d échec(s))"), it.Failures)
 		}
 		return it
 	}
@@ -260,15 +261,15 @@ func judge(target string, ps []Point, now time.Time, maxAge time.Duration) Item 
 
 	switch age := now.Sub(last.Time); {
 	case age > 3*maxAge:
-		worse(check.Critical, "dernier point valide trop ancien ("+ago(age)+")")
+		worse(check.Critical, i18n.T("dernier point valide trop ancien (")+ago(age)+")")
 	case age > maxAge:
-		worse(check.Warning, "dernier point valide en retard ("+ago(age)+")")
+		worse(check.Warning, i18n.T("dernier point valide en retard (")+ago(age)+")")
 	}
 	if it.Failures > 0 {
-		worse(check.Warning, fmt.Sprintf("%d échec(s) depuis le dernier point valide", it.Failures))
+		worse(check.Warning, fmt.Sprintf(i18n.T("%d échec(s) depuis le dernier point valide"), it.Failures))
 	}
 	if ps[len(ps)-1].Verified == "failed" {
-		worse(check.Warning, "la vérification du dernier point a échoué")
+		worse(check.Warning, i18n.T("la vérification du dernier point a échoué"))
 	}
 
 	// Taille et durée comparées aux précédentes (au moins 3 pour juger).
@@ -278,21 +279,21 @@ func judge(target string, ps []Point, now time.Time, maxAge time.Duration) Item 
 		it.MedianSize = int64(m)
 		switch r := float64(last.Size) / m; {
 		case r < 0.5:
-			worse(check.Warning, fmt.Sprintf("taille anormalement faible (%s, habituellement %s)", Bytes(last.Size), Bytes(int64(m))))
+			worse(check.Warning, fmt.Sprintf(i18n.T("taille anormalement faible (%s, habituellement %s)"), Bytes(last.Size), Bytes(int64(m))))
 		case r > 2:
-			worse(check.Warning, fmt.Sprintf("taille anormalement élevée (%s, habituellement %s)", Bytes(last.Size), Bytes(int64(m))))
+			worse(check.Warning, fmt.Sprintf(i18n.T("taille anormalement élevée (%s, habituellement %s)"), Bytes(last.Size), Bytes(int64(m))))
 		}
 	}
 	if durs := collect(prev, func(p Point) float64 { return p.Duration.Seconds() }); len(durs) >= 3 && last.Duration > 0 {
 		m := median(durs)
 		it.MedianDuration = m
 		if last.Duration.Seconds() > 3*m && last.Duration > 5*time.Minute {
-			worse(check.Warning, fmt.Sprintf("durée anormale (%s, habituellement %s)",
+			worse(check.Warning, fmt.Sprintf(i18n.T("durée anormale (%s, habituellement %s)"),
 				dur(last.Duration), dur(time.Duration(m)*time.Second)))
 		}
 	}
 
-	parts := []string{fmt.Sprintf("Dernier point il y a %s · %d point(s) depuis le %s", ago(now.Sub(last.Time)),
+	parts := []string{fmt.Sprintf(i18n.T("Dernier point il y a %s · %d point(s) depuis le %s"), ago(now.Sub(last.Time)),
 		len(valid), first.Format("02/01"))}
 	if last.Size > 0 {
 		parts = append(parts, Bytes(last.Size))
@@ -338,7 +339,7 @@ func ago(d time.Duration) string {
 	case d < 48*time.Hour:
 		return fmt.Sprintf("%d h", int(d.Hours()))
 	}
-	return fmt.Sprintf("%d jours", int(d.Hours()/24))
+	return fmt.Sprintf(i18n.T("%d jours"), int(d.Hours()/24))
 }
 
 func dur(d time.Duration) string {
@@ -354,9 +355,9 @@ func Bytes(b int64) string {
 	for _, u := range []string{"o", "Ko", "Mo", "Go", "To"} {
 		if f < 1000 || u == "To" {
 			if u == "o" {
-				return fmt.Sprintf("%d o", b)
+				return fmt.Sprintf("%d %s", b, i18n.Unit(u))
 			}
-			return strings.Replace(fmt.Sprintf("%.1f %s", f, u), ".", ",", 1)
+			return i18n.Decimal(fmt.Sprintf("%.1f", f)) + " " + i18n.Unit(u)
 		}
 		f /= 1000
 	}

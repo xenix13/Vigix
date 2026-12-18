@@ -251,7 +251,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                 leading: Icon(flowIcon(m), color: m.worst == Status.ok ? Vx.muted : m.worst.color),
                 title: Text(m.label, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(
-                  [m.ip, m.role].where((x) => x.isNotEmpty).join(' · '),
+                  [m.ip, tr(m.role)].where((x) => x.isNotEmpty).join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

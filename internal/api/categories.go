@@ -11,6 +11,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/logs"
 )
 
@@ -39,11 +40,11 @@ func categoryRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, op
 			Rules []config.LogCategory `json:"rules"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
-			writeError(w, http.StatusBadRequest, errors.New("règles illisibles"))
+			writeError(w, http.StatusBadRequest, errors.New(i18n.T("règles illisibles")))
 			return
 		}
 		if len(in.Rules) > 200 {
-			writeError(w, http.StatusBadRequest, errors.New("200 règles au plus"))
+			writeError(w, http.StatusBadRequest, errors.New(i18n.T("200 règles au plus")))
 			return
 		}
 		var rules []config.LogCategory
@@ -51,7 +52,7 @@ func categoryRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, op
 			rule.Category = strings.TrimSpace(rule.Category)
 			rule.Keywords, rule.EventIDs, rule.Sources = clean(rule.Keywords), clean(rule.EventIDs), clean(rule.Sources)
 			if !logs.ValidRule(rule) {
-				writeError(w, http.StatusBadRequest, errors.New("chaque règle demande une catégorie et au moins un mot clé, un numéro d'événement ou une source"))
+				writeError(w, http.StatusBadRequest, errors.New(i18n.T("chaque règle demande une catégorie et au moins un mot clé, un numéro d'événement ou une source")))
 				return
 			}
 			rules = append(rules, rule)

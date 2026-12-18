@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 var monthNames = []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
@@ -68,6 +69,9 @@ func Title(month string) string {
 		return month
 	}
 	n := []rune(monthNames[t.Month()-1])
+	if i18n.Lang() == "en" {
+		n = []rune(t.Month().String())
+	}
 	return string(unicode.ToUpper(n[0])) + string(n[1:]) + fmt.Sprintf(" %d", t.Year())
 }
 
@@ -155,5 +159,5 @@ func human(d time.Duration) string {
 	case d < 24*time.Hour:
 		return fmt.Sprintf("%d h %02d", int(d.Hours()), int(d.Minutes())%60)
 	}
-	return fmt.Sprintf("%d j %d h", int(d.Hours())/24, int(d.Hours())%24)
+	return fmt.Sprintf("%d %s %d h", int(d.Hours())/24, i18n.Unit("j"), int(d.Hours())%24)
 }

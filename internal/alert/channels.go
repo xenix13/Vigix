@@ -19,6 +19,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // FromConfig construit la liste des canaux configurés.
@@ -71,7 +72,7 @@ func channelName(n Notifier) string {
 	case *Ntfy:
 		return "ntfy"
 	case *AppPush:
-		return "appli Vigix"
+		return i18n.T("appli Vigix")
 	case *Email:
 		return "e-mail"
 	case *Telegram:
@@ -148,7 +149,7 @@ func (e *Email) send(ctx context.Context, msg []byte) error {
 
 	if e.Cfg.Port != 465 {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return errors.New("le serveur ne propose pas STARTTLS : envoi refusé pour ne pas transmettre le mot de passe en clair")
+			return errors.New(i18n.T("le serveur ne propose pas STARTTLS : envoi refusé pour ne pas transmettre le mot de passe en clair"))
 		}
 		if err := c.StartTLS(tlsCfg); err != nil {
 			return err
@@ -156,7 +157,7 @@ func (e *Email) send(ctx context.Context, msg []byte) error {
 	}
 	if e.Cfg.Username != "" {
 		if err := c.Auth(smtp.PlainAuth("", e.Cfg.Username, e.Cfg.Password, e.Cfg.Host)); err != nil {
-			return fmt.Errorf("authentification refusée : %w", err)
+			return fmt.Errorf(i18n.T("authentification refusée : %w"), err)
 		}
 	}
 	if err := c.Mail(e.Cfg.From); err != nil {
@@ -164,7 +165,7 @@ func (e *Email) send(ctx context.Context, msg []byte) error {
 	}
 	for _, to := range e.Cfg.To {
 		if err := c.Rcpt(to); err != nil {
-			return fmt.Errorf("destinataire %s refusé : %w", to, err)
+			return fmt.Errorf(i18n.T("destinataire %s refusé : %w"), to, err)
 		}
 	}
 	w, err := c.Data()

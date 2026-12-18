@@ -8,6 +8,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/checks/snmp"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // SNMP : équipements interrogés et réglage depuis l'appli.
@@ -40,7 +41,7 @@ func snmpRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Op
 			Port      int    `json:"port"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req); err != nil || req.Target == "" {
-			http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+			http.Error(w, i18n.T(`{"error":"requête illisible"}`), http.StatusBadRequest)
 			return
 		}
 		var s *config.SNMP

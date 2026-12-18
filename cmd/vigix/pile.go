@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/protect"
 	"log"
@@ -234,12 +234,12 @@ func (p *pile) announceReturn(peers []stack.Peer) {
 	p.mu.Unlock()
 	self := api.Hostname()
 	n := alert.Notification{Site: p.cfg.Site, Target: "pile", Status: check.OK, Recovery: true,
-		Title:   "✅ " + self + " est de nouveau maître",
-		Message: self + " est de retour et reprend la main sur la pile (relève assurée par " + relay + ")."}
+		Title:   "✅ " + self + i18n.T(" est de nouveau maître"),
+		Message: self + i18n.T(" est de retour et reprend la main sur la pile (relève assurée par ") + relay + ")."}
 	if p.cfg.Site != "" {
 		n.Title = "[" + p.cfg.Site + "] " + n.Title
 	}
-	log.Printf("pile : %s", n.Message)
+	log.Printf(i18n.T("pile : %s"), n.Message)
 	go notifier.Notify(context.Background(), n)
 }
 
@@ -269,9 +269,9 @@ func (p *pile) setRole(ctx context.Context, master bool, masterID string, peers 
 	case master && p.ownHub != nil: // le hub configuré reprend la main
 		p.pollHub, p.notifier, p.muted, p.extra = p.ownHub, p.ownAlert, p.ownMuted, nil
 		p.remote.Start(p.cfg.AppPush)
-		log.Printf("pile : %s reprend son rôle de maître", self)
-		announce = &alert.Notification{Title: "✅ " + self + " est de nouveau maître",
-			Message: self + " a repris la main sur la pile. Les alertes et l'accès distant repassent par lui.",
+		log.Printf(i18n.T("pile : %s reprend son rôle de maître"), self)
+		announce = &alert.Notification{Title: "✅ " + self + i18n.T(" est de nouveau maître"),
+			Message: self + i18n.T(" a repris la main sur la pile. Les alertes et l'accès distant repassent par lui."),
 			Status:  check.OK, Recovery: true}
 	case master: // relève : ce membre prend le relais
 		st := p.file.Get()
@@ -305,15 +305,15 @@ func (p *pile) setRole(ctx context.Context, master bool, masterID string, peers 
 		p.remote.Start(st.AppPush)
 		old := hostOf(peers, prev)
 		if p.elect.Alive(prev) { // bascule demandée : l'ancien maître répond toujours
-			log.Printf("pile : bascule demandée, %s prend la main à la place de %s", self, old)
-			announce = &alert.Notification{Title: "🔁 Bascule : " + self + " est maître",
-				Message: old + " a cédé sa place (bascule demandée depuis l'appli). Il la reprendra dans 10 minutes.",
+			log.Printf(i18n.T("pile : bascule demandée, %s prend la main à la place de %s"), self, old)
+			announce = &alert.Notification{Title: i18n.T("🔁 Bascule : ") + self + i18n.T(" est maître"),
+				Message: old + i18n.T(" a cédé sa place (bascule demandée depuis l'appli). Il la reprendra dans 10 minutes."),
 				Status:  check.OK, Recovery: true}
 		} else {
-			log.Printf("pile : %s ne répond plus, %s prend le relais", old, self)
-			announce = &alert.Notification{Title: "🔁 " + self + " a pris le relais",
-				Message: "Le maître " + old + " ne répond plus. Les alertes, l'appli et l'accès distant passent par " +
-					self + " jusqu'à son retour.", Status: check.Warning}
+			log.Printf(i18n.T("pile : %s ne répond plus, %s prend le relais"), old, self)
+			announce = &alert.Notification{Title: "🔁 " + self + i18n.T(" a pris le relais"),
+				Message: i18n.T("Le maître ") + old + i18n.T(" ne répond plus. Les alertes, l'appli et l'accès distant passent par ") +
+					self + i18n.T(" jusqu'à son retour."), Status: check.Warning}
 		}
 	default: // en attente
 		p.pollHub, p.notifier, p.muted, p.extra = nil, p.ownAlert, p.ownMuted, nil
@@ -323,7 +323,7 @@ func (p *pile) setRole(ctx context.Context, master bool, masterID string, peers 
 		} else {
 			p.remote.Start(p.cfg.AppPush) // canal propre au membre (s'il a été appairé seul)
 		}
-		log.Printf("pile : %s est maître, %s passe en attente", hostOf(peers, masterID), self)
+		log.Printf(i18n.T("pile : %s est maître, %s passe en attente"), hostOf(peers, masterID), self)
 	}
 	notifier := p.notifier
 	p.mu.Unlock()
@@ -334,7 +334,7 @@ func (p *pile) setRole(ctx context.Context, master bool, masterID string, peers 
 		}
 		go func() {
 			if err := notifier.Notify(context.Background(), *announce); err != nil {
-				log.Printf("pile : notification impossible : %v", err)
+				log.Printf(i18n.T("pile : notification impossible : %v"), err)
 			}
 		}()
 	}
@@ -392,7 +392,7 @@ func (p *pile) Push(ctx context.Context) {
 		go func(peer stack.Peer, st stack.State) {
 			now := time.Now()
 			if err := stack.Push(ctx, peer, &st); err != nil {
-				log.Printf("pile : copie vers %s impossible : %v", peer.Host, err)
+				log.Printf(i18n.T("pile : copie vers %s impossible : %v"), peer.Host, err)
 				return
 			}
 			p.mu.Lock()
@@ -452,13 +452,13 @@ func (p *pile) View() any {
 // Sync reçoit l'état copié par le maître.
 func (p *pile) Sync(st *stack.State) error {
 	if p.ownHub != nil {
-		return errors.New("cet agent est le hub configuré du site")
+		return errors.New(i18n.T("cet agent est le hub configuré du site"))
 	}
 	if len(st.Token) < 24 || len(st.Peers) < 2 {
-		return errors.New("état de pile incomplet")
+		return errors.New(i18n.T("état de pile incomplet"))
 	}
 	if _, ok := st.Peer(p.id); !ok {
-		return errors.New("cet agent ne fait pas partie de la pile reçue")
+		return errors.New(i18n.T("cet agent ne fait pas partie de la pile reçue"))
 	}
 	// Historique du maître : ses propres séries sont rangées sous son nom, comme
 	// le ferait un hub ; celles de cet agent sont déjà ici.
@@ -477,17 +477,17 @@ func (p *pile) Sync(st *stack.State) error {
 	p.hist.Import(keep)
 	if st.License != "" {
 		if _, err := p.lic.Set(st.License); err != nil {
-			log.Printf("pile : licence reçue du maître refusée : %v", err)
+			log.Printf(i18n.T("pile : licence reçue du maître refusée : %v"), err)
 		}
 	}
 	if r := st.LicenseRefresh; r.Key != "" && r != p.lic.RefreshInfo() {
 		if err := p.lic.SetRefresh(r); err != nil {
-			log.Printf("pile : renouvellement de licence reçu du maître refusé : %v", err)
+			log.Printf(i18n.T("pile : renouvellement de licence reçu du maître refusé : %v"), err)
 		}
 	}
 	if p.protect != nil && len(st.Protect) > 0 {
 		if err := p.protect.Import(st.Protect); err != nil {
-			log.Printf("pile : état de surveillance du réseau reçu illisible : %v", err)
+			log.Printf(i18n.T("pile : état de surveillance du réseau reçu illisible : %v"), err)
 		}
 	}
 	return p.file.Put(st)
@@ -498,27 +498,27 @@ func (p *pile) Switchover() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.master {
-		return errors.New("seul le maître peut céder sa place")
+		return errors.New(i18n.T("seul le maître peut céder sa place"))
 	}
 	p.yieldUntil = time.Now().Add(10 * time.Minute)
-	log.Printf("pile : bascule demandée, %s cède sa place pour 10 minutes", api.Hostname())
+	log.Printf(i18n.T("pile : bascule demandée, %s cède sa place pour 10 minutes"), api.Hostname())
 	return nil
 }
 
 // SetPriority règle la priorité d'un agent (sur le hub configuré, quand il est maître).
 func (p *pile) SetPriority(id string, priority int) error {
 	if p.ownHub == nil || !p.isMaster() {
-		return errors.New("les priorités se règlent sur le hub du site, quand il est maître")
+		return errors.New(i18n.T("les priorités se règlent sur le hub du site, quand il est maître"))
 	}
 	if priority < 1 || priority > 255 {
-		return fmt.Errorf("priorité entre 1 et 255")
+		return errors.New(i18n.T("priorité entre 1 et 255"))
 	}
 	known := id == p.id
 	for _, m := range p.ownHub.Accepted() {
 		known = known || m.ID == id
 	}
 	if !known {
-		return errors.New("agent inconnu dans la pile")
+		return errors.New(i18n.T("agent inconnu dans la pile"))
 	}
 	p.mu.Lock()
 	p.prios[id] = priority
@@ -536,7 +536,7 @@ func (p *pile) isMaster() bool {
 // readOnly : pendant la relève, la configuration du maître ne se modifie pas.
 func (p *pile) readOnly() error {
 	if p.promoted() {
-		return errors.New("relève en cours : les réglages se modifient quand le maître est de retour")
+		return errors.New(i18n.T("relève en cours : les réglages se modifient quand le maître est de retour"))
 	}
 	return nil
 }

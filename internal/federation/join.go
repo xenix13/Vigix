@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Joiner gère l'adhésion d'un agent à son hub.
@@ -71,7 +73,7 @@ func (j *Joiner) TryAddr(ctx context.Context, addr string) {
 	url := "https://" + addr
 	fp, err := ProbeFingerprint(addr)
 	if err != nil {
-		log.Printf("fédération : hub %s injoignable : %v", addr, err)
+		log.Printf(i18n.T("fédération : hub %s injoignable : %v"), addr, err)
 		return
 	}
 	id := j.hubID(url, fp)
@@ -87,7 +89,7 @@ func (j *Joiner) try(ctx context.Context, hubID, url, fp string) {
 	if j.pinned.ID != "" && (j.pinned.ID != hubID || j.pinned.Fingerprint != fp) {
 		if !j.ignored[hubID+fp] {
 			j.ignored[hubID+fp] = true
-			log.Printf("fédération : hub %s ignoré, cet agent appartient déjà au hub %s", url, j.pinned.URL)
+			log.Printf(i18n.T("fédération : hub %s ignoré, cet agent appartient déjà au hub %s"), url, j.pinned.URL)
 		}
 		return
 	}
@@ -106,12 +108,12 @@ func (j *Joiner) try(ctx context.Context, hubID, url, fp string) {
 	hreq.Header.Set("Content-Type", "application/json")
 	resp, err := PinnedClient(fp, 10*time.Second).Do(hreq)
 	if err != nil {
-		log.Printf("fédération : demande d'adhésion à %s impossible : %v", url, err)
+		log.Printf(i18n.T("fédération : demande d'adhésion à %s impossible : %v"), url, err)
 		return
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
-		log.Printf("fédération : le hub %s a refusé la demande (HTTP %d)", url, resp.StatusCode)
+		log.Printf(i18n.T("fédération : le hub %s a refusé la demande (HTTP %d)"), url, resp.StatusCode)
 		return
 	}
 	if j.pinned.ID == "" {
@@ -119,7 +121,7 @@ func (j *Joiner) try(ctx context.Context, hubID, url, fp string) {
 		b, _ := json.MarshalIndent(j.pinned, "", "  ")
 		os.WriteFile(j.path, b, 0o600)
 	}
-	log.Printf("fédération : demande envoyée au hub %s — à valider sur le hub : vigix hub accept %s", url, j.Self.ID)
+	log.Printf(i18n.T("fédération : demande envoyée au hub %s — à valider sur le hub : vigix hub accept %s"), url, j.Self.ID)
 }
 
 // hubID lit l'identifiant d'un hub sur /api/health.
@@ -134,7 +136,7 @@ func (j *Joiner) hubID(url, fp string) string {
 		Hub bool   `json:"hub"`
 	}
 	if json.NewDecoder(resp.Body).Decode(&h) != nil || !h.Hub || h.ID == "" {
-		log.Printf("fédération : %s n'est pas un hub Vigix", url)
+		log.Printf(i18n.T("fédération : %s n'est pas un hub Vigix"), url)
 		return ""
 	}
 	return h.ID
@@ -149,7 +151,7 @@ func ProbeFingerprint(addr string) (string, error) {
 	defer conn.Close()
 	certs := conn.ConnectionState().PeerCertificates
 	if len(certs) == 0 {
-		return "", errors.New("aucun certificat")
+		return "", errors.New(i18n.T("aucun certificat"))
 	}
 	sum := sha256.Sum256(certs[0].Raw)
 	h := strings.ToUpper(hex.EncodeToString(sum[:]))
@@ -173,9 +175,9 @@ func localIPToward(url string) string {
 
 // String résume un agent pour l'affichage.
 func (m Member) String() string {
-	state := "en attente"
+	state := i18n.T("en attente")
 	if m.Accepted {
-		state = "validé"
+		state = i18n.T("validé")
 	}
 	return fmt.Sprintf("%-18s %-20s %-10s %s", m.ID, m.Host, state, m.URL)
 }

@@ -46,3 +46,30 @@ String decimal(num v, int digits) {
   final s = v.toStringAsFixed(digits);
   return isEnglish ? s : s.replaceAll('.', ',');
 }
+
+/// Noms des éléments envoyés par les agents (identifiants en français, gardés tels quels
+/// pour les alertes coupées, l'épingle et l'historique) : traduits seulement à l'affichage.
+String trTarget(String target) {
+  if (!isEnglish || target.isEmpty) return target;
+  final exact = enStrings[target];
+  if (exact != null) return exact;
+  for (final p in _targetPrefixes.entries) {
+    if (target.startsWith(p.key)) return p.value + target.substring(p.key.length);
+  }
+  if (target.startsWith('Sauvegarde « ') && target.endsWith(' »')) {
+    return 'Backup “${target.substring(13, target.length - 2)}”';
+  }
+  return target.replaceFirst(' (disque ', ' (disk ');
+}
+
+const _targetPrefixes = {
+  'disque ': 'disk ',
+  'hôte ': 'host ',
+  'nœud ': 'node ',
+  'stockage ': 'storage ',
+  'contrôleur ': 'controller ',
+  'volume RAID ': 'RAID volume ',
+  'sauvegardes (': 'backups (',
+  'Nouvel appareil ': 'New device ',
+  "Conflit d'adresse ": 'Address conflict ',
+};

@@ -19,6 +19,8 @@ import (
 
 	"github.com/oschwald/maxminddb-golang/v2"
 	"github.com/pion/stun/v4"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Attribution exigée par la licence des bases.
@@ -113,7 +115,7 @@ func (d *DB) refresh(ctx context.Context) error {
 		fi, err := os.Stat(path)
 		if err != nil || time.Since(fi.ModTime()) > 35*24*time.Hour {
 			if err := download(ctx, kind, path); err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("téléchargement de la base %s impossible : %w", kind, err)
+				firstErr = fmt.Errorf(i18n.T("téléchargement de la base %s impossible : %w"), kind, err)
 			}
 		}
 		if r, err := maxminddb.Open(path); err == nil {
@@ -184,7 +186,7 @@ func save(body io.Reader, path string) error {
 	}
 	if _, err := maxminddb.Open(tmp); err != nil { // fichier abîmé : on garde l'ancien
 		os.Remove(tmp)
-		return errors.New("base téléchargée illisible")
+		return errors.New(i18n.T("base téléchargée illisible"))
 	}
 	return os.Rename(tmp, path)
 }
@@ -302,7 +304,7 @@ func PublicIP(server string) (netip.Addr, error) {
 	select {
 	case <-done:
 	case <-time.After(4 * time.Second):
-		return netip.Addr{}, errors.New("pas de réponse STUN")
+		return netip.Addr{}, errors.New(i18n.T("pas de réponse STUN"))
 	}
 	if serr != nil {
 		return netip.Addr{}, serr

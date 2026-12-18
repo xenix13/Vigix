@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Événement Windows tel que rendu par « wevtutil qe … /f:RenderedXml ».
@@ -67,7 +69,7 @@ func ParseWinEvents(data []byte) ([]Entry, uint64) {
 		}
 		msg := strings.TrimSpace(strings.ReplaceAll(ev.Rendering.Message, "\r", ""))
 		if msg == "" {
-			msg = "Événement " + sys.EventID
+			msg = i18n.T("Événement ") + sys.EventID
 		}
 		first, rest, _ := strings.Cut(msg, "\n")
 		e.M = strings.TrimSpace(first)

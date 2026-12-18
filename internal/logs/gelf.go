@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Forwarder recopie les nouvelles lignes vers un serveur syslog (RFC 5424 ou 3164 :
@@ -85,21 +87,21 @@ func Validate(c *config.LogForward) error {
 	}
 	c.Host = strings.TrimSpace(c.Host)
 	if c.Host == "" || strings.ContainsAny(c.Host, " /") {
-		return fmt.Errorf("adresse du serveur invalide")
+		return errors.New(i18n.T("adresse du serveur invalide"))
 	}
 	c.Format = strings.ToLower(strings.TrimSpace(c.Format))
 	if c.Format == "" {
 		c.Format = "gelf" // réglage d'avant le syslog
 	}
 	if c.Format != "syslog" && c.Format != "syslog-bsd" && c.Format != "gelf" {
-		return fmt.Errorf("format inconnu : syslog, syslog-bsd ou gelf")
+		return errors.New(i18n.T("format inconnu : syslog, syslog-bsd ou gelf"))
 	}
 	c.Protocol = strings.ToLower(c.Protocol)
 	if c.Protocol == "" {
 		c.Protocol = "udp"
 	}
 	if c.Protocol != "udp" && c.Protocol != "tcp" && c.Protocol != "tls" {
-		return fmt.Errorf("protocole inconnu : udp, tcp ou tls")
+		return errors.New(i18n.T("protocole inconnu : udp, tcp ou tls"))
 	}
 	if c.Port == 0 {
 		switch {
@@ -112,10 +114,10 @@ func Validate(c *config.LogForward) error {
 		}
 	}
 	if c.Port < 1 || c.Port > 65535 {
-		return fmt.Errorf("port invalide")
+		return errors.New(i18n.T("port invalide"))
 	}
 	if _, ok := forwardLevels[c.MinLevel]; !ok && c.MinLevel != "" {
-		return fmt.Errorf("niveau inconnu : erreur, avertissement, info ou debug")
+		return errors.New(i18n.T("niveau inconnu : erreur, avertissement, info ou debug"))
 	}
 	return nil
 }
@@ -172,7 +174,7 @@ func (f *Forwarder) Run(ctx context.Context, s *Store) {
 				conn, err = f.dial(network, net.JoinHostPort(c.Host, strconv.Itoa(c.Port)), c.Protocol == "tls")
 				if err != nil {
 					conn, retryAt = nil, time.Now().Add(30*time.Second)
-					f.count(false, "connexion impossible : "+err.Error())
+					f.count(false, i18n.T("connexion impossible : ")+err.Error())
 					continue
 				}
 				key = k
@@ -201,7 +203,7 @@ func (f *Forwarder) Run(ctx context.Context, s *Store) {
 			if _, err := conn.Write(msg); err != nil {
 				conn.Close()
 				conn, retryAt = nil, time.Now().Add(5*time.Second)
-				f.count(false, "envoi impossible : "+err.Error())
+				f.count(false, i18n.T("envoi impossible : ")+err.Error())
 				continue
 			}
 			f.count(true, "")

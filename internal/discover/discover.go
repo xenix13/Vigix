@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Host est un appareil trouvé sur le réseau.
@@ -257,7 +259,7 @@ func GuessRole(h Host, w *webInfo) (string, []string) {
 
 	switch {
 	case h.Gateway:
-		return "Passerelle / box", append(hints, "passerelle par défaut")
+		return "Passerelle / box", append(hints, i18n.T("passerelle par défaut"))
 	case has[8006]:
 		return port("Proxmox", 8006)
 	case has[8123]:
@@ -285,7 +287,7 @@ func GuessRole(h Host, w *webInfo) (string, []string) {
 		return port("Serveur DNS", 53)
 	case has[135] && !has[5985]:
 		// Windows sans WinRM (activé par défaut sur Windows Server) : un poste client.
-		return "Poste de travail", append(hints, "Windows (RPC 135) sans WinRM")
+		return "Poste de travail", append(hints, i18n.T("Windows (RPC 135) sans WinRM"))
 	case has[3389]:
 		return port("Windows (bureau à distance)", 3389)
 	case has[5985]:
@@ -293,7 +295,7 @@ func GuessRole(h Host, w *webInfo) (string, []string) {
 	case has[445]:
 		return port("Partage SMB", 445)
 	case RandomMAC(h.MAC) && len(h.Ports) == 0:
-		return "Téléphone / tablette", append(hints, "MAC aléatoire")
+		return "Téléphone / tablette", append(hints, i18n.T("MAC aléatoire"))
 	case has[80] || has[443] || has[8080] || has[3000]:
 		return "Interface web", hints
 	case has[22]:

@@ -176,6 +176,57 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Langue des agents du site : messages des éléments, alertes, rapports et journal de l'agent.
+  Future<void> _siteLanguage(Site site) async {
+    final api = VigixApi(site);
+    final messenger = ScaffoldMessenger.of(context);
+    String? current;
+    try {
+      current = await api.language();
+    } catch (_) {}
+    if (!mounted) return;
+    if (current == null) {
+      messenger.showSnackBar(SnackBar(content: Text(tr('Hub injoignable ou agent trop ancien : mets-le à jour.'))));
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(tr('Langue des alertes et des messages')),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              tr('Les agents écrivent dans cette langue : état des éléments, notifications, e-mails, rapports PDF.'),
+            ),
+          ),
+          for (final e in appLanguages.entries)
+            ListTile(
+              key: Key('site-lang-${e.key}'),
+              leading: Icon(current == e.key ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+              title: Text(e.value),
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ),
+    );
+    if (choice == null || choice == current) return;
+    try {
+      final failed = await api.setLanguage(choice);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            failed.isEmpty
+                ? tr('Langue réglée sur tous les agents du site.')
+                : tr('Réglée, sauf sur : {0} (injoignable ou trop ancien).', [failed.join(', ')]),
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   Future<void> _manageSite(Site site) async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -200,6 +251,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: Text(tr('{0} adresse(s) · accès hors de chez toi via VPN', [site.urls.length])),
                 onTap: () => Navigator.pop(ctx, 'addresses'),
               ),
+            ListTile(
+              key: const Key('site-language'),
+              leading: const Icon(Icons.translate),
+              title: Text(tr('Langue des alertes et des messages')),
+              subtitle: Text(tr('Choisie sur les agents du site, pour tous les utilisateurs')),
+              onTap: () => Navigator.pop(ctx, 'language'),
+            ),
             if (!site.demo)
               ListTile(
                 leading: const Icon(Icons.public),
@@ -219,6 +277,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     if (action == 'remote') {
       await _testRemote(site);
+      return;
+    }
+    if (action == 'language') {
+      await _siteLanguage(site);
       return;
     }
     if (action == 'addresses') {

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // OUIURL est la base officielle des fabricants (préfixes MAC) publiée par l'IEEE.
@@ -54,7 +56,7 @@ func UpdateOUI(path string) (int, error) {
 	db, err := LoadOUI(tmp)
 	if err != nil || len(db) == 0 {
 		os.Remove(tmp)
-		return 0, fmt.Errorf("fichier IEEE illisible : %v", err)
+		return 0, fmt.Errorf(i18n.T("fichier IEEE illisible : %v"), err)
 	}
 	return len(db), os.Rename(tmp, path)
 }

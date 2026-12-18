@@ -386,7 +386,7 @@ class _MapViewState extends State<MapView> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                line('Type', n.role),
+                line('Type', tr(n.role)),
                 line(tr('Adresse IP'), n.ip),
                 line(tr('Adresse MAC'), n.mac),
                 line(tr('Fabricant'), n.vendor),

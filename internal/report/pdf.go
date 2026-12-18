@@ -11,6 +11,7 @@ import (
 	"github.com/go-pdf/fpdf"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Couleurs de Vigix.
@@ -49,7 +50,7 @@ func PDF(s Summary, logo string, now time.Time) ([]byte, error) {
 		p.SetY(-12)
 		p.SetFont("Helvetica", "", 8)
 		color(cMuted)
-		p.CellFormat(0, 5, t(fmt.Sprintf("Vigix · %s · rapport du %s · page %d", s.Site, now.Format("02/01/2006"),
+		p.CellFormat(0, 5, t(fmt.Sprintf(i18n.T("Vigix · %s · rapport du %s · page %d"), s.Site, now.Format("02/01/2006"),
 			p.PageNo())), "", 0, "C", false, 0, "")
 	})
 	p.AddPage()
@@ -73,13 +74,13 @@ func PDF(s Summary, logo string, now time.Time) ([]byte, error) {
 	p.SetXY(x, 14)
 	p.SetFont("Helvetica", "B", 18)
 	color(cInk)
-	p.CellFormat(0, 9, t("Rapport mensuel · "+s.Title), "", 2, "L", false, 0, "")
+	p.CellFormat(0, 9, t(i18n.T("Rapport mensuel · ")+s.Title), "", 2, "L", false, 0, "")
 	p.SetX(x)
 	p.SetFont("Helvetica", "", 11)
 	color(cMuted)
 	sub := s.Site
 	if s.Current {
-		sub += " · mois en cours, arrêté au " + now.Format("02/01 à 15 h 04")
+		sub += i18n.T(" · mois en cours, arrêté au ") + now.Format("02/01 à 15 h 04")
 	}
 	p.CellFormat(0, 6, t(sub), "", 2, "L", false, 0, "")
 	p.SetY(36)
@@ -89,10 +90,10 @@ func PDF(s Summary, logo string, now time.Time) ([]byte, error) {
 
 	// Chiffres clés.
 	kpi := []struct{ v, l string }{
-		{Pct(s.Availability), "disponibilité moyenne"},
+		{Pct(s.Availability), i18n.T("disponibilité moyenne")},
 		{fmt.Sprintf("%d", len(s.Incidents)), "incidents"},
-		{s.DownTotal, "d'arrêt cumulé"},
-		{fmt.Sprintf("%d/%d", s.BackupsOK, len(s.Backups)), "sauvegardes à jour"},
+		{s.DownTotal, i18n.T("d'arrêt cumulé")},
+		{fmt.Sprintf("%d/%d", s.BackupsOK, len(s.Backups)), i18n.T("sauvegardes à jour")},
 		{fmt.Sprintf("%d", len(s.NewDevices)), "nouveaux appareils"},
 	}
 	w := 178.0 / float64(len(kpi))
@@ -159,13 +160,13 @@ func PDF(s Summary, logo string, now time.Time) ([]byte, error) {
 		p.Ln(6)
 	}
 
-	section("Disponibilité")
+	section(i18n.T("Disponibilité"))
 	if len(s.Devices) == 0 {
-		empty("Aucun appareil suivi ce mois-ci.")
+		empty(i18n.T("Aucun appareil suivi ce mois-ci."))
 	}
 	for i, d := range s.Devices {
 		if i == 25 {
-			empty(fmt.Sprintf("… et %d autres, tous à 100 %%.", len(s.Devices)-25))
+			empty(fmt.Sprintf(i18n.T("… et %d autres, tous à 100 %%."), len(s.Devices)-25))
 			break
 		}
 		c := cOK
@@ -175,13 +176,13 @@ func PDF(s Summary, logo string, now time.Time) ([]byte, error) {
 		case d.Percent < 99.9:
 			c = cWarn
 		}
-		row([]float64{90, 30, 58}, []string{d.Target, Pct(d.Percent), "arrêt : " + d.Down},
+		row([]float64{90, 30, 58}, []string{d.Target, Pct(d.Percent), i18n.T("arrêt : ") + d.Down},
 			[]string{"", "B", ""}, c, true)
 	}
 
 	section("Incidents")
 	if len(s.Incidents) == 0 {
-		empty("Aucun incident ce mois-ci.")
+		empty(i18n.T("Aucun incident ce mois-ci."))
 	}
 	for _, in := range s.Incidents {
 		if p.GetY() > 262 {
@@ -193,7 +194,7 @@ func PDF(s Summary, logo string, now time.Time) ([]byte, error) {
 		color(cInk)
 		dur := in.Duration
 		if in.Ongoing {
-			dur += " (en cours)"
+			dur += i18n.T(" (en cours)")
 		}
 		p.CellFormat(0, 6, t(fmt.Sprintf("%s · %s · %s", in.Start.Format("02/01 15 h 04"), in.Target, dur)), "", 1, "L", false, 0, "")
 		if in.Text != "" {
@@ -205,29 +206,29 @@ func PDF(s Summary, logo string, now time.Time) ([]byte, error) {
 		}
 	}
 
-	section("Sauvegardes")
+	section(i18n.T("Sauvegardes"))
 	if len(s.Backups) == 0 {
-		empty("Aucune sauvegarde suivie (Proxmox ou Hyper Backup).")
+		empty(i18n.T("Aucune sauvegarde suivie (Proxmox ou Hyper Backup)."))
 	}
 	for _, b := range s.Backups {
-		days := fmt.Sprintf("%d j OK", b.OKDays)
+		days := fmt.Sprintf("%d %s OK", b.OKDays, i18n.Unit("j"))
 		if b.BadDays > 0 {
-			days += fmt.Sprintf(", %d j en défaut", b.BadDays)
+			days += fmt.Sprintf(i18n.T(", %d j en défaut"), b.BadDays)
 		}
 		row([]float64{70, 38, 70}, []string{b.Target, days, b.Info}, []string{"", "B", ""}, statusColor(b.Status), true)
 	}
 
-	section("Nouveaux appareils")
+	section(i18n.T("Nouveaux appareils"))
 	if len(s.NewDevices) == 0 {
-		empty("Aucun nouvel appareil.")
+		empty(i18n.T("Aucun nouvel appareil."))
 	}
 	for _, d := range s.NewDevices {
 		row([]float64{35, 143}, []string{d.First.Format("02/01 15 h 04"), d.Info}, []string{"B", ""}, cAccent, false)
 	}
 
-	section("Mises à jour en retard")
+	section(i18n.T("Mises à jour en retard"))
 	if len(s.Updates) == 0 {
-		empty("Tous les hôtes sont à jour.")
+		empty(i18n.T("Tous les hôtes sont à jour."))
 	}
 	for _, u := range s.Updates {
 		row([]float64{45, 133}, []string{u.Host, u.Message}, []string{"B", ""}, cWarn, true)
@@ -276,4 +277,4 @@ func latin(s string) string {
 }
 
 // Pct : « 99,62 % ».
-func Pct(v float64) string { return strings.Replace(fmt.Sprintf("%.2f %%", v), ".", ",", 1) }
+func Pct(v float64) string { return i18n.Decimal(fmt.Sprintf("%.2f", v)) + " %" }

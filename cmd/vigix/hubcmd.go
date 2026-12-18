@@ -12,12 +12,13 @@ import (
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // runHubCmd implémente « vigix hub list|accept|remove » en interrogeant l'API du hub local.
 func runHubCmd(args []string) int {
 	fs := flag.NewFlagSet("hub", flag.ExitOnError)
-	path := fs.String("config", defaultConfig, "fichier de configuration")
+	path := fs.String("config", defaultConfig, i18n.T("fichier de configuration"))
 	fs.Parse(flagsFirst(args))
 	args = fs.Args()
 	if len(args) == 0 {
@@ -30,12 +31,12 @@ func runHubCmd(args []string) int {
 		return 1
 	}
 	if !cfg.Hub.Enabled || cfg.API.Token == "" {
-		fmt.Println("Cet agent n'est pas le hub du site (hub.enabled et api.token nécessaires).")
+		fmt.Println(i18n.T("Cet agent n'est pas le hub du site (hub.enabled et api.token nécessaires)."))
 		return 1
 	}
 	_, fp, err := api.EnsureCert(filepath.Dir(*path))
 	if err != nil {
-		fmt.Println("✘ certificat :", err)
+		fmt.Println(i18n.T("✘ certificat :"), err)
 		return 1
 	}
 	_, port, _ := net.SplitHostPort(cfg.API.Listen)
@@ -51,17 +52,17 @@ func runHubCmd(args []string) int {
 	case "list":
 		resp, err := call("GET", "/api/agents")
 		if err != nil {
-			fmt.Println("✘ Hub injoignable (le service Vigix tourne-t-il ?) :", err)
+			fmt.Println(i18n.T("✘ Hub injoignable (le service Vigix tourne-t-il ?) :"), err)
 			return 1
 		}
 		defer resp.Body.Close()
 		var list []federation.Member
 		json.NewDecoder(resp.Body).Decode(&list)
 		if len(list) == 0 {
-			fmt.Println("Aucun agent pour l'instant. Installe Vigix sur une autre machine du réseau : il se présentera ici.")
+			fmt.Println(i18n.T("Aucun agent pour l'instant. Installe Vigix sur une autre machine du réseau : il se présentera ici."))
 			return 0
 		}
-		fmt.Printf("%-18s %-20s %-10s %s\n", "IDENTIFIANT", "MACHINE", "ÉTAT", "ADRESSE")
+		fmt.Printf("%-18s %-20s %-10s %s\n", i18n.T("IDENTIFIANT"), "MACHINE", i18n.T("ÉTAT"), i18n.T("ADRESSE"))
 		for _, m := range list {
 			fmt.Println(m.String())
 			if m.LastError != "" {
@@ -71,7 +72,7 @@ func runHubCmd(args []string) int {
 		return 0
 	case "accept", "remove":
 		if len(args) < 2 {
-			fmt.Printf("usage : vigix hub %s <identifiant ou nom de machine>\n", args[0])
+			fmt.Printf(i18n.T("usage : vigix hub %s <identifiant ou nom de machine>\n"), args[0])
 			return 1
 		}
 		method, p := "POST", "/api/agents/"+args[1]+"/accept"
@@ -80,24 +81,24 @@ func runHubCmd(args []string) int {
 		}
 		resp, err := call(method, p)
 		if err != nil {
-			fmt.Println("✘ Hub injoignable :", err)
+			fmt.Println(i18n.T("✘ Hub injoignable :"), err)
 			return 1
 		}
 		defer resp.Body.Close()
 		var m federation.Member
 		json.NewDecoder(resp.Body).Decode(&m)
 		if resp.StatusCode != http.StatusOK {
-			fmt.Printf("✘ Agent %q introuvable (vigix hub list)\n", args[1])
+			fmt.Printf(i18n.T("✘ Agent %q introuvable (vigix hub list)\n"), args[1])
 			return 1
 		}
 		if args[0] == "accept" {
-			fmt.Printf("✔ %s validé : le hub l'interroge dès le prochain cycle.\n", m.Host)
+			fmt.Printf(i18n.T("✔ %s validé : le hub l'interroge dès le prochain cycle.\n"), m.Host)
 		} else {
-			fmt.Printf("✔ %s retiré du hub.\n", m.Host)
+			fmt.Printf(i18n.T("✔ %s retiré du hub.\n"), m.Host)
 		}
 		return 0
 	}
-	fmt.Println("usage : vigix hub [list | accept <agent> | remove <agent>]")
+	fmt.Println(i18n.T("usage : vigix hub [list | accept <agent> | remove <agent>]"))
 	return 1
 }
 

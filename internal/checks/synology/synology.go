@@ -17,6 +17,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -58,11 +59,11 @@ func (s *Synology) Run(ctx context.Context) ([]check.Result, error) {
 			Labels: map[string]string{"package": pkg, "state": state, "kind": "paquet"}}
 		switch state {
 		case "running":
-			r.Message = "En marche"
+			r.Message = i18n.T("En marche")
 		case "stopped":
-			r.Message = "Arrêté"
+			r.Message = i18n.T("Arrêté")
 		default:
-			r.Message = "État inconnu"
+			r.Message = i18n.T("État inconnu")
 		}
 		out = append(out, r)
 	}

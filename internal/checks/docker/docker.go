@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Docker est le module de supervision des conteneurs.
@@ -61,7 +62,7 @@ func (d *Docker) Run(ctx context.Context) ([]check.Result, error) {
 	}
 	resp, err := d.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("socket Docker injoignable : %w", err)
+		return nil, fmt.Errorf(i18n.T("socket Docker injoignable : %w"), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -90,15 +91,15 @@ func (d *Docker) Run(ctx context.Context) ([]check.Result, error) {
 func evaluate(c container) (check.Status, string) {
 	switch {
 	case c.State == "restarting":
-		return check.Critical, "Redémarre en boucle (" + c.Status + ")"
+		return check.Critical, i18n.T("Redémarre en boucle (") + c.Status + ")"
 	case c.State == "running" && strings.Contains(c.Status, "(unhealthy)"):
-		return check.Critical, "En marche mais en mauvaise santé (" + c.Status + ")"
+		return check.Critical, i18n.T("En marche mais en mauvaise santé (") + c.Status + ")"
 	case c.State == "running":
-		return check.OK, "En marche (" + c.Status + ")"
+		return check.OK, i18n.T("En marche (") + c.Status + ")"
 	case c.State == "paused":
-		return check.Warning, "En pause"
+		return check.Warning, i18n.T("En pause")
 	case c.State == "exited" || c.State == "dead":
-		return check.Warning, "Arrêté (" + c.Status + ")"
+		return check.Warning, i18n.T("Arrêté (") + c.Status + ")"
 	default:
 		return check.Unknown, c.State + " (" + c.Status + ")"
 	}

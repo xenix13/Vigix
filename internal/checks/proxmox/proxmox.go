@@ -19,6 +19,7 @@ import (
 	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Proxmox est le module de supervision Proxmox VE.
@@ -49,14 +50,14 @@ func (p *Proxmox) get(ctx context.Context, path string, out any) error {
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) && strings.Contains(ue.Err.Error(), "certificate") {
-			return errors.New("certificat Proxmox refusé : ajoute « insecure_tls: true » s'il est auto-signé")
+			return errors.New(i18n.T("certificat Proxmox refusé : ajoute « insecure_tls: true » s'il est auto-signé"))
 		}
 		return err
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return errors.New("jeton refusé (401) : vérifie token_id et token_secret")
+		return errors.New(i18n.T("jeton refusé (401) : vérifie token_id et token_secret"))
 	case resp.StatusCode >= 300:
 		return fmt.Errorf("API Proxmox %s : HTTP %d", path, resp.StatusCode)
 	}
@@ -106,14 +107,14 @@ func (p *Proxmox) Run(ctx context.Context) ([]check.Result, error) {
 		res := check.Result{Check: p.Name(), Target: "nœud " + n.Node, Time: now,
 			Labels: map[string]string{"node": n.Node, "kind": "node"}}
 		if n.Status != "online" {
-			res.Status, res.Message = check.Critical, "Nœud hors ligne"
+			res.Status, res.Message = check.Critical, i18n.T("Nœud hors ligne")
 			out = append(out, res)
 			continue // ses VM et stockages ne sont pas joignables
 		}
 		mem := pct(n.Mem, n.MaxMem)
 		res.Status = check.Thresholds(mem, 90, 97)
 		res.Value, res.Unit = round(n.CPU*100), "%"
-		res.Message = fmt.Sprintf("En ligne depuis %s · CPU %.0f %% · RAM %.0f %%", uptime(n.Uptime), n.CPU*100, mem)
+		res.Message = fmt.Sprintf(i18n.T("En ligne depuis %s · CPU %.0f %% · RAM %.0f %%"), uptime(n.Uptime), n.CPU*100, mem)
 		out = append(out, res)
 
 		for _, kind := range []string{"qemu", "lxc"} {
@@ -145,11 +146,11 @@ func (p *Proxmox) Run(ctx context.Context) ([]check.Result, error) {
 				r := check.Result{Check: p.Name(), Target: name, Time: now,
 					Labels: map[string]string{"node": n.Node, "kind": "storage"}}
 				if s.Active != 1 {
-					r.Status, r.Message = check.Critical, "Stockage inactif"
+					r.Status, r.Message = check.Critical, i18n.T("Stockage inactif")
 				} else {
 					used := pct(s.Used, s.Total)
 					r.Status, r.Value, r.Unit = check.Thresholds(used, 85, 95), round(used), "%"
-					r.Message = fmt.Sprintf("Rempli à %.0f %% (%s / %s)", used, size(s.Used), size(s.Total))
+					r.Message = fmt.Sprintf(i18n.T("Rempli à %.0f %% (%s / %s)"), used, size(s.Used), size(s.Total))
 				}
 				out = append(out, r)
 			}
@@ -196,9 +197,9 @@ func (p *Proxmox) lastBackupJob(ctx context.Context, nodeName string, now time.T
 		Labels: map[string]string{"node": nodeName, "kind": "sauvegarde"}}
 	when := end.Format("02/01 à 15 h 04")
 	if t.Status == "OK" {
-		r.Status, r.Message = check.OK, "Dernière sauvegarde réussie le "+when
+		r.Status, r.Message = check.OK, i18n.T("Dernière sauvegarde réussie le ")+when
 	} else {
-		r.Status, r.Message = check.Critical, "Dernière sauvegarde en échec le "+when+" : "+t.Status
+		r.Status, r.Message = check.Critical, i18n.T("Dernière sauvegarde en échec le ")+when+" : "+t.Status
 	}
 	return r, true
 }
@@ -237,7 +238,7 @@ func (p *Proxmox) BackupPoints(ctx context.Context) ([]backups.Point, error) {
 		if t, ok := names[vmid]; ok {
 			return t
 		}
-		return fmt.Sprintf("%s %s (%s, supprimée)", label(kind), vmid, vmid)
+		return fmt.Sprintf(i18n.T("%s %s (%s, supprimée)"), label(kind), vmid, vmid)
 	}
 	for _, g := range res {
 		name := g.Name
@@ -328,16 +329,16 @@ func (p *Proxmox) guestResult(ctx context.Context, nodeName, kind string, g gues
 		mem := pct(g.Mem, g.MaxMem)
 		r.Status = check.Thresholds(mem, 95, 99)
 		r.Value, r.Unit = round(g.CPU*100), "%"
-		r.Message = fmt.Sprintf("En marche · CPU %.0f %% · RAM %.0f %%", g.CPU*100, mem)
+		r.Message = fmt.Sprintf(i18n.T("En marche · CPU %.0f %% · RAM %.0f %%"), g.CPU*100, mem)
 	case "stopped":
-		r.Status, r.Message = check.Warning, "Arrêtée"
+		r.Status, r.Message = check.Warning, i18n.T("Arrêtée")
 	case "paused":
-		r.Status, r.Message = check.Warning, "En pause"
+		r.Status, r.Message = check.Warning, i18n.T("En pause")
 	default:
 		r.Status, r.Message = check.Unknown, g.Status
 	}
 	if g.Lock != "" {
-		r.Message += " · verrou : " + g.Lock // backup, migrate, snapshot...
+		r.Message += i18n.T(" · verrou : ") + g.Lock // backup, migrate, snapshot...
 	}
 	return r
 }
@@ -354,7 +355,7 @@ func round(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
 func uptime(s int64) string {
 	d := time.Duration(s) * time.Second
 	if d >= 24*time.Hour {
-		return strconv.Itoa(int(d.Hours()/24)) + " j"
+		return strconv.Itoa(int(d.Hours()/24)) + " " + i18n.Unit("j")
 	}
 	return d.Round(time.Minute).String()
 }
@@ -366,5 +367,5 @@ func size(b float64) string {
 		b /= 1024
 		i++
 	}
-	return strconv.FormatFloat(b, 'f', 1, 64) + " " + units[i]
+	return strconv.FormatFloat(b, 'f', 1, 64) + " " + i18n.Unit(units[i])
 }

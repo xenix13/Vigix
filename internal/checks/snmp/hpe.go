@@ -10,6 +10,7 @@ import (
 	"github.com/gosnmp/gosnmp"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Contrôleurs RAID HPE Smart Array, lus via l'iLO (CPQIDA-MIB). Windows ne voit qu'un
@@ -104,85 +105,85 @@ func readHPE(c Client, target string, now time.Time) (res []check.Result, ok boo
 func hpePhy(status, smart int) (check.Status, string) {
 	switch status {
 	case 3:
-		return check.Critical, "disque en panne, à remplacer"
+		return check.Critical, i18n.T("disque en panne, à remplacer")
 	case 4:
-		return check.Warning, "panne prévue : à remplacer bientôt"
+		return check.Warning, i18n.T("panne prévue : à remplacer bientôt")
 	case 8:
-		return check.Warning, "SSD usé : à remplacer bientôt"
+		return check.Warning, i18n.T("SSD usé : à remplacer bientôt")
 	case 5, 7:
-		return check.OK, "effacement en cours"
+		return check.OK, i18n.T("effacement en cours")
 	}
 	switch smart {
 	case 3:
-		return check.Warning, "SMART : disque à remplacer"
+		return check.Warning, i18n.T("SMART : disque à remplacer")
 	case 4:
-		return check.Warning, "SMART : SSD usé"
+		return check.Warning, i18n.T("SMART : SSD usé")
 	}
 	if status == 2 {
-		return check.OK, "disque en bonne santé"
+		return check.OK, i18n.T("disque en bonne santé")
 	}
-	return check.Unknown, "état inconnu"
+	return check.Unknown, i18n.T("état inconnu")
 }
 
 func hpeLog(status, rebuild int) (check.Status, string) {
 	switch status {
 	case 2:
-		return check.OK, "volume OK"
+		return check.OK, i18n.T("volume OK")
 	case 3:
-		return check.Critical, "volume en panne"
+		return check.Critical, i18n.T("volume en panne")
 	case 5:
-		return check.Critical, "volume dégradé : un disque manque, plus de tolérance de panne"
+		return check.Critical, i18n.T("volume dégradé : un disque manque, plus de tolérance de panne")
 	case 6:
-		return check.Critical, "volume dégradé : prêt à reconstruire (disque à remplacer)"
+		return check.Critical, i18n.T("volume dégradé : prêt à reconstruire (disque à remplacer)")
 	case 7:
 		if rebuild > 0 && rebuild <= 100 {
-			return check.Warning, fmt.Sprintf("reconstruction en cours (%d %%)", rebuild)
+			return check.Warning, fmt.Sprintf(i18n.T("reconstruction en cours (%d %%)"), rebuild)
 		}
-		return check.Warning, "reconstruction en cours"
+		return check.Warning, i18n.T("reconstruction en cours")
 	case 8:
-		return check.Critical, "mauvais disque inséré"
+		return check.Critical, i18n.T("mauvais disque inséré")
 	case 9:
-		return check.Critical, "câble ou fond de panier mal connecté"
+		return check.Critical, i18n.T("câble ou fond de panier mal connecté")
 	case 10:
 		return check.Critical, "surchauffe"
 	case 11:
-		return check.Critical, "volume arrêté (surchauffe)"
+		return check.Critical, i18n.T("volume arrêté (surchauffe)")
 	case 12, 14:
-		return check.OK, "extension en cours"
+		return check.OK, i18n.T("extension en cours")
 	case 13:
-		return check.Critical, "volume indisponible"
+		return check.Critical, i18n.T("volume indisponible")
 	case 15:
-		return check.Warning, "accès multichemin dégradé"
+		return check.Warning, i18n.T("accès multichemin dégradé")
 	case 4:
-		return check.Unknown, "non configuré"
+		return check.Unknown, i18n.T("non configuré")
 	case 16, 18, 19:
-		return check.OK, "initialisation en cours"
+		return check.OK, i18n.T("initialisation en cours")
 	}
-	return check.Unknown, "état inconnu"
+	return check.Unknown, i18n.T("état inconnu")
 }
 
 func hpeCond(c int) (check.Status, string) {
 	switch c {
 	case 2:
-		return check.OK, "contrôleur OK"
+		return check.OK, i18n.T("contrôleur OK")
 	case 3:
-		return check.Warning, "contrôleur dégradé"
+		return check.Warning, i18n.T("contrôleur dégradé")
 	case 4:
-		return check.Critical, "contrôleur en panne"
+		return check.Critical, i18n.T("contrôleur en panne")
 	}
-	return check.Unknown, "état du contrôleur inconnu"
+	return check.Unknown, i18n.T("état du contrôleur inconnu")
 }
 
 func hpeBattery(b int) (check.Status, string) {
 	switch b {
 	case 2:
-		return check.OK, "batterie du cache OK"
+		return check.OK, i18n.T("batterie du cache OK")
 	case 3:
-		return check.OK, "batterie du cache en charge"
+		return check.OK, i18n.T("batterie du cache en charge")
 	case 4, 7:
-		return check.Warning, "batterie du cache en panne (écritures plus lentes, cache désactivé)"
+		return check.Warning, i18n.T("batterie du cache en panne (écritures plus lentes, cache désactivé)")
 	case 5:
-		return check.Warning, "batterie du cache dégradée"
+		return check.Warning, i18n.T("batterie du cache dégradée")
 	}
 	return check.OK, "" // absente ou inconnue : rien à signaler
 }

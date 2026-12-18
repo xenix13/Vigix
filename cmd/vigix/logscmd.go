@@ -11,6 +11,7 @@ import (
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/flows"
 	"github.com/xenix13/vigix/internal/geo"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/logs"
 )
 
@@ -19,7 +20,7 @@ import (
 func startLogs(ctx context.Context, cfg *config.Config, dir string) *logs.Store {
 	lc := cfg.Logs
 	if lc.Disabled {
-		log.Printf("journaux : collecte désactivée (logs.disabled)")
+		log.Print(i18n.T("journaux : collecte désactivée (logs.disabled)"))
 		return nil
 	}
 	opt := logs.Options{
@@ -33,7 +34,7 @@ func startLogs(ctx context.Context, cfg *config.Config, dir string) *logs.Store 
 	opt.Classifier.Set(lc.Categories)
 	st, err := logs.Open(filepath.Join(dir, "logs"), opt)
 	if err != nil {
-		log.Printf("journaux : stockage impossible : %v", err)
+		log.Printf(i18n.T("journaux : stockage impossible : %v"), err)
 		return nil
 	}
 	go func() {
@@ -50,9 +51,9 @@ func startLogs(ctx context.Context, cfg *config.Config, dir string) *logs.Store 
 			}
 		}
 		if err := logs.ListenSyslog(ctx, lc.Syslog, st, func(ip string) string { return names[ip] }, log.Printf); err != nil {
-			log.Printf("journaux : écoute syslog sur %s impossible : %v", lc.Syslog, err)
+			log.Printf(i18n.T("journaux : écoute syslog sur %s impossible : %v"), lc.Syslog, err)
 		} else {
-			log.Printf("journaux : réception syslog sur %s (UDP)", lc.Syslog)
+			log.Printf(i18n.T("journaux : réception syslog sur %s (UDP)"), lc.Syslog)
 		}
 	}
 	return st
@@ -85,9 +86,9 @@ func startFlows(ctx context.Context, cfg *config.Config) *flows.Collector {
 	go c.FollowConntrack(ctx, log.Printf)
 	if addr := cfg.Flows.NetFlow; addr != "" {
 		if err := c.ListenNetFlow(ctx, addr, log.Printf); err != nil {
-			log.Printf("flux : écoute NetFlow sur %s impossible : %v", addr, err)
+			log.Printf(i18n.T("flux : écoute NetFlow sur %s impossible : %v"), addr, err)
 		} else {
-			log.Printf("flux : réception NetFlow / IPFIX sur %s (UDP)", addr)
+			log.Printf(i18n.T("flux : réception NetFlow / IPFIX sur %s (UDP)"), addr)
 		}
 	}
 	return c
@@ -102,7 +103,7 @@ func homeFromConfig(v string) *geo.Place {
 	la, err1 := strconv.ParseFloat(strings.TrimSpace(lat), 64)
 	lo, err2 := strconv.ParseFloat(strings.TrimSpace(lon), 64)
 	if err1 != nil || err2 != nil || la < -90 || la > 90 || lo < -180 || lo > 180 {
-		log.Printf("flux : position flows.location illisible (« latitude,longitude » attendu) : %q", v)
+		log.Printf(i18n.T("flux : position flows.location illisible (« latitude,longitude » attendu) : %q"), v)
 		return nil
 	}
 	return &geo.Place{Lat: la, Lon: lo}

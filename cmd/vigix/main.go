@@ -15,6 +15,7 @@ import (
 	"github.com/xenix13/vigix/internal/discover"
 	"github.com/xenix13/vigix/internal/events"
 	"github.com/xenix13/vigix/internal/geo"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
 	"github.com/xenix13/vigix/internal/protect"
@@ -58,6 +59,8 @@ var defaultConfig = func() string {
 }()
 
 func main() {
+	// Langue des commandes : celle de la configuration (ou VIGIX_LANG).
+	i18n.Set(config.PeekLanguage(configArg(os.Args[1:])))
 	// Lancé par le gestionnaire de services Windows : boucle de l'agent sous son contrôle.
 	if isWindowsService() {
 		runAsService(runAgent)
@@ -92,16 +95,30 @@ func main() {
 	runAgent(ctx, os.Args[1:])
 }
 
+// configArg : chemin passé par -config / --config, sinon le fichier par défaut.
+func configArg(args []string) string {
+	for i, a := range args {
+		a = strings.TrimLeft(a, "-")
+		if a == "config" && i+1 < len(args) {
+			return args[i+1]
+		}
+		if v, ok := strings.CutPrefix(a, "config="); ok {
+			return v
+		}
+	}
+	return defaultConfig
+}
+
 // runAgent est la boucle de l'agent ; elle s'arrête quand ctx est annulé.
 func runAgent(ctx context.Context, args []string) {
 	fs := flag.NewFlagSet("vigix", flag.ExitOnError)
 
-	interval := fs.Duration("interval", 30*time.Second, "intervalle entre deux collectes")
-	once := fs.Bool("once", false, "faire une seule collecte puis quitter")
-	asJSON := fs.Bool("json", false, "sortie JSON au lieu du texte")
-	dockerSock := fs.String("docker-socket", "", "chemin du socket Docker (défaut /var/run/docker.sock)")
-	cfgPath := fs.String("config", defaultConfig, "fichier de configuration (cibles, alertes)")
-	showVersion := fs.Bool("version", false, "afficher la version")
+	interval := fs.Duration("interval", 30*time.Second, i18n.T("intervalle entre deux collectes"))
+	once := fs.Bool("once", false, i18n.T("faire une seule collecte puis quitter"))
+	asJSON := fs.Bool("json", false, i18n.T("sortie JSON au lieu du texte"))
+	dockerSock := fs.String("docker-socket", "", i18n.T("chemin du socket Docker (défaut /var/run/docker.sock)"))
+	cfgPath := fs.String("config", defaultConfig, i18n.T("fichier de configuration (cibles, alertes)"))
+	showVersion := fs.Bool("version", false, i18n.T("afficher la version"))
 	fs.Parse(args)
 
 	if *showVersion {
@@ -111,7 +128,7 @@ func runAgent(ctx context.Context, args []string) {
 
 	cfg, err := loadConfig(*cfgPath)
 	if err != nil {
-		log.Fatalf("configuration : %v", err)
+		log.Fatalf(i18n.T("configuration : %v"), err)
 	}
 	// L'option --interval l'emporte ; sinon, valeur du fichier (30s par défaut).
 	intervalSet := false
@@ -177,17 +194,17 @@ func runAgent(ctx context.Context, args []string) {
 	for _, c := range all {
 		if c.Detect() {
 			active = append(active, c)
-			log.Printf("module actif : %s", c.Name())
+			log.Printf(i18n.T("module actif : %s"), c.Name())
 		} else {
-			log.Printf("module ignoré (non détecté) : %s", c.Name())
+			log.Printf(i18n.T("module ignoré (non détecté) : %s"), c.Name())
 		}
 	}
 
 	notifier := alert.FromConfig(cfg)
 	if len(notifier) > 0 {
-		log.Printf("alertes actives via %v (après %d échecs consécutifs)", notifier.Names(), cfg.AlertAfter)
+		log.Printf(i18n.T("alertes actives via %v (après %d échecs consécutifs)"), notifier.Names(), cfg.AlertAfter)
 	} else {
-		log.Printf("alertes désactivées : aucun canal (ntfy, email, telegram, webhooks) dans la configuration")
+		log.Print(i18n.T("alertes désactivées : aucun canal (ntfy, email, telegram, webhooks) dans la configuration"))
 	}
 	tracker := alert.NewTracker(cfg.AlertAfter)
 	tracker.Site = cfg.Site
@@ -211,7 +228,7 @@ func runAgent(ctx context.Context, args []string) {
 		logForward = logs.NewForwarder(cfg.Site, host)
 		if f := cfg.Logs.Forward; f != nil {
 			if err := logs.Validate(f); err != nil {
-				log.Printf("journaux : envoi des journaux ignoré : %v", err)
+				log.Printf(i18n.T("journaux : envoi des journaux ignoré : %v"), err)
 			} else {
 				logForward.Set(f)
 			}
@@ -225,13 +242,13 @@ func runAgent(ctx context.Context, args []string) {
 	hist := history.New()
 	histPath := filepath.Join(filepath.Dir(*cfgPath), "history.json")
 	if err := hist.Load(histPath); err != nil {
-		log.Printf("historique sur disque illisible, on repart de zéro : %v", err)
+		log.Printf(i18n.T("historique sur disque illisible, on repart de zéro : %v"), err)
 	}
 	var pl *pile
 	if cfg.API.Token != "" {
 		cert, fp, err := api.EnsureCert(filepath.Dir(*cfgPath))
 		if err != nil {
-			log.Printf("API locale désactivée : certificat impossible à créer : %v", err)
+			log.Printf(i18n.T("API locale désactivée : certificat impossible à créer : %v"), err)
 		} else {
 			hub, opts := setupFederation(ctx, cfg, *cfgPath, fp, store, notifier, *interval)
 			upGet, upSet := uplinkStore(*cfgPath, cfg.Map.Uplinks)
@@ -247,6 +264,7 @@ func runAgent(ctx context.Context, args []string) {
 			opts.History = hist
 			opts.Logs = logStore
 			opts.SaveLogCategories = func(r []config.LogCategory) error { return config.SetLogCategories(*cfgPath, r) }
+			opts.SaveLanguage = func(l string) error { return config.SetLanguage(*cfgPath, l) }
 			if logForward != nil {
 				opts.LogForward = logForward
 				opts.SaveLogForward = func(f *config.LogForward) error { return config.SetLogForward(*cfgPath, f) }
@@ -322,7 +340,7 @@ func runAgent(ctx context.Context, args []string) {
 			go pl.Run(ctx)
 		}
 	} else {
-		log.Printf("API locale et fédération désactivées (aucun jeton api.token)")
+		log.Print(i18n.T("API locale et fédération désactivées (aucun jeton api.token)"))
 	}
 
 	cycle := func() {
@@ -361,12 +379,12 @@ func runAgent(ctx context.Context, args []string) {
 			}
 			incidents.Record(n)
 			if managed {
-				log.Printf("alerte (envoyée par le hub) : %s — %s", n.Title, n.Message)
+				log.Printf(i18n.T("alerte (envoyée par le hub) : %s — %s"), n.Title, n.Message)
 				continue
 			}
-			log.Printf("alerte : %s — %s", n.Title, n.Message)
+			log.Printf(i18n.T("alerte : %s — %s"), n.Title, n.Message)
 			if err := notifier.Notify(ctx, n); err != nil {
-				log.Printf("envoi de l'alerte impossible : %v", err)
+				log.Printf(i18n.T("envoi de l'alerte impossible : %v"), err)
 			}
 		}
 	}
@@ -381,14 +399,14 @@ func runAgent(ctx context.Context, args []string) {
 	for {
 		select {
 		case <-ctx.Done():
-			log.Println("arrêt de l'agent")
+			log.Println(i18n.T("arrêt de l'agent"))
 			_ = hist.Save(histPath)
 			return
 		case <-t.C:
 			cycle()
 			if time.Since(lastSave) > 5*time.Minute {
 				if err := hist.Save(histPath); err != nil {
-					log.Printf("sauvegarde de l'historique impossible : %v", err)
+					log.Printf(i18n.T("sauvegarde de l'historique impossible : %v"), err)
 				}
 				lastSave = time.Now()
 			}
@@ -403,7 +421,7 @@ func loadConfig(path string) (*config.Config, error) {
 		return &config.Config{AlertAfter: 3, Interval: config.Duration{Duration: 30 * time.Second}}, nil
 	}
 	if err == nil {
-		log.Printf("configuration : %s (%d cible(s))", path, len(cfg.Targets))
+		log.Printf(i18n.T("configuration : %s (%d cible(s))"), path, len(cfg.Targets))
 	}
 	return cfg, err
 }
@@ -431,26 +449,26 @@ func print(results []check.Result, asJSON bool) {
 	}
 	fmt.Printf("\n— Vigix %s —\n", time.Now().Format("15:04:05"))
 	for _, r := range results {
-		fmt.Printf("%s [%-8s] %-10s %-26s %s\n", icon(r.Status), r.Status, r.Check, r.Target, r.Message)
+		fmt.Printf("%s [%-8s] %-10s %-26s %s\n", icon(r.Status), r.Status, i18n.T(r.Check), i18n.Target(r.Target), r.Message)
 	}
 }
 
 // runTestAlert implémente « vigix test-alert » : envoie une notification d'essai.
 func runTestAlert(args []string) int {
 	fset := flag.NewFlagSet("test-alert", flag.ExitOnError)
-	cfgPath := fset.String("config", defaultConfig, "fichier de configuration")
+	cfgPath := fset.String("config", defaultConfig, i18n.T("fichier de configuration"))
 	fset.Parse(args)
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "configuration :", err)
+		fmt.Fprintln(os.Stderr, i18n.T("configuration :"), err)
 		return 1
 	}
 	channels := alert.FromConfig(cfg)
 	if len(channels) == 0 {
-		fmt.Fprintln(os.Stderr, "aucun canal d'alerte (ntfy, email, telegram, webhooks) dans", *cfgPath)
+		fmt.Fprintln(os.Stderr, i18n.T("aucun canal d'alerte (ntfy, email, telegram, webhooks) dans"), *cfgPath)
 		return 1
 	}
-	title := "🔔 Vigix fonctionne"
+	title := i18n.T("🔔 Vigix fonctionne")
 	if cfg.Site != "" {
 		title = "[" + cfg.Site + "] " + title
 	}
@@ -458,13 +476,13 @@ func runTestAlert(args []string) int {
 	for i, c := range channels {
 		err := c.Notify(context.Background(), alert.Notification{
 			Site: cfg.Site, Target: "test", Title: title, Status: check.OK, Recovery: true,
-			Message: "Ceci est une notification de test. Les alertes arriveront ici.",
+			Message: i18n.T("Ceci est une notification de test. Les alertes arriveront ici."),
 		})
 		if err != nil {
 			failed++
-			fmt.Printf("✘ %-9s échec : %v\n", channels.Names()[i], err)
+			fmt.Printf(i18n.T("✘ %-9s échec : %v\n"), channels.Names()[i], err)
 		} else {
-			fmt.Printf("✔ %-9s envoyé\n", channels.Names()[i])
+			fmt.Printf(i18n.T("✔ %-9s envoyé\n"), channels.Names()[i])
 		}
 	}
 	if failed > 0 {

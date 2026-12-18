@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/alert"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Envelope est un message de signalisation, toujours transmis chiffré.
@@ -77,7 +78,7 @@ func (n *Ntfy) Publish(ctx context.Context, topic, sealed string) error {
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("signalisation : HTTP %d", resp.StatusCode)
+		return fmt.Errorf(i18n.T("signalisation : HTTP %d"), resp.StatusCode)
 	}
 	return nil
 }

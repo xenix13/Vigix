@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Notifier envoie une notification.
@@ -115,11 +116,11 @@ func build(r check.Result, recovery bool, site string) (n Notification) {
 	}()
 	switch {
 	case recovery:
-		n.Title = "✅ " + r.Target + " est revenu à la normale"
+		n.Title = "✅ " + i18n.Target(r.Target) + i18n.T(" est revenu à la normale")
 	case r.Status == check.Critical:
-		n.Title = "🔴 " + r.Target + " : problème critique"
+		n.Title = "🔴 " + i18n.Target(r.Target) + i18n.T(" : problème critique")
 	default:
-		n.Title = "🟠 " + r.Target + " : attention"
+		n.Title = "🟠 " + i18n.Target(r.Target) + i18n.T(" : attention")
 	}
 	return n
 }

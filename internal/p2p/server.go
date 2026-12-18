@@ -13,6 +13,8 @@ import (
 
 	"github.com/pion/ice/v4"
 	"github.com/pion/webrtc/v4"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // STUN publics et gratuits : ils indiquent à chaque appareil son adresse vue d'Internet.
@@ -63,7 +65,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		if skew := time.Since(time.Unix(env.T, 0)); skew > MaxAge || skew < -MaxAge {
 			// Horloge de l'appli ou de l'agent décalée : on le dit, sinon la panne est invisible.
-			s.warnOnce("horloge", "accès distant : demande ignorée, horloges décalées de %v entre l'appli et cet agent (vérifie la synchronisation de l'heure, NTP)", skew.Round(time.Second))
+			s.warnOnce("horloge", i18n.T("accès distant : demande ignorée, horloges décalées de %v entre l'appli et cet agent (vérifie la synchronisation de l'heure, NTP)"), skew.Round(time.Second))
 			return
 		}
 		s.mu.Lock()
@@ -90,10 +92,10 @@ func (s *Server) Run(ctx context.Context) error {
 			}
 		}
 		s.mu.Unlock()
-		log.Printf("accès distant : demande de connexion reçue (%s)", short(env.SID))
+		log.Printf(i18n.T("accès distant : demande de connexion reçue (%s)"), short(env.SID))
 		go func() {
 			if err := s.answer(ctx, env); err != nil {
-				log.Printf("accès distant : réponse impossible (%s) : %v", short(env.SID), err)
+				log.Printf(i18n.T("accès distant : réponse impossible (%s) : %v"), short(env.SID), err)
 			}
 		}()
 	})
@@ -125,10 +127,10 @@ func (s *Server) answer(ctx context.Context, offer Envelope) error {
 		switch st {
 		case webrtc.PeerConnectionStateConnected:
 			connected.Store(true)
-			log.Printf("accès distant : appli connectée en pair-à-pair (%s)", short(offer.SID))
+			log.Printf(i18n.T("accès distant : appli connectée en pair-à-pair (%s)"), short(offer.SID))
 		case webrtc.PeerConnectionStateFailed:
 			if !connected.Load() {
-				log.Printf("accès distant : liaison directe impossible avec l'appli (%s) : un des deux réseaux bloque le pair-à-pair (NAT strict, pare-feu UDP)", short(offer.SID))
+				log.Printf(i18n.T("accès distant : liaison directe impossible avec l'appli (%s) : un des deux réseaux bloque le pair-à-pair (NAT strict, pare-feu UDP)"), short(offer.SID))
 			}
 			cleanup()
 		case webrtc.PeerConnectionStateClosed:

@@ -17,6 +17,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/stack"
 	"github.com/xenix13/vigix/internal/update"
 )
@@ -146,7 +147,7 @@ func (u *updater) View(ctx context.Context) any {
 // Start lance la mise à jour de la pile (sur le hub maître).
 func (u *updater) Start(ctx context.Context) error {
 	if u.pile.ownHub == nil || !u.pile.isMaster() {
-		return errors.New("la mise à jour se lance depuis le hub du site, quand il est maître")
+		return errors.New(i18n.T("la mise à jour se lance depuis le hub du site, quand il est maître"))
 	}
 	rel, err := update.Latest(ctx)
 	if err != nil {
@@ -155,7 +156,7 @@ func (u *updater) Start(ctx context.Context) error {
 	u.mu.Lock()
 	if u.state.Running {
 		u.mu.Unlock()
-		return errors.New("mise à jour déjà en cours")
+		return errors.New(i18n.T("mise à jour déjà en cours"))
 	}
 	u.latest, u.checked = rel, time.Now()
 	// Ordre : les agents de secours du moins prioritaire au plus prioritaire, le maître en dernier.
@@ -183,7 +184,7 @@ func (u *updater) step(i int, state, msg string) {
 }
 
 func (u *updater) run(ctx context.Context, rel *update.Release, members []federation.Member) {
-	log.Printf("mise à jour de la pile vers %s", rel.Version)
+	log.Printf(i18n.T("mise à jour de la pile vers %s"), rel.Version)
 	for i, m := range members {
 		info, err := memberInfo(ctx, m)
 		u.mu.Lock()
@@ -211,7 +212,7 @@ func (u *updater) run(ctx context.Context, rel *update.Release, members []federa
 				break
 			}
 			if time.Now().After(deadline) {
-				u.fail(i, errors.New("l'agent n'est pas revenu avec la nouvelle version en 4 minutes"))
+				u.fail(i, errors.New(i18n.T("l'agent n'est pas revenu avec la nouvelle version en 4 minutes")))
 				return
 			}
 		}
@@ -234,11 +235,11 @@ func (u *updater) run(ctx context.Context, rel *update.Release, members []federa
 }
 
 func (u *updater) fail(i int, err error) {
-	log.Printf("mise à jour interrompue : %v", err)
+	log.Printf(i18n.T("mise à jour interrompue : %v"), err)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.state.Steps[i].State, u.state.Steps[i].Error = "failed", err.Error()
-	u.state.Running, u.state.Error = false, "Mise à jour interrompue : les agents suivants n'ont pas été touchés."
+	u.state.Running, u.state.Error = false, i18n.T("Mise à jour interrompue : les agents suivants n'ont pas été touchés.")
 }
 
 func askSelfUpdate(ctx context.Context, m federation.Member, target string) error {
@@ -275,7 +276,7 @@ func selfUpdate(ctx context.Context, rel *update.Release) error {
 	if err := update.Install(bin); err != nil {
 		return err
 	}
-	log.Printf("version %s installée, redémarrage", rel.Version)
+	log.Printf(i18n.T("version %s installée, redémarrage"), rel.Version)
 	return nil
 }
 
@@ -294,7 +295,7 @@ func (u *updater) Self(ctx context.Context, target string) error {
 		return err
 	}
 	if target != "" && update.Compare(rel.Version, target) != 0 {
-		return fmt.Errorf("version %s introuvable (dernière : %s)", target, rel.Version)
+		return fmt.Errorf(i18n.T("version %s introuvable (dernière : %s)"), target, rel.Version)
 	}
 	if update.Compare(version, rel.Version) >= 0 {
 		return nil
@@ -309,7 +310,7 @@ func (u *updater) Self(ctx context.Context, target string) error {
 // runUpdate : « vigix update » en ligne de commande.
 func runUpdate(args []string) {
 	fs := flag.NewFlagSet("update", flag.ExitOnError)
-	check := fs.Bool("check", false, "afficher la dernière version sans installer")
+	check := fs.Bool("check", false, i18n.T("afficher la dernière version sans installer"))
 	fs.Parse(args)
 	ctx := context.Background()
 	rel, err := update.Latest(ctx)
@@ -317,10 +318,10 @@ func runUpdate(args []string) {
 		fmt.Fprintln(os.Stderr, "✘", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Version installée : %s · dernière : %s\n", version, rel.Version)
+	fmt.Printf(i18n.T("Version installée : %s · dernière : %s\n"), version, rel.Version)
 	if *check || update.Compare(version, rel.Version) >= 0 {
 		if update.Compare(version, rel.Version) >= 0 {
-			fmt.Println("✔ Déjà à jour.")
+			fmt.Println(i18n.T("✔ Déjà à jour."))
 		}
 		return
 	}
@@ -328,6 +329,6 @@ func runUpdate(args []string) {
 		fmt.Fprintln(os.Stderr, "✘", err)
 		os.Exit(1)
 	}
-	fmt.Println("✔ Version", rel.Version, "installée.")
+	fmt.Println("✔ Version", rel.Version, i18n.T("installée."))
 	restartService()
 }

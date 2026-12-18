@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // featureNames : offres qui incluent chaque fonction (message affiché par l'appli).
@@ -25,6 +26,6 @@ func locked(opt Options, feature string, w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusPaymentRequired)
-	json.NewEncoder(w).Encode(map[string]string{"error": featureNames[feature], "feature": feature})
+	json.NewEncoder(w).Encode(map[string]string{"error": i18n.T(featureNames[feature]), "feature": feature})
 	return true
 }

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -80,7 +81,7 @@ func (u *Updates) Run(ctx context.Context) ([]check.Result, error) {
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("vérification des mises à jour : %w", err)
+		return nil, fmt.Errorf(i18n.T("vérification des mises à jour : %w"), err)
 	}
 	_, rebootErr := os.Stat("/var/run/reboot-required")
 	reboot = rebootErr == nil
@@ -97,17 +98,17 @@ func summary(total, security int, reboot bool) check.Result {
 	switch {
 	case security > 0:
 		r.Status = check.Warning
-		r.Message = fmt.Sprintf("%d mise(s) à jour dont %d de sécurité", total, security)
+		r.Message = fmt.Sprintf(i18n.T("%d mise(s) à jour dont %d de sécurité"), total, security)
 	case total > 0:
 		r.Status = check.OK
-		r.Message = fmt.Sprintf("%d mise(s) à jour disponible(s), aucune de sécurité", total)
+		r.Message = fmt.Sprintf(i18n.T("%d mise(s) à jour disponible(s), aucune de sécurité"), total)
 	default:
 		r.Status = check.OK
-		r.Message = "Système à jour"
+		r.Message = i18n.T("Système à jour")
 	}
 	if reboot {
 		r.Status = check.Warning
-		r.Message += " · redémarrage nécessaire"
+		r.Message += i18n.T(" · redémarrage nécessaire")
 	}
 	return r
 }
@@ -143,7 +144,7 @@ func (u *Updates) windows() ([]check.Result, error) {
 			if err != nil {
 				host, _ := os.Hostname()
 				res = check.Result{Check: "mises à jour", Target: "hôte " + host, Status: check.Unknown, Time: time.Now(),
-					Message: "Windows Update injoignable : " + err.Error()}
+					Message: i18n.T("Windows Update injoignable : ") + err.Error()}
 			} else {
 				res = summary(v.Total, v.Security, v.Reboot)
 			}
@@ -157,7 +158,7 @@ func (u *Updates) windows() ([]check.Result, error) {
 	}
 	host, _ := os.Hostname()
 	return []check.Result{{Check: "mises à jour", Target: "hôte " + host, Status: check.Unknown, Time: time.Now(),
-		Message: "Recherche Windows Update en cours…"}}, nil
+		Message: i18n.T("Recherche Windows Update en cours…")}}, nil
 }
 
 // ParseApt compte les lignes « Inst » d'une simulation apt-get, et celles

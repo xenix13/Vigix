@@ -9,6 +9,7 @@ import (
 	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/diagnose"
 	"github.com/xenix13/vigix/internal/events"
+	"github.com/xenix13/vigix/internal/i18n"
 	"io"
 	"net/http"
 	"os"
@@ -125,6 +126,8 @@ type Options struct {
 	SaveLogForward func(*config.LogForward) error
 	// SaveLogCategories enregistre les règles de classement des journaux dans la config.
 	SaveLogCategories func([]config.LogCategory) error
+	// SaveLanguage enregistre la langue de l'agent dans la config.
+	SaveLanguage func(string) error
 	// Feature : l'offre en vigueur inclut-elle cette fonction (network, protect, stack) ?
 	Feature func(string) bool
 	// Addresses : adresses actuelles de l'API (calculées à chaque demande).
@@ -197,6 +200,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	snmpRoutes(mux, auth, opt)
 	categoryRoutes(mux, auth, opt)
 	forwardRoutes(mux, auth, opt)
+	languageRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
 	if opt.History != nil {
@@ -227,7 +231,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 				Alert  bool   `json:"alert"`
 			}
 			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil || req.Check == "" || req.Target == "" {
-				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				http.Error(w, i18n.T(`{"error":"requête illisible"}`), http.StatusBadRequest)
 				return
 			}
 			if err := opt.SetAlert(req.Check, req.Target, req.Alert); err != nil {
@@ -274,7 +278,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		mux.Handle("PUT /api/map/uplink", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req struct{ Node, Parent string }
 			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil || req.Node == "" {
-				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				http.Error(w, i18n.T(`{"error":"requête illisible"}`), http.StatusBadRequest)
 				return
 			}
 			if err := opt.SetUplink(req.Node, req.Parent); err != nil {
@@ -303,7 +307,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		mux.Handle("POST /api/stack/sync", authorize(token, nil, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in stack.State
 			if err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&in); err != nil {
-				http.Error(w, `{"error":"état illisible"}`, http.StatusBadRequest)
+				http.Error(w, i18n.T(`{"error":"état illisible"}`), http.StatusBadRequest)
 				return
 			}
 			if err := st.Sync(&in); err != nil {
@@ -325,7 +329,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 				Priority int    `json:"priority"`
 			}
 			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil || req.ID == "" {
-				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				http.Error(w, i18n.T(`{"error":"requête illisible"}`), http.StatusBadRequest)
 				return
 			}
 			if err := st.SetPriority(req.ID, req.Priority); err != nil {
@@ -416,7 +420,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
 			var req federation.JoinRequest
 			if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req); err != nil {
-				http.Error(w, `{"error":"requête illisible"}`, http.StatusBadRequest)
+				http.Error(w, i18n.T(`{"error":"requête illisible"}`), http.StatusBadRequest)
 				return
 			}
 			pending, err := h.Join(req)
@@ -428,7 +432,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 				opt.OnJoin(req)
 			}
 			w.WriteHeader(http.StatusAccepted)
-			writeJSON(w, map[string]string{"status": "en attente de validation"})
+			writeJSON(w, map[string]string{"status": i18n.T("en attente de validation")})
 		})
 		mux.Handle("GET /api/agents", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, h.List())
@@ -468,7 +472,7 @@ func authorize(token string, extra func() string, store *Store, next http.Handle
 		}
 		if !ok {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="vigix"`)
-			http.Error(w, `{"error":"jeton manquant ou invalide"}`, http.StatusUnauthorized)
+			http.Error(w, i18n.T(`{"error":"jeton manquant ou invalide"}`), http.StatusUnauthorized)
 			return
 		}
 		if r.Header.Get(federation.HeaderHub) != "" && store != nil {

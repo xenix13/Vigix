@@ -1,3 +1,5 @@
+import 'i18n.dart';
+
 /// Démo de l'écran Sécurité : inventaire du réseau et constats de Protect.
 class DemoProtect {
   static final _approved = <String>{};
@@ -39,7 +41,7 @@ class DemoProtect {
       'check': 'protect',
       'target': 'Surveillance du réseau',
       'status': 'ok',
-      'message': '10 appareils vus cette semaine',
+      'message': tr('10 appareils vus cette semaine'),
       'labels': {'kind': 'summary', 'learning': 'false', 'new': '${2 - _approved.length}'},
     },
     if (!_approved.contains(_phone))
@@ -47,7 +49,9 @@ class DemoProtect {
         'check': 'protect',
         'target': 'Nouvel appareil $_phone',
         'status': 'ok',
-        'message': 'Jamais vu avant : 192.168.1.143, adresse privée (téléphone ou tablette ?), arrivé il y a 38 min.',
+        'message': tr(
+          'Jamais vu avant : 192.168.1.143, adresse privée (téléphone ou tablette ?), arrivé il y a 38 min.',
+        ),
         'labels': {'kind': 'new_device', 'mac': _phone, 'ip': '192.168.1.143', 'vendor': '', 'no_alert': 'true'},
       },
     if (!_approved.contains(_plug))
@@ -55,30 +59,30 @@ class DemoProtect {
         'check': 'protect',
         'target': 'Nouvel appareil $_plug',
         'status': 'ok',
-        'message': 'Jamais vu avant : 192.168.1.87, Espressif, arrivé il y a 5 h.',
+        'message': tr('Jamais vu avant : 192.168.1.87, Espressif, arrivé il y a 5 h.'),
         'labels': {'kind': 'new_device', 'mac': _plug, 'ip': '192.168.1.87', 'vendor': 'Espressif', 'no_alert': 'true'},
       },
     {
       'check': 'protect',
       'target': 'Conflit d\'adresse 192.168.1.50',
       'status': 'warning',
-      'message':
-          '192.168.1.50 est utilisée à tour de rôle par 3c:52:82:10:aa:01 et 9c:b6:d0:44:12:7e : deux appareils ont la même '
-          'adresse IP (adresse fixe en double, ou usurpation).',
+      'message': tr(
+        '192.168.1.50 est utilisée à tour de rôle par 3c:52:82:10:aa:01 et 9c:b6:d0:44:12:7e : deux appareils ont la même adresse IP (adresse fixe en double, ou usurpation).',
+      ),
       'labels': {'kind': 'ip_conflict', 'ip': '192.168.1.50', 'macs': '3c:52:82:10:aa:01,9c:b6:d0:44:12:7e'},
     },
     {
       'check': 'protect',
       'target': 'Serveur DHCP',
       'status': 'ok',
-      'message': 'Seul le serveur habituel répond : 192.168.1.1',
+      'message': tr('Seul le serveur habituel répond : 192.168.1.1'),
       'labels': {'kind': 'dhcp'},
     },
     {
       'check': 'protect',
       'target': 'Résolution DNS',
       'status': 'ok',
-      'message': 'Réponses cohérentes',
+      'message': tr('Réponses cohérentes'),
       'labels': {'kind': 'dns'},
     },
   ];

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Niveaux syslog : 0 urgence … 7 débogage.
@@ -96,6 +98,9 @@ type Store struct {
 // erreurs sont gardés ; au-delà de MaxBytes, plus rien (une ligne le signale).
 // Un équipement qui inonde de messages ne remplit donc jamais le disque.
 
+// defaultDiskFree : place libre du disque (remplacée dans les tests, pour ne pas dépendre de la machine).
+var defaultDiskFree = diskFree
+
 // Open prépare le dossier des journaux et lance l'écriture et le ménage en arrière-plan.
 func Open(dir string, opt Options) (*Store, error) {
 	if opt.Retention <= 0 {
@@ -123,7 +128,7 @@ func Open(dir string, opt Options) (*Store, error) {
 		opt.now = time.Now
 	}
 	if opt.free == nil {
-		opt.free = diskFree
+		opt.free = defaultDiskFree
 	}
 	s := &Store{dir: dir, opt: opt, stop: make(chan struct{}), subs: map[chan Entry]struct{}{}, now: opt.now, free: opt.free}
 	s.checkDisk()
@@ -163,10 +168,10 @@ func (s *Store) checkDisk() {
 	s.mu.Unlock()
 	switch {
 	case low && !was:
-		log.Printf("journaux : disque presque plein (%d Mo libres), écriture suspendue", free>>20)
+		log.Printf(i18n.T("journaux : disque presque plein (%d Mo libres), écriture suspendue"), free>>20)
 		s.prune()
 	case !low && was:
-		log.Printf("journaux : place revenue sur le disque, écriture reprise")
+		log.Print(i18n.T("journaux : place revenue sur le disque, écriture reprise"))
 	}
 }
 
@@ -219,13 +224,13 @@ func (s *Store) Add(e Entry) {
 		keep = false
 		if s.noted < 2 {
 			s.noted = 2
-			s.marker(now, "Vigix : plafond des journaux du jour atteint, plus rien n'est enregistré jusqu'à minuit (UTC).")
+			s.marker(now, i18n.T("Vigix : plafond des journaux du jour atteint, plus rien n'est enregistré jusqu'à minuit (UTC)."))
 		}
 	case s.today >= s.opt.MaxBytes/2 && e.L > Warning:
 		keep = false
 		if s.noted < 1 {
 			s.noted = 1
-			s.marker(now, "Vigix : beaucoup de journaux aujourd'hui, seuls les avertissements et erreurs sont gardés jusqu'à minuit (UTC).")
+			s.marker(now, i18n.T("Vigix : beaucoup de journaux aujourd'hui, seuls les avertissements et erreurs sont gardés jusqu'à minuit (UTC)."))
 		}
 	}
 	if keep {
@@ -244,7 +249,7 @@ func (s *Store) Add(e Entry) {
 
 // marker écrit une ligne de Vigix lui-même (verrou tenu).
 func (s *Store) marker(now time.Time, msg string) {
-	log.Print("journaux : " + msg)
+	log.Print(i18n.T("journaux : ") + msg)
 	b, err := json.Marshal(Entry{T: now.UnixMilli(), L: Warning, H: "vigix", S: "vigix", M: msg})
 	if err != nil || s.w == nil || s.full {
 		return

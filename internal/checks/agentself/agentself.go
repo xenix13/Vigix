@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -87,12 +88,12 @@ func (s *Self) Run(context.Context) ([]check.Result, error) {
 	cpu := check.Result{Check: Name, Target: "processeur", Time: now, Status: check.OK, Value: round(total), Unit: "%",
 		// Pas d'étiquette « agent » : elle désigne la machine d'origine d'un résultat.
 		Labels: map[string]string{"cpu_agent": fr(own), "cpu_commandes": fr(kids), "cpu_moyenne": fr(avg)}}
-	cpu.Message = fmt.Sprintf("%s %% d'un cœur (agent %s %%, commandes %s %%)", fr(total), fr(own), fr(kids))
+	cpu.Message = fmt.Sprintf(i18n.T("%s %% d'un cœur (agent %s %%, commandes %s %%)"), fr(total), fr(own), fr(kids))
 	if len(top) > 0 {
 		cpu.Message += " · " + strings.Join(top, ", ")
 		cpu.Labels["cpu_top"] = strings.Join(top, ", ")
 	}
-	cpu.Message += " · moyenne depuis le démarrage " + fr(avg) + " %"
+	cpu.Message += i18n.T(" · moyenne depuis le démarrage ") + fr(avg) + " %"
 	// Alerte sur la moyenne des 10 dernières minutes, pas sur un pic isolé.
 	s.hist = append(s.hist, sample{now, u.Own + u.Children})
 	for len(s.hist) > 2 && now.Sub(s.hist[1].at) >= window {
@@ -101,13 +102,13 @@ func (s *Self) Run(context.Context) ([]check.Result, error) {
 	if old := s.hist[0]; now.Sub(old.at) >= window {
 		if w := float64(u.Own+u.Children-old.cpu) / float64(now.Sub(old.at)) * 100; w >= warnCPU {
 			cpu.Status = check.Warning
-			cpu.Message = "consomme beaucoup : " + fr(w) + " % d'un cœur sur 10 min · " + cpu.Message
+			cpu.Message = i18n.T("consomme beaucoup : ") + fr(w) + i18n.T(" % d'un cœur sur 10 min · ") + cpu.Message
 		}
 	}
 
 	mb := float64(u.RSS) / (1 << 20)
 	mem := check.Result{Check: Name, Target: "mémoire", Time: now, Status: check.OK, Value: round(mb), Unit: "Mo",
-		Message: fmt.Sprintf("%s Mo utilisés par l'agent", fr(mb))}
+		Message: fmt.Sprintf(i18n.T("%s Mo utilisés par l'agent"), fr(mb))}
 	if mb >= warnMem {
 		mem.Status = check.Warning
 	}
@@ -125,5 +126,5 @@ func fr(v float64) string {
 	if v >= 10 {
 		s = fmt.Sprintf("%.0f", v)
 	}
-	return strings.Replace(s, ".", ",", 1)
+	return i18n.Decimal(s)
 }

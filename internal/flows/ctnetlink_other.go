@@ -2,6 +2,12 @@
 
 package flows
 
-import "errors"
+import (
+	"errors"
 
-func netlinkConntrack() ([]ctFlow, bool, error) { return nil, false, errors.New("Linux seulement") }
+	"github.com/xenix13/vigix/internal/i18n"
+)
+
+func netlinkConntrack() ([]ctFlow, bool, error) {
+	return nil, false, errors.New(i18n.T("Linux seulement"))
+}

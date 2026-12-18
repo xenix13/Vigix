@@ -81,7 +81,7 @@ class _BackupsScreenState extends State<BackupsScreen> {
                               StatusDot(i.status),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(i.target, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                child: Text(trTarget(i.target), style: const TextStyle(fontWeight: FontWeight.w600)),
                               ),
                               Text(ageLabel(i.ageH), style: TextStyle(color: i.status.color)),
                             ],
@@ -210,7 +210,7 @@ class _BackupSheet extends StatelessWidget {
             children: [
               StatusDot(i.status, size: 12),
               const SizedBox(width: 10),
-              Expanded(child: Text(i.target, style: t.titleLarge)),
+              Expanded(child: Text(trTarget(i.target), style: t.titleLarge)),
             ],
           ),
           const SizedBox(height: 12),

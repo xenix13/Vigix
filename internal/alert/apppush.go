@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // AppPush envoie les alertes à l'appli Vigix, chiffrées de bout en bout
@@ -70,7 +72,7 @@ func Open(key []byte, sealed string) ([]byte, error) {
 		return nil, err
 	}
 	if len(raw) < gcm.NonceSize()+gcm.Overhead() {
-		return nil, errors.New("message trop court")
+		return nil, errors.New(i18n.T("message trop court"))
 	}
 	return gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
 }
@@ -100,7 +102,7 @@ func (p *AppPush) Notify(ctx context.Context, n Notification) error {
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("serveur de notification : HTTP %d", resp.StatusCode)
+		return fmt.Errorf(i18n.T("serveur de notification : HTTP %d"), resp.StatusCode)
 	}
 	return nil
 }
@@ -123,7 +125,7 @@ func RandomTopic() string {
 func DecodeKey(s string) ([]byte, error) {
 	k, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil || len(k) != 32 {
-		return nil, errors.New("clé app_push invalide (32 octets en base64url attendus)")
+		return nil, errors.New(i18n.T("clé app_push invalide (32 octets en base64url attendus)"))
 	}
 	return k, nil
 }

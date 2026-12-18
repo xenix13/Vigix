@@ -234,7 +234,7 @@ class Result {
   String agentOr(String hubHost) => labels['agent'] ?? hubHost;
 
   /// Nom sans le préfixe « [machine] » ajouté par le hub.
-  String get shortTarget => target.replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), '');
+  String get shortTarget => trTarget(target.replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), ''));
 }
 
 /// État complet renvoyé par /api/status.
@@ -1328,7 +1328,7 @@ class HistoryEvent {
   Duration get duration => (end ?? DateTime.now()).difference(start);
 
   /// Nom affiché : « srv-web » pour « agent srv-web ».
-  String get name => target.replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), '').replaceFirst(RegExp(r'^agent '), '');
+  String get name => trTarget(target.replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), '').replaceFirst(RegExp(r'^agent '), ''));
 }
 
 /// Port d'un équipement interrogé en SNMP.

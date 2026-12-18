@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/report"
 )
 
@@ -42,12 +43,12 @@ func reportRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt 
 		}
 		m := r.PathValue("month")
 		if opt.Reports == nil || !monthRe.MatchString(m) {
-			http.Error(w, `{"error":"mois inconnu"}`, http.StatusNotFound)
+			http.Error(w, i18n.T(`{"error":"mois inconnu"}`), http.StatusNotFound)
 			return
 		}
 		s, err := opt.Reports.Summary(m)
 		if err != nil || s == nil {
-			http.Error(w, `{"error":"aucun rapport pour ce mois"}`, http.StatusNotFound)
+			http.Error(w, i18n.T(`{"error":"aucun rapport pour ce mois"}`), http.StatusNotFound)
 			return
 		}
 		writeJSON(w, s)
@@ -58,7 +59,7 @@ func reportRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt 
 		}
 		m := r.PathValue("month")
 		if opt.Reports == nil || !monthRe.MatchString(m) {
-			http.Error(w, `{"error":"mois inconnu"}`, http.StatusNotFound)
+			http.Error(w, i18n.T(`{"error":"mois inconnu"}`), http.StatusNotFound)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)

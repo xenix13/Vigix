@@ -2,12 +2,14 @@ package flows
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -73,11 +75,11 @@ func enableConntrack(sys ctSys) (cleanup func(), how string, err error) {
 			why = " (" + err.Error() + ")"
 		}
 		if sys.stat(ctCount) != nil {
-			return noop, "", fmt.Errorf("module nf_conntrack impossible à charger%s : conteneur LXC ou noyau sans suivi des connexions ?", why)
+			return noop, "", fmt.Errorf(i18n.T("module nf_conntrack impossible à charger%s : conteneur LXC ou noyau sans suivi des connexions ?"), why)
 		}
 	}
 	if readInt(sys, ctCount) > 0 {
-		return noop, "pare-feu existant", nil // déjà utilisé : rien à ajouter
+		return noop, i18n.T("pare-feu existant"), nil // déjà utilisé : rien à ajouter
 	}
 	// nftables d'abord (Debian 11+, Proxmox 7+), sinon iptables.
 	_ = sys.run("nft", "", "delete", "table", "inet", ctTable) // reste d'un arrêt brutal
@@ -92,7 +94,7 @@ func enableConntrack(sys ctSys) (cleanup func(), how string, err error) {
 			return func() { _ = sys.run(ipt, "", append([]string{"-D"}, rule...)...) }, ipt, nil
 		}
 	}
-	return noop, "", fmt.Errorf("ni nftables ni iptables utilisables pour activer le suivi des connexions")
+	return noop, "", errors.New(i18n.T("ni nftables ni iptables utilisables pour activer le suivi des connexions"))
 }
 
 // ctNearlyFull : table de connexions remplie à plus de 80 % (au-delà, le noyau

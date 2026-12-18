@@ -17,7 +17,7 @@ import (
 func TestJournauxDuSite(t *testing.T) {
 	now := time.Now()
 	open := func() *logs.Store {
-		st, err := logs.Open(t.TempDir(), logs.Options{})
+		st, err := logs.Open(t.TempDir(), logs.Options{MinFree: 1, MinFreePct: 0.001})
 		if err != nil {
 			t.Fatal(err)
 		}

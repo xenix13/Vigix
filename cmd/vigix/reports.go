@@ -12,6 +12,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/alert"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/report"
 )
 
@@ -52,28 +53,28 @@ func (r *reports) to() []string {
 // Send construit le PDF du mois et l'envoie par e-mail.
 func (r *reports) Send(ctx context.Context, month string) error {
 	if !r.CanEmail() {
-		return errors.New("aucun serveur e-mail configuré (section email de la configuration)")
+		return errors.New(i18n.T("aucun serveur e-mail configuré (section email de la configuration)"))
 	}
 	s, err := r.Summary(month)
 	if err != nil {
 		return err
 	}
 	if s == nil {
-		return fmt.Errorf("aucun relevé pour %s", month)
+		return fmt.Errorf(i18n.T("aucun relevé pour %s"), month)
 	}
 	now := time.Now()
 	pdf, err := report.PDF(*s, r.cfg.Logo, now)
 	if err != nil {
-		return fmt.Errorf("PDF impossible : %w", err)
+		return fmt.Errorf(i18n.T("PDF impossible : %w"), err)
 	}
 	cfg := r.email
 	cfg.To = r.to()
-	subject := "Rapport mensuel · " + s.Title
+	subject := i18n.T("Rapport mensuel · ") + s.Title
 	if r.site != "" {
 		subject = "[" + r.site + "] " + subject
 	}
 	if s.Current {
-		subject += " (en cours)"
+		subject += i18n.T(" (en cours)")
 	}
 	if err := (&alert.Email{Cfg: cfg}).SendFile(ctx, subject, body(*s), "vigix-rapport-"+month+".pdf", "application/pdf", pdf); err != nil {
 		return err
@@ -86,17 +87,17 @@ func (r *reports) Send(ctx context.Context, month string) error {
 
 func body(s report.Summary) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Bonjour,\n\nVoici le rapport de supervision de %s pour %s.\n\n", s.Site, strings.ToLower(s.Title))
-	fmt.Fprintf(&b, "· Disponibilité moyenne : %s\n", report.Pct(s.Availability))
-	fmt.Fprintf(&b, "· Incidents : %d (arrêt cumulé : %s)\n", len(s.Incidents), s.DownTotal)
+	fmt.Fprintf(&b, i18n.T("Bonjour,\n\nVoici le rapport de supervision de %s pour %s.\n\n"), s.Site, strings.ToLower(s.Title))
+	fmt.Fprintf(&b, i18n.T("· Disponibilité moyenne : %s\n"), report.Pct(s.Availability))
+	fmt.Fprintf(&b, i18n.T("· Incidents : %d (arrêt cumulé : %s)\n"), len(s.Incidents), s.DownTotal)
 	if len(s.Backups) > 0 {
-		fmt.Fprintf(&b, "· Sauvegardes à jour : %d sur %d\n", s.BackupsOK, len(s.Backups))
+		fmt.Fprintf(&b, i18n.T("· Sauvegardes à jour : %d sur %d\n"), s.BackupsOK, len(s.Backups))
 	}
-	fmt.Fprintf(&b, "· Nouveaux appareils : %d\n", len(s.NewDevices))
+	fmt.Fprintf(&b, i18n.T("· Nouveaux appareils : %d\n"), len(s.NewDevices))
 	if len(s.Updates) > 0 {
-		fmt.Fprintf(&b, "· Hôtes avec des mises à jour en retard : %d\n", len(s.Updates))
+		fmt.Fprintf(&b, i18n.T("· Hôtes avec des mises à jour en retard : %d\n"), len(s.Updates))
 	}
-	b.WriteString("\nLe détail est dans le PDF joint, et dans l'appli Vigix.\n")
+	b.WriteString(i18n.T("\nLe détail est dans le PDF joint, et dans l'appli Vigix.\n"))
 	return b.String()
 }
 
@@ -120,9 +121,9 @@ func (r *reports) due(ctx context.Context) {
 	}
 	go func() {
 		if err := r.Send(ctx, prev); err != nil {
-			log.Printf("rapport mensuel de %s non envoyé : %v", prev, err)
+			log.Printf(i18n.T("rapport mensuel de %s non envoyé : %v"), prev, err)
 		} else {
-			log.Printf("rapport mensuel de %s envoyé", prev)
+			log.Printf(i18n.T("rapport mensuel de %s envoyé"), prev)
 		}
 	}()
 }

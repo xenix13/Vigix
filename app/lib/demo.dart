@@ -4,6 +4,8 @@ import 'demo_protect.dart';
 
 import 'dart:math' as math;
 
+import 'i18n.dart';
+
 /// Données de démonstration : pour découvrir l'appli sans agent installé.
 class Demo {
   static final _pending = <String>{'7c1e9a20b4d35f88'};
@@ -64,6 +66,8 @@ class Demo {
 
   static Map<String, dynamic>? _forward; // réglage d'envoi des journaux de la démo
 
+  static String? _language;
+
   static dynamic call(String method, String path, [Map<String, dynamic>? body]) {
     if (path == '/api/alerts' && body != null) {
       final key = '${body['check']}|${body['target']}';
@@ -97,10 +101,22 @@ class Demo {
             'target': 'NAS Synology',
             'since': since.toUtc().toIso8601String(),
             'impact': 0,
-            'text':
-                'NAS Synology ne répond plus depuis $t ; dernier journal à $t : '
-                '« Volume 1 : le système de fichiers est passé en lecture seule ».',
+            'text': tr(
+              'NAS Synology ne répond plus depuis {0} ; dernier journal à {1} : « Volume 1 : le système de fichiers est passé en lecture seule ».',
+              [t, t],
+            ),
           },
+        ],
+      };
+    }
+    if (Uri.parse(path).path == '/api/language') {
+      if (body != null) _language = body['language'] as String;
+      return {
+        'language': _language ?? appLang.value,
+        'languages': ['fr', 'en'],
+        'agents': [
+          {'host': 'srv-docker', 'language': _language ?? appLang.value},
+          {'host': 'srv-ad', 'language': _language ?? appLang.value},
         ],
       };
     }
@@ -193,7 +209,7 @@ class Demo {
     'host',
     'machine',
     'ok',
-    virt.isEmpty ? 'Machine physique' : 'Machine virtuelle ($virt)',
+    virt.isEmpty ? tr('Machine physique') : tr('Machine virtuelle ({0})', [virt]),
     agent,
     {'ips': ip, 'macs': mac, 'os': 'linux', if (virt.isNotEmpty) 'virtual': virt},
   );
@@ -214,71 +230,75 @@ class Demo {
     'collected_at': DateTime.now().toUtc().toIso8601String(),
     'results': [
       ...DemoProtect.results(),
-      _r('resources', 'cpu', 'ok', 'CPU à 12 %'),
-      _r('resources', 'ram', 'ok', 'RAM utilisée à 61 %'),
-      _r('resources', 'disque /', 'ok', 'Disque / rempli à 42 %'),
+      _r('resources', 'cpu', 'ok', tr('CPU à 12 %')),
+      _r('resources', 'ram', 'ok', tr('RAM utilisée à 61 %')),
+      _r('resources', 'disque /', 'ok', tr('Disque / rempli à 42 %')),
       _r(
         'journaux',
         'Échecs de connexion répétés',
         'warning',
-        '14 lignes en 5 min sur srv-ad · dernière : Échec d\'ouverture de session pour « administrateur » depuis 192.168.1.77',
+        tr(
+          '14 lignes en 5 min sur srv-ad · dernière : Échec d\'ouverture de session pour « administrateur » depuis 192.168.1.77',
+        ),
         null,
         {'hosts': 'srv-ad', 'query': ''},
       ),
-      _r('journaux', 'Message critique', 'ok', 'Rien à signaler (15 min)'),
-      _r('journaux', 'Sauvegarde échouée', 'ok', 'Rien à signaler (1 h)'),
-      _r('proxmox', 'nœud pve', 'ok', 'En ligne depuis 23 j · CPU 9 % · RAM 58 %'),
+      _r('journaux', 'Message critique', 'ok', tr('Rien à signaler (15 min)')),
+      _r('journaux', 'Sauvegarde échouée', 'ok', tr('Rien à signaler (1 h)')),
+      _r('proxmox', 'nœud pve', 'ok', tr('En ligne depuis 23 j · CPU 9 % · RAM 58 %')),
       _host(null, '192.168.1.10', '3c:a8:2a:10:00:01'),
-      _r('proxmox', 'VM srv-docker (100)', 'ok', 'En marche · CPU 4 % · RAM 47 %', null, {
+      _r('proxmox', 'VM srv-docker (100)', 'ok', tr('En marche · CPU 4 % · RAM 47 %'), null, {
         'kind': 'qemu',
         'node': 'pve',
         'mac': 'bc:24:11:00:01:00',
       }),
-      _r('proxmox', 'VM win-ad (101)', 'ok', 'En marche · CPU 2 % · RAM 71 %', null, {
+      _r('proxmox', 'VM win-ad (101)', 'ok', tr('En marche · CPU 2 % · RAM 71 %'), null, {
         'kind': 'qemu',
         'node': 'pve',
         'mac': 'bc:24:11:00:01:01',
       }),
-      _r('proxmox', 'LXC pihole (200)', 'ok', 'En marche · CPU 1 % · RAM 22 % · verrou : backup', null, {
+      _r('proxmox', 'LXC pihole (200)', 'ok', tr('En marche · CPU 1 % · RAM 22 % · verrou : backup'), null, {
         'kind': 'lxc',
         'node': 'pve',
         'mac': 'bc:24:11:00:02:00',
       }),
-      _r('proxmox', 'stockage local-lvm (pve)', 'warning', 'Rempli à 88 % (412.0 Go / 468.0 Go)'),
-      _r('smart', 'WDC WD40EFRX (/dev/sda)', 'ok', 'Disque en bonne santé · 34 °C'),
-      _r('smart', 'Samsung 980 (/dev/nvme0)', 'ok', 'Disque en bonne santé · 41 °C · usure 7 %'),
-      _r('mises à jour', 'hôte pve', 'warning', '14 mise(s) à jour dont 3 de sécurité'),
+      _r('proxmox', 'stockage local-lvm (pve)', 'warning', tr('Rempli à 88 % (412.0 Go / 468.0 Go)')),
+      _r('smart', 'WDC WD40EFRX (/dev/sda)', 'ok', tr('Disque en bonne santé · 34 °C')),
+      _r('smart', 'Samsung 980 (/dev/nvme0)', 'ok', tr('Disque en bonne santé · 41 °C · usure 7 %')),
+      _r('mises à jour', 'hôte pve', 'warning', tr('14 mise(s) à jour dont 3 de sécurité')),
       _r(
         'vigix',
         'processeur',
         'ok',
-        "0,9 % d'un cœur (agent 0,4 %, commandes 0,5 %) · ping 0,4 %, smartctl 0,1 % · moyenne depuis le démarrage 1,1 %",
+        tr(
+          "0,9 % d'un cœur (agent 0,4 %, commandes 0,5 %) · ping 0,4 %, smartctl 0,1 % · moyenne depuis le démarrage 1,1 %",
+        ),
       ),
-      _r('vigix', 'mémoire', 'ok', "46 Mo utilisés par l'agent"),
+      _r('vigix', 'mémoire', 'ok', tr("46 Mo utilisés par l'agent")),
       _dev(
         'Box internet',
         'ok',
-        'Joignable (1.2 ms)',
+        tr('Joignable (1.2 ms)'),
         'Passerelle / box',
         '192.168.1.1',
         '00:24:d4:aa:00:01',
         'Freebox',
       ),
-      _r('cible', 'Switch bureau', 'ok', 'Joignable (1.9 ms)', null, {
+      _r('cible', 'Switch bureau', 'ok', tr('Joignable (1.9 ms)'), null, {
         'role': 'Switch',
         'address': '192.168.1.3',
         'mac': '28:80:88:00:00:03',
         'vendor': 'Netgear',
         'snmp': 'on',
       }),
-      _r('snmp', 'Switch bureau', 'ok', '6/8 ports actifs · ↓ 84 Mb/s ↑ 12 Mb/s · en marche depuis 41 j', null, {
+      _r('snmp', 'Switch bureau', 'ok', tr('6/8 ports actifs · ↓ 84 Mb/s ↑ 12 Mb/s · en marche depuis 41 j'), null, {
         'kind': 'snmp',
         'address': '192.168.1.3',
       }),
       _dev(
         'Borne Wi-Fi salon',
         'ok',
-        'Joignable (2.8 ms)',
+        tr('Joignable (2.8 ms)'),
         'Borne Wi-Fi',
         '192.168.1.4',
         '28:80:88:00:00:04',
@@ -287,7 +307,7 @@ class Demo {
       _dev(
         'NAS Synology',
         'critical',
-        'Injoignable (port 445, https://192.168.1.40:5001 (pas de réponse))',
+        tr('Injoignable (port 445, https://192.168.1.40:5001 (pas de réponse))'),
         'NAS',
         '192.168.1.40',
         '00:11:32:00:00:40',
@@ -296,37 +316,45 @@ class Demo {
       _dev(
         'iLO serveur',
         'ok',
-        'Joignable (0.9 ms)',
+        tr('Joignable (0.9 ms)'),
         'Carte de gestion (iLO / iDRAC / IPMI)',
         '192.168.1.11',
         '94:40:c9:00:00:11',
         'HPE',
       ),
-      _dev('Pi-hole', 'ok', 'Joignable (0.5 ms)', 'Serveur DNS', '192.168.1.53', 'bc:24:11:00:02:00', ''),
-      _dev('Imprimante', 'ok', 'Joignable (6.1 ms)', 'Imprimante', '192.168.1.60', '00:1b:a9:00:00:60', 'Brother'),
+      _dev('Pi-hole', 'ok', tr('Joignable (0.5 ms)'), 'Serveur DNS', '192.168.1.53', 'bc:24:11:00:02:00', ''),
+      _dev('Imprimante', 'ok', tr('Joignable (6.1 ms)'), 'Imprimante', '192.168.1.60', '00:1b:a9:00:00:60', 'Brother'),
       _dev(
         'Poste de Marc',
         'ok',
-        'Joignable (1.1 ms)',
+        tr('Joignable (1.1 ms)'),
         'Poste de travail',
         '192.168.1.70',
         '00:d8:61:00:00:70',
         'Micro-Star',
       ),
-      _dev('Téléphone de Julie', 'critical', 'Injoignable (ping)', 'Téléphone / tablette', '192.168.1.81', '', 'Apple'),
+      _dev(
+        'Téléphone de Julie',
+        'critical',
+        tr('Injoignable (ping)'),
+        'Téléphone / tablette',
+        '192.168.1.81',
+        '',
+        'Apple',
+      ),
       _host('srv-docker', '192.168.1.20', 'bc:24:11:00:01:00', 'KVM'),
-      _r('resources', 'cpu', 'ok', 'CPU à 3 %', 'srv-docker'),
-      _r('resources', 'ram', 'ok', 'RAM utilisée à 44 %', 'srv-docker'),
-      _r('docker', 'plex', 'ok', 'En marche (Up 6 days (healthy))', 'srv-docker'),
-      _r('docker', 'homeassistant', 'ok', 'En marche (Up 6 days)', 'srv-docker'),
-      _r('docker', 'nextcloud', 'critical', 'Redémarre en boucle (Restarting (1) 12 seconds ago)', 'srv-docker'),
-      _r('agent', 'agent srv-docker', 'ok', 'Agent joignable (5 mesures)', 'srv-docker'),
+      _r('resources', 'cpu', 'ok', tr('CPU à 3 %'), 'srv-docker'),
+      _r('resources', 'ram', 'ok', tr('RAM utilisée à 44 %'), 'srv-docker'),
+      _r('docker', 'plex', 'ok', tr('En marche (Up 6 days (healthy))'), 'srv-docker'),
+      _r('docker', 'homeassistant', 'ok', tr('En marche (Up 6 days)'), 'srv-docker'),
+      _r('docker', 'nextcloud', 'critical', tr('Redémarre en boucle (Restarting (1) 12 seconds ago)'), 'srv-docker'),
+      _r('agent', 'agent srv-docker', 'ok', tr('Agent joignable (5 mesures)'), 'srv-docker'),
       _host('srv-ad', '192.168.1.21', 'bc:24:11:00:01:01', 'KVM'),
-      _r('resources', 'cpu', 'ok', 'CPU à 18 %', 'srv-ad'),
-      _r('resources', 'ram', 'ok', 'RAM utilisée à 71 %', 'srv-ad'),
-      _r('services', 'services Windows', 'ok', '112 / 112 services automatiques en marche', 'srv-ad'),
-      _r('mises à jour', 'hôte srv-ad', 'ok', 'Système à jour', 'srv-ad'),
-      _r('agent', 'agent srv-ad', 'ok', 'Agent joignable (3 mesures)', 'srv-ad'),
+      _r('resources', 'cpu', 'ok', tr('CPU à 18 %'), 'srv-ad'),
+      _r('resources', 'ram', 'ok', tr('RAM utilisée à 71 %'), 'srv-ad'),
+      _r('services', 'services Windows', 'ok', tr('112 / 112 services automatiques en marche'), 'srv-ad'),
+      _r('mises à jour', 'hôte srv-ad', 'ok', tr('Système à jour'), 'srv-ad'),
+      _r('agent', 'agent srv-ad', 'ok', tr('Agent joignable (3 mesures)'), 'srv-ad'),
     ],
   });
 
@@ -449,7 +477,7 @@ Map<String, dynamic> _backups() {
             'target': 'VM srv-fichiers (101)',
             'source': 'Proxmox · nas-backup',
             'status': 'warning',
-            'message': 'Dernier point il y a 8 h · 14 point(s) · taille anormalement faible',
+            'message': tr('Dernier point il y a 8 h · 14 point(s) · taille anormalement faible'),
             'last': at(const Duration(hours: 8)),
             'oldest': at(const Duration(days: 14)),
             'age_h': 8.0,
@@ -457,14 +485,14 @@ Map<String, dynamic> _backups() {
             'size': 2100000000,
             'median_size': 48000000000,
             'failures': 0,
-            'anomalies': ['taille anormalement faible (2,1 Go, habituellement 48,0 Go)'],
+            'anomalies': [tr('taille anormalement faible (2,1 Go, habituellement 48,0 Go)')],
             'history': history(48000000000, warn: {0}),
           },
           {
             'target': 'VM srv-ad (100)',
             'source': 'Proxmox · nas-backup',
             'status': 'ok',
-            'message': 'Dernier point il y a 8 h · 14 point(s)',
+            'message': tr('Dernier point il y a 8 h · 14 point(s)'),
             'last': at(const Duration(hours: 8)),
             'oldest': at(const Duration(days: 14)),
             'age_h': 8.0,
@@ -478,7 +506,7 @@ Map<String, dynamic> _backups() {
             'target': 'LXC pihole (200)',
             'source': 'Proxmox · nas-backup',
             'status': 'ok',
-            'message': 'Dernier point il y a 8 h · 14 point(s)',
+            'message': tr('Dernier point il y a 8 h · 14 point(s)'),
             'last': at(const Duration(hours: 8)),
             'oldest': at(const Duration(days: 14)),
             'age_h': 8.0,
@@ -496,7 +524,7 @@ Map<String, dynamic> _backups() {
             'target': 'Sauvegarde « NAS vers OVH »',
             'source': 'Hyper Backup',
             'status': 'critical',
-            'message': 'Dernier point il y a 4 jours · dernier point valide trop ancien',
+            'message': tr('Dernier point il y a 4 jours · dernier point valide trop ancien'),
             'last': at(const Duration(days: 4)),
             'oldest': at(const Duration(days: 60)),
             'age_h': 96.0,
@@ -504,7 +532,10 @@ Map<String, dynamic> _backups() {
             'duration_s': 1500.0,
             'median_duration_s': 1400.0,
             'failures': 3,
-            'anomalies': ['dernier point valide trop ancien (4 jours)', '3 échec(s) depuis le dernier point valide'],
+            'anomalies': [
+              tr('dernier point valide trop ancien (4 jours)'),
+              tr('3 échec(s) depuis le dernier point valide'),
+            ],
             'history': history(0, warn: {3}, crit: {0, 1, 2}),
           },
         ],
@@ -575,9 +606,9 @@ Map<String, dynamic> _report(String month) {
         'start': start.toUtc().toIso8601String(),
         'duration': '2 h 40',
         'ongoing': false,
-        'text':
-            'NAS Synology ne répond plus depuis 14 h 02 ; cause probable : Switch bureau, dont il dépend, '
-            'est tombé à 14 h 01 ; 6 appareils derrière Switch bureau sont touchés.',
+        'text': tr(
+          'NAS Synology ne répond plus depuis 14 h 02 ; cause probable : Switch bureau, dont il dépend, est tombé à 14 h 01 ; 6 appareils derrière Switch bureau sont touchés.',
+        ),
       },
     ],
     'backups': [
@@ -586,20 +617,26 @@ Map<String, dynamic> _report(String month) {
         'status': 'critical',
         'ok_days': 26,
         'bad_days': 4,
-        'info': 'Dernier point il y a 4 jours',
+        'info': tr('Dernier point il y a 4 jours'),
       },
-      {'target': 'VM srv-ad (100)', 'status': 'ok', 'ok_days': 30, 'bad_days': 0, 'info': 'Dernier point il y a 8 h'},
+      {
+        'target': 'VM srv-ad (100)',
+        'status': 'ok',
+        'ok_days': 30,
+        'bad_days': 0,
+        'info': tr('Dernier point il y a 8 h'),
+      },
     ],
     'backups_ok': 1,
     'new_devices': [
       {
         'name': 'aa:bb',
-        'info': 'Jamais vu avant : 192.168.1.50, Apple, arrivé à 09:12.',
+        'info': tr('Jamais vu avant : 192.168.1.50, Apple, arrivé à 09:12.'),
         'first': start.toUtc().toIso8601String(),
       },
     ],
     'updates': [
-      {'host': 'srv-web', 'message': '14 mises à jour, dont 3 de sécurité'},
+      {'host': 'srv-web', 'message': tr('14 mises à jour, dont 3 de sécurité')},
     ],
   };
 }
@@ -618,12 +655,12 @@ Map<String, dynamic> _events() {
   };
   return {
     'events': [
-      ev('cible', 'NAS Synology', 'critical', 'Ne répond plus au ping', const Duration(minutes: 7), null),
+      ev('cible', 'NAS Synology', 'critical', tr('Ne répond plus au ping'), const Duration(minutes: 7), null),
       ev(
         'agent',
         'agent srv-web',
         'critical',
-        'Agent injoignable depuis le hub',
+        tr('Agent injoignable depuis le hub'),
         const Duration(hours: 5, minutes: 12),
         const Duration(hours: 4, minutes: 39),
       ),
@@ -631,7 +668,7 @@ Map<String, dynamic> _events() {
         'ressources',
         'srv-web disque /',
         'warning',
-        'Disque / utilisé à 91 %',
+        tr('Disque / utilisé à 91 %'),
         const Duration(days: 1, hours: 3),
         const Duration(days: 1, hours: 1),
       ),
@@ -639,7 +676,7 @@ Map<String, dynamic> _events() {
         'cible',
         'Borne Wi-Fi étage',
         'critical',
-        'Ne répond plus au ping',
+        tr('Ne répond plus au ping'),
         const Duration(days: 3, hours: 2),
         const Duration(days: 3, hours: 1, minutes: 50),
       ),

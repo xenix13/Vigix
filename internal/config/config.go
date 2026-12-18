@@ -8,11 +8,14 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Config est le contenu de vigix.yaml.
 type Config struct {
 	Site       string     `yaml:"site"`     // nom du site ou du client, préfixe des alertes
+	Language   string     `yaml:"language"` // langue des messages, alertes et rapports : fr (défaut) ou en
 	Interval   Duration   `yaml:"interval"` // intervalle entre deux collectes (défaut 30s)
 	Ntfy       Ntfy       `yaml:"ntfy"`
 	Email      Email      `yaml:"email"`
@@ -278,10 +281,25 @@ type Duration struct{ time.Duration }
 func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	v, err := time.ParseDuration(n.Value)
 	if err != nil {
-		return fmt.Errorf("durée invalide %q", n.Value)
+		return fmt.Errorf(i18n.T("durée invalide %q"), n.Value)
 	}
 	d.Duration = v
 	return nil
+}
+
+// PeekLanguage lit seulement la langue d'un fichier de configuration, sans le valider :
+// « language » du fichier, sinon VIGIX_LANG (posée par les scripts d'installation), sinon le français.
+func PeekLanguage(path string) string {
+	var c struct {
+		Language string `yaml:"language"`
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		yaml.Unmarshal(b, &c)
+	}
+	if c.Language == "" {
+		c.Language = os.Getenv("VIGIX_LANG")
+	}
+	return i18n.Normalize(c.Language)
 }
 
 // Load lit et valide un fichier de configuration.
@@ -294,6 +312,10 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("%s : %w", path, err)
 	}
+	if c.Language != "" {
+		c.Language = i18n.Normalize(c.Language)
+		i18n.Set(c.Language)
+	}
 	if c.AlertAfter <= 0 {
 		c.AlertAfter = 3
 	}
@@ -301,13 +323,13 @@ func Load(path string) (*Config, error) {
 		c.API.Listen = "0.0.0.0:9100"
 	}
 	if c.API.Token != "" && len(c.API.Token) < 24 {
-		return nil, fmt.Errorf("%s : api.token trop court (24 caractères minimum)", path)
+		return nil, fmt.Errorf(i18n.T("%s : api.token trop court (24 caractères minimum)"), path)
 	}
 	if c.Interval.Duration == 0 {
 		c.Interval.Duration = 30 * time.Second
 	}
 	if c.Interval.Duration < 5*time.Second {
-		return nil, fmt.Errorf("%s : interval doit être d'au moins 5s", path)
+		return nil, fmt.Errorf(i18n.T("%s : interval doit être d'au moins 5s"), path)
 	}
 	if c.Email.Host != "" {
 		if c.Email.Port == 0 {
@@ -317,31 +339,31 @@ func Load(path string) (*Config, error) {
 			c.Email.From = c.Email.Username
 		}
 		if len(c.Email.To) == 0 || c.Email.From == "" {
-			return nil, fmt.Errorf("%s : email nécessite « from » (ou « username ») et au moins un destinataire « to »", path)
+			return nil, fmt.Errorf(i18n.T("%s : email nécessite « from » (ou « username ») et au moins un destinataire « to »"), path)
 		}
 	}
 	if c.Proxmox.URL != "" && (c.Proxmox.TokenID == "" || c.Proxmox.TokenSecret == "") {
-		return nil, fmt.Errorf("%s : proxmox nécessite « token_id » et « token_secret »", path)
+		return nil, fmt.Errorf(i18n.T("%s : proxmox nécessite « token_id » et « token_secret »"), path)
 	}
 	if c.AppPush.Topic != "" && c.AppPush.Server == "" {
 		c.AppPush.Server = "https://ntfy.sh"
 	}
 	if (c.AppPush.Topic == "") != (c.AppPush.Key == "") {
-		return nil, fmt.Errorf("%s : app_push nécessite « topic » et « key »", path)
+		return nil, fmt.Errorf(i18n.T("%s : app_push nécessite « topic » et « key »"), path)
 	}
 	if (c.Telegram.Token == "") != (c.Telegram.ChatID == "") {
-		return nil, fmt.Errorf("%s : telegram nécessite « token » et « chat_id »", path)
+		return nil, fmt.Errorf(i18n.T("%s : telegram nécessite « token » et « chat_id »"), path)
 	}
 	for i, w := range c.Webhooks {
 		switch w.Format {
 		case "", "json", "discord", "slack":
 		default:
-			return nil, fmt.Errorf("%s : webhook n°%d, format %q inconnu (json, discord, slack)", path, i+1, w.Format)
+			return nil, fmt.Errorf(i18n.T("%s : webhook n°%d, format %q inconnu (json, discord, slack)"), path, i+1, w.Format)
 		}
 	}
 	for i, t := range c.Targets {
 		if t.Address == "" {
-			return nil, fmt.Errorf("%s : la cible n°%d (%q) n'a pas d'adresse", path, i+1, t.Name)
+			return nil, fmt.Errorf(i18n.T("%s : la cible n°%d (%q) n'a pas d'adresse"), path, i+1, t.Name)
 		}
 		if t.Name == "" {
 			c.Targets[i].Name = t.Address

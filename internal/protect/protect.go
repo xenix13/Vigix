@@ -20,6 +20,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/discover"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Device : un appareil vu sur le réseau.
@@ -177,7 +178,7 @@ func (p *Protect) Run(ctx context.Context) ([]check.Result, error) {
 	}
 	if p.env.Allowed != nil && !p.env.Allowed() {
 		return []check.Result{{Check: "protect", Target: "Surveillance du réseau", Status: check.Unknown, Time: now,
-			Message: "Non incluse dans l'offre en vigueur (offres Pro et Entreprise).",
+			Message: i18n.T("Non incluse dans l'offre en vigueur (offres Pro et Entreprise)."),
 			Labels:  map[string]string{"kind": "summary", "locked": "true", check.LabelNoAlert: "true"}}}, nil
 	}
 	slow := now.Sub(p.lastSlow) >= 10*time.Minute
@@ -245,13 +246,13 @@ func (p *Protect) summary(now time.Time, learning bool) check.Result {
 			newer++
 		}
 	}
-	msg := fmt.Sprintf("%d appareils vus cette semaine", n)
+	msg := fmt.Sprintf(i18n.T("%d appareils vus cette semaine"), n)
 	if n <= 1 {
-		msg = fmt.Sprintf("%d appareil vu cette semaine", n)
+		msg = fmt.Sprintf(i18n.T("%d appareil vu cette semaine"), n)
 	}
 	if learning {
 		end := time.Unix(p.st.Started, 0).Add(p.Learn)
-		msg += fmt.Sprintf(" · apprentissage du réseau jusqu'au %s", end.Format("02/01 à 15:04"))
+		msg += fmt.Sprintf(i18n.T(" · apprentissage du réseau jusqu'au %s"), end.Format("02/01 à 15:04"))
 	}
 	return check.Result{Check: "protect", Target: "Surveillance du réseau", Status: check.OK, Time: now, Message: msg,
 		Value: float64(n), Labels: map[string]string{"kind": "summary", "learning": fmt.Sprint(learning), "new": fmt.Sprint(newer)}}
@@ -271,9 +272,9 @@ func (p *Protect) watchDevices(arp map[string]string, now time.Time, learning bo
 			if !learning {
 				who := d.Vendor
 				if who == "" && d.Private {
-					who = "adresse privée (téléphone ou tablette ?)"
+					who = i18n.T("adresse privée (téléphone ou tablette ?)")
 				} else if who == "" {
-					who = "fabricant inconnu"
+					who = i18n.T("fabricant inconnu")
 				}
 				// Simple information par défaut : sur un réseau d'entreprise, des appareils
 				// arrivent tous les jours. NewDeviceAlert en fait une alerte.
@@ -285,7 +286,7 @@ func (p *Protect) watchDevices(arp map[string]string, now time.Time, learning bo
 				}
 				p.events["new|"+mac] = event{until: now.Add(24 * time.Hour), res: check.Result{
 					Check: "protect", Target: "Nouvel appareil " + mac, Status: st,
-					Message: fmt.Sprintf("Jamais vu avant : %s, %s, arrivé à %s.", ip, who, now.Format("15:04")),
+					Message: fmt.Sprintf(i18n.T("Jamais vu avant : %s, %s, arrivé à %s."), ip, who, now.Format("15:04")),
 					Labels:  labels,
 				}}
 			}
@@ -327,7 +328,7 @@ func (p *Protect) watchConflicts(arp map[string]string, now time.Time) {
 			sort.Strings(list)
 			p.events["conflict|"+ip] = event{until: now.Add(30 * time.Minute), res: check.Result{
 				Check: "protect", Target: "Conflit d'adresse " + ip, Status: check.Warning,
-				Message: fmt.Sprintf("%s est utilisée à tour de rôle par %s : deux appareils ont la même adresse IP (adresse fixe en double, ou usurpation).", ip, strings.Join(list, " et ")),
+				Message: fmt.Sprintf(i18n.T("%s est utilisée à tour de rôle par %s : deux appareils ont la même adresse IP (adresse fixe en double, ou usurpation)."), ip, strings.Join(list, " et ")),
 				Labels:  map[string]string{"kind": "ip_conflict", "ip": ip, "macs": strings.Join(list, ",")},
 			}}
 		}
@@ -361,7 +362,7 @@ func (p *Protect) watchGateway(arp map[string]string, gw string, now time.Time, 
 		sort.Strings(other)
 		p.events["spoof|"+gw] = event{until: now.Add(time.Hour), res: check.Result{
 			Check: "protect", Target: "Usurpation de la passerelle", Status: check.Critical,
-			Message: fmt.Sprintf("L'appareil %s (%s) se fait passer pour la passerelle %s : le trafic peut être intercepté (attaque « ARP spoofing »). Débranche-le ou vérifie-le.", strings.Join(other, ", "), mac, gw),
+			Message: fmt.Sprintf(i18n.T("L'appareil %s (%s) se fait passer pour la passerelle %s : le trafic peut être intercepté (attaque « ARP spoofing »). Débranche-le ou vérifie-le."), strings.Join(other, ", "), mac, gw),
 			Labels:  map[string]string{"kind": "arp_spoof", "ip": gw, "mac": mac, "attacker": strings.Join(other, ",")},
 		}}
 		return // on garde l'ancienne adresse comme référence
@@ -372,7 +373,7 @@ func (p *Protect) watchGateway(arp map[string]string, gw string, now time.Time, 
 	}
 	p.events["gwchange|"+gw] = event{until: now.Add(6 * time.Hour), res: check.Result{
 		Check: "protect", Target: "Passerelle remplacée", Status: check.Warning,
-		Message: fmt.Sprintf("La passerelle %s a changé d'adresse MAC (%s → %s). Normal si la box ou le routeur vient d'être changé.", gw, p.st.GatewayMAC, mac),
+		Message: fmt.Sprintf(i18n.T("La passerelle %s a changé d'adresse MAC (%s → %s). Normal si la box ou le routeur vient d'être changé."), gw, p.st.GatewayMAC, mac),
 		Labels:  map[string]string{"kind": "gateway_change", "ip": gw, "old": p.st.GatewayMAC, "mac": mac},
 	}}
 	p.st.GatewayMAC = mac // nouvelle référence
@@ -389,7 +390,7 @@ func (p *Protect) checkDHCP(ctx context.Context, now time.Time) {
 	res := check.Result{Check: "protect", Target: "Serveur DHCP", Status: check.OK, Time: now,
 		Labels: map[string]string{"kind": "dhcp"}}
 	if err != nil {
-		res.Status, res.Message = check.Unknown, "Contrôle impossible : "+err.Error()
+		res.Status, res.Message = check.Unknown, i18n.T("Contrôle impossible : ")+err.Error()
 		p.dhcpRes = res
 		return
 	}
@@ -408,13 +409,13 @@ func (p *Protect) checkDHCP(ctx context.Context, now time.Time) {
 	switch {
 	case len(rogue) > 0:
 		res.Status = check.Critical
-		res.Message = fmt.Sprintf("Serveur DHCP inconnu : %s. Il peut distribuer de fausses adresses (passerelle, DNS) aux appareils du réseau.", strings.Join(rogue, ", "))
+		res.Message = fmt.Sprintf(i18n.T("Serveur DHCP inconnu : %s. Il peut distribuer de fausses adresses (passerelle, DNS) aux appareils du réseau."), strings.Join(rogue, ", "))
 		res.Labels["rogue"] = strings.Join(rogue, ",")
 	case len(servers) == 0:
-		res.Status, res.Message = check.Unknown, "Aucun serveur DHCP n'a répondu (normal si les adresses sont fixes)."
+		res.Status, res.Message = check.Unknown, i18n.T("Aucun serveur DHCP n'a répondu (normal si les adresses sont fixes).")
 		res.Labels[check.LabelNoAlert] = "true"
 	default:
-		res.Message = "Seul le serveur habituel répond : " + strings.Join(servers, ", ")
+		res.Message = i18n.T("Seul le serveur habituel répond : ") + strings.Join(servers, ", ")
 	}
 	p.dhcpRes = res
 }
@@ -425,7 +426,7 @@ func (p *Protect) checkDNS(ctx context.Context, now time.Time) {
 		return
 	}
 	res := check.Result{Check: "protect", Target: "Résolution DNS", Status: check.OK, Time: now,
-		Labels: map[string]string{"kind": "dns"}, Message: "Réponses cohérentes"}
+		Labels: map[string]string{"kind": "dns"}, Message: i18n.T("Réponses cohérentes")}
 	var bad []string
 	reached := false
 	for _, h := range []string{"www.google.com", "www.cloudflare.com"} {
@@ -449,12 +450,12 @@ func (p *Protect) checkDNS(ctx context.Context, now time.Time) {
 	switch {
 	case len(bad) > 0:
 		res.Status = check.Critical
-		res.Message = "Le DNS renvoie de grands sites vers le réseau local (" + strings.Join(bad, ", ") + ") : détournement probable."
+		res.Message = i18n.T("Le DNS renvoie de grands sites vers le réseau local (") + strings.Join(bad, ", ") + i18n.T(") : détournement probable.")
 	case err == nil && len(ghost) > 0:
 		res.Status = check.Warning
-		res.Message = "Le DNS répond même pour un nom qui n'existe pas (" + ghost[0] + ") : redirection publicitaire du fournisseur, ou détournement."
+		res.Message = i18n.T("Le DNS répond même pour un nom qui n'existe pas (") + ghost[0] + i18n.T(") : redirection publicitaire du fournisseur, ou détournement.")
 	case !reached:
-		res.Status, res.Message = check.Unknown, "Le DNS ne répond pas."
+		res.Status, res.Message = check.Unknown, i18n.T("Le DNS ne répond pas.")
 	}
 	p.mu.Lock()
 	p.lastDNS = res

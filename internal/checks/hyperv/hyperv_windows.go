@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -49,17 +50,17 @@ func (h *HyperV) Run(ctx context.Context) ([]check.Result, error) {
 	if err := selfstat.Run(cmd); err != nil {
 		msg := strings.TrimSpace(errb.String())
 		if strings.Contains(strings.ToLower(msg), "permission") || strings.Contains(strings.ToLower(msg), "autoris") {
-			msg = "droits insuffisants : l'agent doit tourner en service (compte Système) ou dans le groupe « Administrateurs Hyper-V »"
+			msg = i18n.T("droits insuffisants : l'agent doit tourner en service (compte Système) ou dans le groupe « Administrateurs Hyper-V »")
 		}
 		if msg == "" {
 			msg = err.Error()
 		}
 		return []check.Result{{Check: h.Name(), Target: "Hyper-V", Time: time.Now(), Status: check.Unknown,
-			Message: "Lecture des VM impossible : " + msg}}, nil
+			Message: i18n.T("Lecture des VM impossible : ") + msg}}, nil
 	}
 	res, err := parse(out.Bytes(), time.Now())
 	if err != nil {
-		return nil, fmt.Errorf("réponse de Get-VM illisible : %w", err)
+		return nil, fmt.Errorf(i18n.T("réponse de Get-VM illisible : %w"), err)
 	}
 	return res, nil
 }

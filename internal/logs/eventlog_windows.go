@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -59,7 +60,7 @@ func FollowEventLog(ctx context.Context, dir string, channels []string, s *Store
 	}
 	st := newEvtState(filepath.Join(dir, "eventlog.json"))
 	if err := wevtapi.Load(); err != nil {
-		logf("journaux : API des journaux Windows indisponible (%v), lecture par wevtutil", err)
+		logf(i18n.T("journaux : API des journaux Windows indisponible (%v), lecture par wevtutil"), err)
 		pollWevtutil(ctx, channels, st, s, logf)
 		return
 	}
@@ -71,7 +72,7 @@ func FollowEventLog(ctx context.Context, dir string, channels []string, s *Store
 		go func() {
 			defer wg.Done()
 			if err := r.follow(ctx, ch, st, s); err != nil && ctx.Err() == nil {
-				logf("journaux : abonnement au journal Windows %s impossible (%v), lecture par wevtutil", ch, err)
+				logf(i18n.T("journaux : abonnement au journal Windows %s impossible (%v), lecture par wevtutil"), ch, err)
 				pollWevtutil(ctx, []string{ch}, st, s, logf)
 			}
 		}()
@@ -384,7 +385,7 @@ func pollWevtutil(ctx context.Context, channels []string, st *evtState, s *Store
 			out, err := selfstat.Output(cmd)
 			if err != nil {
 				if !warned[ch] && ctx.Err() == nil {
-					logf("journaux : lecture du journal Windows %s impossible : %v", ch, err)
+					logf(i18n.T("journaux : lecture du journal Windows %s impossible : %v"), ch, err)
 					warned[ch] = true
 				}
 				continue

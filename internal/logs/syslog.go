@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // ParseSyslog lit un message syslog (RFC 5424 ou 3164, les deux formats des
@@ -109,7 +111,7 @@ func ListenSyslog(ctx context.Context, addr string, s *Store, names func(ip stri
 			n, from, err := pc.ReadFrom(buf)
 			if err != nil {
 				if ctx.Err() == nil {
-					logf("journaux : réception syslog arrêtée : %v", err)
+					logf(i18n.T("journaux : réception syslog arrêtée : %v"), err)
 				}
 				return
 			}

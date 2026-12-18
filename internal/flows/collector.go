@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Collector rassemble les sources de flux d'un agent.
@@ -150,7 +152,7 @@ func (c *Collector) ListenNetFlow(ctx context.Context, addr string, logf func(st
 			n, from, err := pc.ReadFrom(buf)
 			if err != nil {
 				if ctx.Err() == nil {
-					logf("flux : réception NetFlow arrêtée : %v", err)
+					logf(i18n.T("flux : réception NetFlow arrêtée : %v"), err)
 				}
 				return
 			}
@@ -160,7 +162,7 @@ func (c *Collector) ListenNetFlow(ctx context.Context, addr string, logf func(st
 			}
 			recs, err := dec.Decode(buf[:n], ip)
 			if err != nil && !warned[ip] {
-				logf("flux : paquet NetFlow de %s illisible : %v", ip, err)
+				logf(i18n.T("flux : paquet NetFlow de %s illisible : %v"), ip, err)
 				warned[ip] = true
 			}
 			g, _ := c.source("NetFlow "+ip, "netflow")
@@ -183,7 +185,7 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 	var cleanup func()
 	if c.NoConntrackRule {
 		if _, err := os.Stat(ctCount); err != nil {
-			c.note(name, "conntrack", "table de connexions absente (module nf_conntrack non chargé)")
+			c.note(name, "conntrack", i18n.T("table de connexions absente (module nf_conntrack non chargé)"))
 			return
 		}
 		cleanup = func() {}
@@ -193,11 +195,11 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 		cleanup, how, err = enableConntrack(realSys)
 		if err != nil {
 			c.note(name, "conntrack", err.Error())
-			logf("flux : %v", err)
+			logf(i18n.T("flux : %v"), err)
 			return
 		}
 		if how != "" && how != "pare-feu existant" {
-			logf("flux : suivi des connexions activé (%s, règle de comptage seule, retirée à l'arrêt)", how)
+			logf(i18n.T("flux : suivi des connexions activé (%s, règle de comptage seule, retirée à l'arrêt)"), how)
 		}
 	}
 	defer func() { cleanup() }()
@@ -211,8 +213,8 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 		if ctNearlyFull(realSys) {
 			cleanup()
 			cleanup = func() {}
-			c.note(name, "conntrack", "table de connexions presque pleine : suivi arrêté pour ne pas gêner la machine")
-			logf("flux : table de connexions presque pleine, règle de comptage retirée")
+			c.note(name, "conntrack", i18n.T("table de connexions presque pleine : suivi arrêté pour ne pas gêner la machine"))
+			logf(i18n.T("flux : table de connexions presque pleine, règle de comptage retirée"))
 		}
 		// /proc/net/nf_conntrack si le noyau l'expose, sinon netlink (noyau Proxmox).
 		var flows []ctFlow
@@ -229,12 +231,12 @@ func (c *Collector) FollowConntrack(ctx context.Context, logf func(string, ...an
 				}
 			}
 			if err != nil {
-				c.note(name, "conntrack", "table de connexions illisible : "+err.Error())
+				c.note(name, "conntrack", i18n.T("table de connexions illisible : ")+err.Error())
 			}
 		}
 		if err == nil {
 			if !hasBytes && len(flows) > 0 {
-				c.note(name, "conntrack", "compteurs d'octets désactivés (sysctl net.netfilter.nf_conntrack_acct=1)")
+				c.note(name, "conntrack", i18n.T("compteurs d'octets désactivés (sysctl net.netfilter.nf_conntrack_acct=1)"))
 			} else {
 				c.note(name, "conntrack", "")
 				for _, r := range delta.next(flows) {

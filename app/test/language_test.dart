@@ -61,4 +61,27 @@ void main() {
     await settle(tester);
     expect(find.descendant(of: nav, matching: find.text('Accueil')), findsOneWidget);
   });
+
+  testWidgets('langue des agents : réglée pour tout le site depuis « Gérer ce site »', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SiteStore();
+    await store.load();
+    await store.add(demoSite());
+    await tester.pumpWidget(VigixApp(store: store));
+    await settle(tester);
+
+    await tester.tap(find.byTooltip('Menu'));
+    await settle(tester);
+    await tester.tap(find.text('Gérer ce site'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('site-language')));
+    await settle(tester);
+    expect(find.byKey(const Key('site-lang-fr')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('site-lang-en')));
+    await settle(tester);
+    expect(find.text('Langue réglée sur tous les agents du site.'), findsOneWidget);
+  });
 }

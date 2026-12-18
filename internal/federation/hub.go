@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Member est un agent connu du hub.
@@ -123,7 +124,7 @@ func (h *Hub) List() []Member {
 // pending est vrai quand la demande attend une validation nouvelle.
 func (h *Hub) Join(r JoinRequest) (pending bool, err error) {
 	if len(r.ID) < 8 || !strings.HasPrefix(r.URL, "https://") || len(r.Fingerprint) != 95 || len(r.Token) < 24 {
-		return false, errors.New("demande d'adhésion invalide")
+		return false, errors.New(i18n.T("demande d'adhésion invalide"))
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -142,7 +143,7 @@ func (h *Hub) Join(r JoinRequest) (pending bool, err error) {
 		}
 	}
 	if waiting >= maxPending {
-		return false, errors.New("trop de demandes en attente")
+		return false, errors.New(i18n.T("trop de demandes en attente"))
 	}
 	h.members[r.ID] = &Member{ID: r.ID, Host: r.Host, Site: r.Site, URL: r.URL,
 		Fingerprint: r.Fingerprint, Token: r.Token, Requested: time.Now()}
@@ -159,11 +160,11 @@ func (h *Hub) find(key string) (*Member, error) {
 	}
 	switch len(found) {
 	case 0:
-		return nil, fmt.Errorf("aucun agent %q", key)
+		return nil, fmt.Errorf(i18n.T("aucun agent %q"), key)
 	case 1:
 		return found[0], nil
 	default:
-		return nil, fmt.Errorf("%q désigne plusieurs agents : précise l'identifiant", key)
+		return nil, fmt.Errorf(i18n.T("%q désigne plusieurs agents : précise l'identifiant"), key)
 	}
 }
 
@@ -245,10 +246,10 @@ func (h *Hub) Poll(ctx context.Context) []check.Result {
 			Labels: map[string]string{"agent": m.Host, "agent_id": m.ID}}
 		if r.err != nil {
 			m.LastError = r.err.Error()
-			status.Status, status.Message = check.Critical, "Agent injoignable : "+r.err.Error()
+			status.Status, status.Message = check.Critical, i18n.T("Agent injoignable : ")+r.err.Error()
 		} else {
 			m.LastSeen, m.LastError = now, ""
-			status.Status, status.Message = check.OK, fmt.Sprintf("Agent joignable (%d mesures)", len(r.results))
+			status.Status, status.Message = check.OK, fmt.Sprintf(i18n.T("Agent joignable (%d mesures)"), len(r.results))
 			for _, x := range r.results {
 				if x.Check == "agent" { // liaisons vues par un agent qui assurait la relève : sans objet ici
 					continue
@@ -266,7 +267,7 @@ func (h *Hub) Poll(ctx context.Context) []check.Result {
 	}
 	for _, m := range locked {
 		out = append(out, check.Result{Check: "agent", Target: "agent " + m.Host, Time: now, Status: check.Unknown,
-			Message: LockedMessage,
+			Message: i18n.T(LockedMessage),
 			Labels:  map[string]string{"agent": m.Host, "agent_id": m.ID, "locked": "true", check.LabelNoAlert: "true"}})
 	}
 	return out
@@ -288,9 +289,9 @@ func (h *Hub) fetch(ctx context.Context, m Member) ([]check.Result, error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		if strings.Contains(err.Error(), "empreinte") {
-			return nil, errors.New("certificat de l'agent différent de celui validé : retire-le puis valide-le à nouveau")
+			return nil, errors.New(i18n.T("certificat de l'agent différent de celui validé : retire-le puis valide-le à nouveau"))
 		}
-		return nil, errors.New("pas de réponse")
+		return nil, errors.New(i18n.T("pas de réponse"))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -312,11 +313,11 @@ func PinnedClient(fingerprint string, timeout time.Duration) *http.Client {
 		InsecureSkipVerify: true, // remplacé par la vérification de l'empreinte ci-dessous
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 			if len(raw) == 0 {
-				return errors.New("aucun certificat")
+				return errors.New(i18n.T("aucun certificat"))
 			}
 			sum := sha256.Sum256(raw[0])
 			if strings.ToUpper(hex.EncodeToString(sum[:])) != want {
-				return errors.New("empreinte du certificat inattendue")
+				return errors.New(i18n.T("empreinte du certificat inattendue"))
 			}
 			return nil
 		},
@@ -381,11 +382,11 @@ func (h *Hub) sendJSON(ctx context.Context, m Member, method, path string, body,
 	req.Header.Set(HeaderHub, h.ID)
 	resp, err := client.Do(req)
 	if err != nil {
-		return errors.New("pas de réponse")
+		return errors.New(i18n.T("pas de réponse"))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
-		return errors.New("agent trop ancien (mets-le à jour)")
+		return errors.New(i18n.T("agent trop ancien (mets-le à jour)"))
 	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/logs"
 )
 
@@ -46,7 +47,7 @@ func forwardRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt
 		}
 		var in *config.LogForward
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
-			writeError(w, http.StatusBadRequest, errors.New("réglage illisible"))
+			writeError(w, http.StatusBadRequest, errors.New(i18n.T("réglage illisible")))
 			return
 		}
 		if in != nil && (in.Disabled || in.Host == "") {

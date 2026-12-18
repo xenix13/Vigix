@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // PublicKey : clé publique Ed25519 des licences (base64), fixée à la compilation
@@ -55,23 +57,23 @@ var b64 = base64.RawURLEncoding
 func Parse(token string) (*Info, error) {
 	pub, err := base64.StdEncoding.DecodeString(PublicKey)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return nil, errors.New("cette version de Vigix ne sait pas vérifier les licences (clé absente)")
+		return nil, errors.New(i18n.T("cette version de Vigix ne sait pas vérifier les licences (clé absente)"))
 	}
 	body, sigPart, ok := strings.Cut(strings.TrimSpace(token), ".")
 	if !ok {
-		return nil, errors.New("licence illisible")
+		return nil, errors.New(i18n.T("licence illisible"))
 	}
 	sig, err := b64.DecodeString(sigPart)
 	if err != nil || !ed25519.Verify(pub, []byte(body), sig) {
-		return nil, errors.New("signature de licence invalide")
+		return nil, errors.New(i18n.T("signature de licence invalide"))
 	}
 	raw, err := b64.DecodeString(body)
 	if err != nil {
-		return nil, errors.New("licence illisible")
+		return nil, errors.New(i18n.T("licence illisible"))
 	}
 	var in Info
 	if err := json.Unmarshal(raw, &in); err != nil || (in.V != 1 && in.V != 2) || in.AccountID == "" {
-		return nil, errors.New("licence illisible")
+		return nil, errors.New(i18n.T("licence illisible"))
 	}
 	if in.V == 1 { // premières licences : renouvelées par l'appli
 		in.Renews = true
@@ -148,11 +150,11 @@ func Open(dir string) *Store {
 func (r Refresh) Check() error {
 	u, err := url.Parse(r.URL)
 	if err != nil || u.Host == "" || len(r.Key) < 32 || len(r.Key) > 200 {
-		return errors.New("renouvellement de licence invalide")
+		return errors.New(i18n.T("renouvellement de licence invalide"))
 	}
 	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"
 	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
-		return errors.New("le serveur de comptes doit être en https")
+		return errors.New(i18n.T("le serveur de comptes doit être en https"))
 	}
 	return nil
 }
@@ -236,7 +238,7 @@ func (s *Store) Renew(ctx context.Context) (bool, error) {
 		if out.Error == "" {
 			out.Error = resp.Status
 		}
-		return false, fmt.Errorf("serveur de comptes : %s", out.Error)
+		return false, fmt.Errorf(i18n.T("serveur de comptes : %s"), out.Error)
 	}
 	return s.Set(out.License)
 }
@@ -252,10 +254,10 @@ func (s *Store) RenewLoop(ctx context.Context, logf func(string, ...any)) {
 		}
 		wait = 24 * time.Hour
 		if changed, err := s.Renew(ctx); err != nil {
-			logf("licence : renouvellement impossible : %v", err)
+			logf(i18n.T("licence : renouvellement impossible : %v"), err)
 			wait = time.Hour
 		} else if changed {
-			logf("licence : renouvelée (%s)", s.Status(time.Now()).Plan)
+			logf(i18n.T("licence : renouvelée (%s)"), s.Status(time.Now()).Plan)
 		}
 	}
 }

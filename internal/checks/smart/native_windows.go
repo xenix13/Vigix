@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -34,7 +35,7 @@ func native(ctx context.Context) ([]check.Result, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return nil, fmt.Errorf("lecture des disques par Windows impossible : %s", msg)
+		return nil, fmt.Errorf(i18n.T("lecture des disques par Windows impossible : %s"), msg)
 	}
 	return ParseWindows(out.Bytes(), time.Now())
 }

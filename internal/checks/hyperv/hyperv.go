@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Liste des VM en JSON (PowerShell 5.1 : les énumérations sont converties en texte à la main).
@@ -84,25 +85,25 @@ func result(v vm, now time.Time) check.Result {
 			r.Status = check.Thresholds(used, 95, 99)
 		}
 		r.Value, r.Unit = v.CPU, "%"
-		r.Message = fmt.Sprintf("En marche · CPU %.0f %% · RAM %s", v.CPU, gib(mem))
+		r.Message = fmt.Sprintf(i18n.T("En marche · CPU %.0f %% · RAM %s"), v.CPU, gib(mem))
 		if used > 0 {
-			r.Message += fmt.Sprintf(" (%.0f %% demandés)", used)
+			r.Message += fmt.Sprintf(i18n.T(" (%.0f %% demandés)"), used)
 		}
 		if v.Uptime > 0 {
-			r.Message += " · depuis " + uptime(v.Uptime)
+			r.Message += i18n.T(" · depuis ") + uptime(v.Uptime)
 		}
 		// Le système invité ne répond plus aux services d'intégration : VM figée.
 		if v.Heartbeat == "LostCommunication" {
-			r.Status, r.Message = check.Critical, "En marche mais ne répond plus (services d'intégration) · "+r.Message
+			r.Status, r.Message = check.Critical, i18n.T("En marche mais ne répond plus (services d'intégration) · ")+r.Message
 		}
 	case "Off":
-		r.Status, r.Message = check.Warning, "Arrêtée"
+		r.Status, r.Message = check.Warning, i18n.T("Arrêtée")
 	case "Saved":
-		r.Status, r.Message = check.Warning, "Mise en veille (état enregistré)"
+		r.Status, r.Message = check.Warning, i18n.T("Mise en veille (état enregistré)")
 	case "Paused":
-		r.Status, r.Message = check.Warning, "En pause"
+		r.Status, r.Message = check.Warning, i18n.T("En pause")
 	case "Starting", "Stopping", "Saving", "Pausing", "Resuming", "Reset":
-		r.Status, r.Message = check.OK, "En transition : "+v.State
+		r.Status, r.Message = check.OK, i18n.T("En transition : ")+v.State
 	default:
 		r.Status, r.Message = check.Unknown, v.State
 	}
@@ -132,16 +133,16 @@ func gib(b float64) string {
 		return "?"
 	}
 	if b < 1<<30 {
-		return fmt.Sprintf("%.0f Mo", b/(1<<20))
+		return fmt.Sprintf("%.0f %s", b/(1<<20), i18n.Unit("Mo"))
 	}
-	return strings.Replace(fmt.Sprintf("%.1f Go", b/(1<<30)), ".", ",", 1)
+	return i18n.Decimal(fmt.Sprintf("%.1f", b/(1<<30))) + " " + i18n.Unit("Go")
 }
 
 func uptime(s int64) string {
 	d := time.Duration(s) * time.Second
 	switch {
 	case d >= 24*time.Hour:
-		return fmt.Sprintf("%d j", int(d.Hours()/24))
+		return fmt.Sprintf("%d %s", int(d.Hours()/24), i18n.Unit("j"))
 	case d >= time.Hour:
 		return fmt.Sprintf("%d h", int(d.Hours()))
 	}

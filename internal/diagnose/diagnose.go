@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/logs"
 )
 
@@ -173,9 +174,9 @@ func (e *Engine) incident(n string, up map[string]string) Incident {
 	}
 	in.Impact = e.below(root, up)
 
-	parts := []string{fmt.Sprintf("%s ne répond plus depuis %s", n, e.clock(in.Since))}
+	parts := []string{fmt.Sprintf(i18n.T("%s ne répond plus depuis %s"), n, e.clock(in.Since))}
 	if in.Cause != "" {
-		parts = append(parts, fmt.Sprintf("cause probable : %s, dont il dépend, est tombé à %s",
+		parts = append(parts, fmt.Sprintf(i18n.T("cause probable : %s, dont il dépend, est tombé à %s"),
 			root, e.clock(e.since[root])))
 	}
 	if l, ok := e.clue(root, e.since[root]); ok {
@@ -186,14 +187,14 @@ func (e *Engine) incident(n string, up map[string]string) Incident {
 		case in.Cause != "":
 			who = " de " + root
 		}
-		parts = append(parts, fmt.Sprintf("dernier journal%s à %s : « %s »", who,
+		parts = append(parts, fmt.Sprintf(i18n.T("dernier journal%s à %s : « %s »"), who,
 			e.clock(time.UnixMilli(l.T)), short(l.M, 90)))
 	}
 	switch {
 	case in.Impact == 1:
-		parts = append(parts, fmt.Sprintf("1 appareil derrière %s est touché", root))
+		parts = append(parts, fmt.Sprintf(i18n.T("1 appareil derrière %s est touché"), root))
 	case in.Impact > 1:
-		parts = append(parts, fmt.Sprintf("%d appareils derrière %s sont touchés", in.Impact, root))
+		parts = append(parts, fmt.Sprintf(i18n.T("%d appareils derrière %s sont touchés"), in.Impact, root))
 	}
 	in.Text = strings.Join(parts, " ; ") + "."
 	return in

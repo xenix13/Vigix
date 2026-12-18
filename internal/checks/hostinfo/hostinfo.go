@@ -13,6 +13,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/discover"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Name du module ; l'appli ne l'affiche pas comme une mesure.
@@ -32,9 +33,9 @@ func (*HostInfo) Run(context.Context) ([]check.Result, error) {
 	if virt != "" {
 		labels["virtual"] = virt
 	}
-	msg := "Machine physique"
+	msg := i18n.T("Machine physique")
 	if virt != "" {
-		msg = "Machine virtuelle (" + virt + ")"
+		msg = i18n.T("Machine virtuelle (") + virt + ")"
 	}
 	return []check.Result{{Check: Name, Target: "machine", Status: check.OK, Message: msg, Labels: labels, Time: time.Now()}}, nil
 }

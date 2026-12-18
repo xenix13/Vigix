@@ -16,6 +16,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // OID utiles (MIB-II, IF-MIB, BRIDGE-MIB, Q-BRIDGE-MIB).
@@ -168,7 +169,7 @@ func (p *Poller) poll(ctx context.Context, t config.Target, now time.Time) []che
 		p.mu.Lock()
 		for _, h := range st.hpe {
 			h.Status, h.Time = check.Unknown, now
-			h.Message = "plus de nouvelles de l'iLO"
+			h.Message = i18n.T("plus de nouvelles de l'iLO")
 			out = append(out, h)
 		}
 		p.mu.Unlock()
@@ -189,7 +190,7 @@ func (p *Poller) poll(ctx context.Context, t config.Target, now time.Time) []che
 		st.hpe = hpe
 	case len(st.hpe) > 0: // un iLO qui répondait : réponse incomplète, on ne l'oublie pas
 		for _, h := range st.hpe {
-			h.Status, h.Time, h.Message = check.Unknown, now, "l'iLO n'a pas donné l'état des disques"
+			h.Status, h.Time, h.Message = check.Unknown, now, i18n.T("l'iLO n'a pas donné l'état des disques")
 			hpe = append(hpe, h)
 		}
 	default:
@@ -211,7 +212,7 @@ func (p *Poller) pollPorts(ctx context.Context, t config.Target, now time.Time) 
 
 	fail := func(err error) check.Result {
 		r.Status = check.Unknown
-		r.Message = "SNMP ne répond pas : " + explain(err)
+		r.Message = i18n.T("SNMP ne répond pas : ") + explain(err)
 		p.mu.Lock()
 		st.device.Error, st.device.Target, st.device.Updated = r.Message, t.Name, now
 		p.mu.Unlock()
@@ -309,10 +310,10 @@ func (p *Poller) pollPorts(ctx context.Context, t config.Target, now time.Time) 
 	st.device = dev
 
 	r.Status = check.OK
-	parts := []string{fmt.Sprintf("%d/%d ports actifs", up, total),
+	parts := []string{fmt.Sprintf(i18n.T("%d/%d ports actifs"), up, total),
 		fmt.Sprintf("↓ %s ↑ %s", bps(inBps), bps(outBps))}
 	if dev.Uptime > 0 {
-		parts = append(parts, "en marche depuis "+since(dev.Uptime))
+		parts = append(parts, i18n.T("en marche depuis ")+since(dev.Uptime))
 	}
 	r.Value, r.Unit = round((inBps+outBps)/1e6), "Mb/s"
 	r.Labels["sysname"] = dev.Name
@@ -321,13 +322,13 @@ func (p *Poller) pollPorts(ctx context.Context, t config.Target, now time.Time) 
 	switch {
 	case st.rebootS > 0 && dev.Uptime-st.rebootS < 600:
 		r.Status = check.Warning
-		parts = append([]string{"a redémarré il y a " + since(dev.Uptime)}, parts...)
+		parts = append([]string{i18n.Sprintf("a redémarré il y a %s", since(dev.Uptime))}, parts...)
 	case errs > 0:
 		r.Status = check.Warning
-		parts = append([]string{fmt.Sprintf("erreurs sur %d port(s)", errs)}, parts...)
+		parts = append([]string{fmt.Sprintf(i18n.T("erreurs sur %d port(s)"), errs)}, parts...)
 	case busy >= 90:
 		r.Status = check.Warning
-		parts = append([]string{fmt.Sprintf("port %s saturé (%.0f %%)", busiest, busy)}, parts...)
+		parts = append([]string{fmt.Sprintf(i18n.T("port %s saturé (%.0f %%)"), busiest, busy)}, parts...)
 	}
 	if dev.Uptime-st.rebootS >= 600 {
 		st.rebootS = 0
@@ -582,7 +583,7 @@ func round(v float64) float64 { return float64(int64(v*10+0.5)) / 10 }
 func bps(v float64) string {
 	switch {
 	case v >= 1e9:
-		return strings.Replace(fmt.Sprintf("%.1f Gb/s", v/1e9), ".", ",", 1)
+		return i18n.Decimal(fmt.Sprintf("%.1f", v/1e9)) + " Gb/s"
 	case v >= 1e6:
 		return fmt.Sprintf("%.0f Mb/s", v/1e6)
 	case v >= 1e3:
@@ -595,7 +596,7 @@ func since(s int64) string {
 	d := time.Duration(s) * time.Second
 	switch {
 	case d >= 48*time.Hour:
-		return fmt.Sprintf("%d j", int(d.Hours()/24))
+		return fmt.Sprintf("%d %s", int(d.Hours()/24), i18n.Unit("j"))
 	case d >= time.Hour:
 		return fmt.Sprintf("%d h", int(d.Hours()))
 	}
@@ -605,10 +606,10 @@ func since(s int64) string {
 func explain(err error) string {
 	m := err.Error()
 	if strings.Contains(m, "timeout") || strings.Contains(m, "request timeout") {
-		return "pas de réponse (SNMP désactivé sur l'équipement, mauvaise communauté ou pare-feu)"
+		return i18n.T("pas de réponse (SNMP désactivé sur l'équipement, mauvaise communauté ou pare-feu)")
 	}
 	if strings.Contains(strings.ToLower(m), "authentication") || strings.Contains(m, "unknown user") {
-		return "identifiants SNMPv3 refusés"
+		return i18n.T("identifiants SNMPv3 refusés")
 	}
 	return m
 }

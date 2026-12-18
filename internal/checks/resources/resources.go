@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Resources est le module de ressources système.
@@ -40,22 +41,22 @@ func (r *Resources) Run(ctx context.Context) ([]check.Result, error) {
 
 	if cpu, err := cpuPercent(ctx); err == nil {
 		out = append(out, check.Result{Check: r.Name(), Target: "cpu", Value: round(cpu), Unit: "%",
-			Status: check.Thresholds(cpu, 85, 95), Message: fmt.Sprintf("CPU à %.0f %%", cpu), Time: now})
+			Status: check.Thresholds(cpu, 85, 95), Message: fmt.Sprintf(i18n.T("CPU à %.0f %%"), cpu), Time: now})
 	}
 
 	if mem, err := memPercent(); err == nil {
 		out = append(out, check.Result{Check: r.Name(), Target: "ram", Value: round(mem), Unit: "%",
-			Status: check.Thresholds(mem, 85, 95), Message: fmt.Sprintf("RAM utilisée à %.0f %%", mem), Time: now})
+			Status: check.Thresholds(mem, 85, 95), Message: fmt.Sprintf(i18n.T("RAM utilisée à %.0f %%"), mem), Time: now})
 	}
 
 	for _, d := range disks(r.DiskPaths) {
 		if d.Err != nil {
 			out = append(out, check.Result{Check: r.Name(), Target: "disque " + d.Name, Status: check.Unknown,
-				Message: "Impossible de lire " + d.Name + " : " + d.Err.Error(), Time: now})
+				Message: i18n.T("Impossible de lire ") + d.Name + " : " + d.Err.Error(), Time: now})
 			continue
 		}
 		out = append(out, check.Result{Check: r.Name(), Target: "disque " + d.Name, Value: round(d.Used), Unit: "%",
-			Status: check.Thresholds(d.Used, 85, 95), Message: fmt.Sprintf("Disque %s rempli à %.0f %%", d.Name, d.Used), Time: now})
+			Status: check.Thresholds(d.Used, 85, 95), Message: fmt.Sprintf(i18n.T("Disque %s rempli à %.0f %%"), d.Name, d.Used), Time: now})
 	}
 
 	if res, ok := load(now); ok {

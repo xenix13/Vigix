@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/protect"
 )
 
@@ -35,7 +36,7 @@ func protectRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt
 			return
 		}
 		if opt.Protect == nil {
-			writeError(w, http.StatusNotFound, errors.New("surveillance du réseau inactive sur cet agent"))
+			writeError(w, http.StatusNotFound, errors.New(i18n.T("surveillance du réseau inactive sur cet agent")))
 			return
 		}
 		if opt.ProtectGuard != nil {
@@ -48,11 +49,11 @@ func protectRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt
 			MAC string `json:"mac"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || in.MAC == "" {
-			writeError(w, http.StatusBadRequest, errors.New("adresse MAC attendue"))
+			writeError(w, http.StatusBadRequest, errors.New(i18n.T("adresse MAC attendue")))
 			return
 		}
 		if !opt.Protect.Approve(in.MAC) {
-			writeError(w, http.StatusNotFound, errors.New("appareil inconnu"))
+			writeError(w, http.StatusNotFound, errors.New(i18n.T("appareil inconnu")))
 			return
 		}
 		writeJSON(w, map[string]bool{"ok": true})

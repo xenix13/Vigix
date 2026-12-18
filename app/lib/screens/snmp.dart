@@ -42,7 +42,7 @@ class _SnmpScreenState extends State<SnmpScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.target)),
+    appBar: AppBar(title: Text(trTarget(widget.target))),
     body: FutureBuilder<List<SnmpDevice>>(
       future: _future,
       builder: (context, snap) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Rule est une règle d'alerte sur les journaux.
@@ -138,7 +139,7 @@ func (w *Watcher) Run(context.Context) ([]check.Result, error) {
 		}
 		r.hits = keep
 		res := check.Result{Check: "journaux", Target: r.Name, Status: check.OK, Time: now,
-			Value: float64(len(keep)), Message: fmt.Sprintf("Rien à signaler (%s)", window(r.Window))}
+			Value: float64(len(keep)), Message: fmt.Sprintf(i18n.T("Rien à signaler (%s)"), window(r.Window))}
 		if len(keep) >= r.Threshold {
 			res.Status = check.Critical
 			if r.Warning {
@@ -158,11 +159,11 @@ func (w *Watcher) Run(context.Context) ([]check.Result, error) {
 			if len(msg) > 160 {
 				msg = msg[:160] + "…"
 			}
-			lines := "1 ligne"
+			lines := i18n.T("1 ligne")
 			if len(keep) > 1 {
-				lines = fmt.Sprintf("%d lignes", len(keep))
+				lines = fmt.Sprintf(i18n.T("%d lignes"), len(keep))
 			}
-			res.Message = fmt.Sprintf("%s en %s sur %s · dernière : %s", lines, window(r.Window), strings.Join(names, ", "), msg)
+			res.Message = fmt.Sprintf(i18n.T("%s en %s sur %s · dernière : %s"), lines, window(r.Window), strings.Join(names, ", "), msg)
 			res.Labels = map[string]string{"hosts": strings.Join(names, ","), "query": r.Query}
 		}
 		out = append(out, res)

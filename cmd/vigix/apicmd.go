@@ -17,6 +17,7 @@ import (
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/p2p"
 )
 
@@ -36,9 +37,9 @@ func startAPI(cfg *config.Config, cert tls.Certificate, fp string, active []chec
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
-		log.Printf("API locale : https://%s (empreinte %s…)", cfg.API.Listen, fp[:23])
+		log.Printf(i18n.T("API locale : https://%s (empreinte %s…)"), cfg.API.Listen, fp[:23])
 		if err := srv.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
-			log.Printf("API locale arrêtée : %v", err)
+			log.Printf(i18n.T("API locale arrêtée : %v"), err)
 		}
 	}()
 	return handler
@@ -73,7 +74,7 @@ func (r *remote) Start(push config.AppPush) {
 	}
 	key, err := alert.DecodeKey(push.Key)
 	if err != nil {
-		log.Printf("accès distant désactivé : clé app_push invalide : %v", err)
+		log.Printf(i18n.T("accès distant désactivé : clé app_push invalide : %v"), err)
 		return
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
@@ -83,9 +84,9 @@ func (r *remote) Start(push config.AppPush) {
 		Sig: &p2p.Ntfy{Server: push.Server}, Handler: r.handler,
 	}
 	go func() {
-		log.Printf("accès distant pair-à-pair prêt (appli hors du réseau local)")
+		log.Print(i18n.T("accès distant pair-à-pair prêt (appli hors du réseau local)"))
 		if err := s.Run(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("accès distant arrêté : %v", err)
+			log.Printf(i18n.T("accès distant arrêté : %v"), err)
 		}
 	}()
 }
@@ -106,7 +107,7 @@ func (r *remote) Stop() {
 // runAPIInfo implémente « vigix api » : ce qu'il faut pour connecter l'appli.
 func runAPIInfo(args []string) int {
 	fs := flag.NewFlagSet("api", flag.ExitOnError)
-	path := fs.String("config", defaultConfig, "fichier de configuration")
+	path := fs.String("config", defaultConfig, i18n.T("fichier de configuration"))
 	fs.Parse(args)
 	cfg, err := config.Load(*path)
 	if err != nil {
@@ -114,22 +115,22 @@ func runAPIInfo(args []string) int {
 		return 1
 	}
 	if cfg.API.Token == "" {
-		fmt.Println("API locale désactivée : ajoute un jeton api.token (ou relance « vigix setup »).")
+		fmt.Println(i18n.T("API locale désactivée : ajoute un jeton api.token (ou relance « vigix setup »)."))
 		return 1
 	}
 	_, fp, err := api.EnsureCert(filepath.Dir(*path))
 	if err != nil {
-		fmt.Println("✘ certificat :", err)
+		fmt.Println(i18n.T("✘ certificat :"), err)
 		return 1
 	}
 	_, port, _ := net.SplitHostPort(cfg.API.Listen)
-	fmt.Println("Connexion de l'appli Vigix à cet agent :")
+	fmt.Println(i18n.T("Connexion de l'appli Vigix à cet agent :"))
 	for _, ip := range addrs() {
-		fmt.Printf("  Adresse    https://%s:%s\n", ip, port)
+		fmt.Printf(i18n.T("  Adresse    https://%s:%s\n"), ip, port)
 	}
-	fmt.Printf("  Jeton      %s\n", cfg.API.Token)
-	fmt.Printf("  Empreinte  %s\n", fp)
-	fmt.Println("\nTest : curl -k -H \"Authorization: Bearer <jeton>\" https://<adresse>/api/status")
+	fmt.Printf(i18n.T("  Jeton      %s\n"), cfg.API.Token)
+	fmt.Printf(i18n.T("  Empreinte  %s\n"), fp)
+	fmt.Println(i18n.T("\nTest : curl -k -H \"Authorization: Bearer <jeton>\" https://<adresse>/api/status"))
 	return 0
 }
 

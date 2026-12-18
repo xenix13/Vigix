@@ -27,6 +27,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // PublicKey : clé publique Ed25519 (base64), fixée à la compilation
@@ -61,11 +63,11 @@ func Latest(ctx context.Context) (*Release, error) {
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("liste des versions : %w", err)
+		return nil, fmt.Errorf(i18n.T("liste des versions : %w"), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("liste des versions : HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf(i18n.T("liste des versions : HTTP %d"), resp.StatusCode)
 	}
 	var list []struct {
 		Tag        string `json:"tag_name"`
@@ -97,7 +99,7 @@ func Latest(ctx context.Context) (*Release, error) {
 		best = rel
 	}
 	if best == nil {
-		return nil, errors.New("aucune version publiée")
+		return nil, errors.New(i18n.T("aucune version publiée"))
 	}
 	return best, nil
 }
@@ -121,14 +123,14 @@ func get(ctx context.Context, url string, max int64) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("téléchargement %s : HTTP %d", path.Base(url), resp.StatusCode)
+		return nil, fmt.Errorf(i18n.T("téléchargement %s : HTTP %d"), path.Base(url), resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(b)) > max {
-		return nil, fmt.Errorf("%s : fichier trop gros", path.Base(url))
+		return nil, fmt.Errorf(i18n.T("%s : fichier trop gros"), path.Base(url))
 	}
 	return b, nil
 }
@@ -137,11 +139,11 @@ func get(ctx context.Context, url string, max int64) ([]byte, error) {
 func Sums(sums, sig []byte) (map[string]string, error) {
 	pub, err := base64.StdEncoding.DecodeString(PublicKey)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return nil, errors.New("mise à jour impossible : cet agent a été installé sans clé de vérification. Réinstalle-le une fois à la main avec la dernière version (install.sh, configuration conservée) ; les mises à jour passeront ensuite depuis l'appli")
+		return nil, errors.New(i18n.T("mise à jour impossible : cet agent a été installé sans clé de vérification. Réinstalle-le une fois à la main avec la dernière version (install.sh, configuration conservée) ; les mises à jour passeront ensuite depuis l'appli"))
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
 	if err != nil || !ed25519.Verify(pub, sums, raw) {
-		return nil, errors.New("signature des mises à jour invalide : fichiers refusés")
+		return nil, errors.New(i18n.T("signature des mises à jour invalide : fichiers refusés"))
 	}
 	out := map[string]string{}
 	sc := bufio.NewScanner(bytes.NewReader(sums))
@@ -159,10 +161,10 @@ func Fetch(ctx context.Context, rel *Release) ([]byte, error) {
 	name := Asset()
 	url, ok := rel.Assets[name]
 	if !ok {
-		return nil, fmt.Errorf("la version %s ne fournit pas %s", rel.Version, name)
+		return nil, fmt.Errorf(i18n.T("la version %s ne fournit pas %s"), rel.Version, name)
 	}
 	if rel.Assets["SHA256SUMS"] == "" || rel.Assets["SHA256SUMS.sig"] == "" {
-		return nil, fmt.Errorf("la version %s n'est pas signée", rel.Version)
+		return nil, fmt.Errorf(i18n.T("la version %s n'est pas signée"), rel.Version)
 	}
 	sums, err := get(ctx, rel.Assets["SHA256SUMS"], 1<<20)
 	if err != nil {
@@ -182,7 +184,7 @@ func Fetch(ctx context.Context, rel *Release) ([]byte, error) {
 	}
 	got := sha256.Sum256(archive)
 	if want[name] == "" || hex.EncodeToString(got[:]) != want[name] {
-		return nil, fmt.Errorf("%s : empreinte incorrecte, fichier refusé", name)
+		return nil, fmt.Errorf(i18n.T("%s : empreinte incorrecte, fichier refusé"), name)
 	}
 	return Extract(name, archive)
 }
@@ -206,7 +208,7 @@ func Extract(name string, archive []byte) ([]byte, error) {
 				return io.ReadAll(io.LimitReader(rc, 200<<20))
 			}
 		}
-		return nil, errors.New("vigix.exe absent de l'archive")
+		return nil, errors.New(i18n.T("vigix.exe absent de l'archive"))
 	}
 	gz, err := gzip.NewReader(bytes.NewReader(archive))
 	if err != nil {
@@ -216,7 +218,7 @@ func Extract(name string, archive []byte) ([]byte, error) {
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
-			return nil, errors.New("vigix absent de l'archive")
+			return nil, errors.New(i18n.T("vigix absent de l'archive"))
 		}
 		if err != nil {
 			return nil, err
@@ -243,17 +245,17 @@ func Install(bin []byte) error {
 	}
 	tmp := exe + ".new"
 	if err := os.WriteFile(tmp, bin, 0o755); err != nil {
-		return fmt.Errorf("écriture de la nouvelle version : %w", err)
+		return fmt.Errorf(i18n.T("écriture de la nouvelle version : %w"), err)
 	}
 	_ = os.Remove(prev)
 	// Un programme en cours d'exécution peut être renommé (Linux comme Windows).
 	if err := os.Rename(exe, prev); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("mise de côté de l'ancienne version : %w", err)
+		return fmt.Errorf(i18n.T("mise de côté de l'ancienne version : %w"), err)
 	}
 	if err := os.Rename(tmp, exe); err != nil {
 		_ = os.Rename(prev, exe)
-		return fmt.Errorf("installation de la nouvelle version : %w", err)
+		return fmt.Errorf(i18n.T("installation de la nouvelle version : %w"), err)
 	}
 	return nil
 }

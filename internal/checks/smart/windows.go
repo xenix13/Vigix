@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // nativeScript liste les disques physiques et leurs compteurs de fiabilité.
@@ -84,41 +85,41 @@ func winResult(d winDisk, now time.Time) check.Result {
 	switch strings.ToLower(d.Health) {
 	case "healthy", "":
 	case "warning":
-		bad(check.Warning, "Windows signale un disque en mauvais état ("+d.Op+")")
+		bad(check.Warning, i18n.T("Windows signale un disque en mauvais état (")+d.Op+")")
 	case "unhealthy":
-		bad(check.Critical, "Windows signale un disque défaillant ("+d.Op+") : remplacer le disque")
+		bad(check.Critical, i18n.T("Windows signale un disque défaillant (")+d.Op+i18n.T(") : remplacer le disque"))
 	}
 	if d.ReadErr != nil && *d.ReadErr > 0 {
-		bad(check.Warning, fmt.Sprintf("%d erreur(s) de lecture non corrigée(s)", *d.ReadErr))
+		bad(check.Warning, fmt.Sprintf(i18n.T("%d erreur(s) de lecture non corrigée(s)"), *d.ReadErr))
 	}
 	if d.WriteErr != nil && *d.WriteErr > 0 {
-		bad(check.Warning, fmt.Sprintf("%d erreur(s) d'écriture non corrigée(s)", *d.WriteErr))
+		bad(check.Warning, fmt.Sprintf(i18n.T("%d erreur(s) d'écriture non corrigée(s)"), *d.WriteErr))
 	}
 	if d.Wear != nil && *d.Wear >= 90 {
-		bad(check.Warning, fmt.Sprintf("usure %d %%", *d.Wear))
+		bad(check.Warning, fmt.Sprintf(i18n.T("usure %d %%"), *d.Wear))
 	}
 	if d.Temp != nil && *d.Temp >= 70 {
-		bad(check.Critical, fmt.Sprintf("température critique : %d °C", *d.Temp))
+		bad(check.Critical, fmt.Sprintf(i18n.T("température critique : %d °C"), *d.Temp))
 	} else if d.Temp != nil && *d.Temp >= 60 {
-		bad(check.Warning, fmt.Sprintf("température élevée : %d °C", *d.Temp))
+		bad(check.Warning, fmt.Sprintf(i18n.T("température élevée : %d °C"), *d.Temp))
 	}
 	if len(problems) > 0 {
 		r.Message = strings.Join(problems, " · ")
 		return r
 	}
-	r.Message = "Disque en bonne santé"
+	r.Message = i18n.T("Disque en bonne santé")
 	if strings.EqualFold(d.Bus, "RAID") {
-		r.Message += " (vu à travers le contrôleur RAID)"
+		r.Message += i18n.T(" (vu à travers le contrôleur RAID)")
 	}
 	if d.Temp != nil && *d.Temp > 0 {
 		r.Message += fmt.Sprintf(" · %d °C", *d.Temp)
 		r.Value, r.Unit = float64(*d.Temp), "°C"
 	}
 	if d.Wear != nil && *d.Wear > 0 {
-		r.Message += fmt.Sprintf(" · usure %d %%", *d.Wear)
+		r.Message += fmt.Sprintf(i18n.T(" · usure %d %%"), *d.Wear)
 	}
 	if d.Hours != nil && *d.Hours > 0 {
-		r.Message += fmt.Sprintf(" · %d h de fonctionnement", *d.Hours)
+		r.Message += fmt.Sprintf(i18n.T(" · %d h de fonctionnement"), *d.Hours)
 	}
 	return r
 }

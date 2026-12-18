@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Après un démarrage, on laisse 10 minutes aux services différés.
@@ -34,7 +35,7 @@ func (s *Services) Run(ctx context.Context) ([]check.Result, error) {
 	}
 	m, err := mgr.Connect()
 	if err != nil {
-		return nil, fmt.Errorf("gestionnaire de services : %w (droits administrateur nécessaires)", err)
+		return nil, fmt.Errorf(i18n.T("gestionnaire de services : %w (droits administrateur nécessaires)"), err)
 	}
 	defer m.Disconnect()
 	names, err := m.ListServices()
@@ -74,33 +75,33 @@ func (s *Services) Run(ctx context.Context) ([]check.Result, error) {
 			running++
 			if s.down[name] { // rétabli : un résultat OK pour annoncer le retour à la normale
 				out = append(out, check.Result{Check: s.Name(), Target: target, Status: check.OK,
-					Message: "Service redémarré", Time: now, Labels: map[string]string{"service": name}})
+					Message: i18n.T("Service redémarré"), Time: now, Labels: map[string]string{"service": name}})
 			}
 			continue
 		}
 		nowDown[name] = true
 		out = append(out, check.Result{Check: s.Name(), Target: target, Status: check.Critical,
-			Message: fmt.Sprintf("Service arrêté (%s) alors qu'il doit démarrer automatiquement", state(st.State)),
+			Message: fmt.Sprintf(i18n.T("Service arrêté (%s) alors qu'il doit démarrer automatiquement"), state(st.State)),
 			Time:    now, Labels: map[string]string{"service": name}})
 	}
 	s.down = nowDown
 
 	summary := check.Result{Check: s.Name(), Target: "services Windows", Status: check.OK, Time: now,
-		Value: float64(running), Message: fmt.Sprintf("%d / %d services automatiques en marche", running, auto)}
+		Value: float64(running), Message: fmt.Sprintf(i18n.T("%d / %d services automatiques en marche"), running, auto)}
 	return append([]check.Result{summary}, out...), nil
 }
 
 func state(s svc.State) string {
 	switch s {
 	case svc.Stopped:
-		return "arrêté"
+		return i18n.T("arrêté")
 	case svc.StartPending:
-		return "en démarrage"
+		return i18n.T("en démarrage")
 	case svc.StopPending:
-		return "en arrêt"
+		return i18n.T("en arrêt")
 	case svc.Paused:
-		return "en pause"
+		return i18n.T("en pause")
 	default:
-		return "état inconnu"
+		return i18n.T("état inconnu")
 	}
 }

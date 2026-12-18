@@ -5,6 +5,7 @@ package targets
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -135,13 +137,13 @@ func probe(ctx context.Context, tg config.Target) check.Result {
 	case len(down) == 0:
 		r.Status = check.OK
 		r.Value, r.Unit = float64(best.Microseconds())/1000, "ms"
-		r.Message = fmt.Sprintf("Joignable (%s ms)", strconv.FormatFloat(r.Value, 'f', 1, 64))
+		r.Message = fmt.Sprintf(i18n.T("Joignable (%s ms)"), strconv.FormatFloat(r.Value, 'f', 1, 64))
 	case len(up) == 0:
 		r.Status = check.Critical
-		r.Message = "Injoignable (" + strings.Join(down, ", ") + ")"
+		r.Message = i18n.T("Injoignable (") + strings.Join(down, ", ") + ")"
 	default:
 		r.Status = check.Warning
-		r.Message = "Partiellement disponible, en échec : " + strings.Join(down, ", ")
+		r.Message = i18n.T("Partiellement disponible, en échec : ") + strings.Join(down, ", ")
 	}
 	return r
 }
@@ -171,7 +173,7 @@ func httpProbe(ctx context.Context, url string, timeout time.Duration) (time.Dur
 	start := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("pas de réponse")
+		return 0, errors.New(i18n.T("pas de réponse"))
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 500 {

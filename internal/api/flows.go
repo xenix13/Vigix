@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/geo"
+	"github.com/xenix13/vigix/internal/i18n"
 
 	"github.com/xenix13/vigix/internal/flows"
 )
@@ -49,13 +50,13 @@ func flowRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Op
 					Auto     bool
 				}
 				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
-					writeError(w, http.StatusBadRequest, errors.New("position illisible"))
+					writeError(w, http.StatusBadRequest, errors.New(i18n.T("position illisible")))
 					return
 				}
 				var p *geo.Place
 				if !in.Auto {
 					if in.Lat < -90 || in.Lat > 90 || in.Lon < -180 || in.Lon > 180 {
-						writeError(w, http.StatusBadRequest, errors.New("position hors du globe"))
+						writeError(w, http.StatusBadRequest, errors.New(i18n.T("position hors du globe")))
 						return
 					}
 					city := strings.TrimSpace(in.City)

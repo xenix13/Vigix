@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/netip"
 	"sync"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Décodeur NetFlow v5, v9 et IPFIX (v10). Les v9 et IPFIX décrivent leurs
@@ -28,7 +30,7 @@ type field struct {
 
 func NewNetFlow() *NetFlow { return &NetFlow{templates: map[tplKey][]field{}} }
 
-var errShort = errors.New("paquet NetFlow tronqué")
+var errShort error = i18n.Err("paquet NetFlow tronqué")
 
 // Decode lit un paquet ; exporter identifie l'expéditeur (modèles séparés par équipement).
 func (n *NetFlow) Decode(pkt []byte, exporter string) ([]Record, error) {
@@ -43,7 +45,7 @@ func (n *NetFlow) Decode(pkt []byte, exporter string) ([]Record, error) {
 	case 10:
 		return n.decodeIPFIX(pkt, exporter)
 	}
-	return nil, errors.New("version NetFlow inconnue")
+	return nil, errors.New(i18n.T("version NetFlow inconnue"))
 }
 
 func decodeV5(p []byte) ([]Record, error) {

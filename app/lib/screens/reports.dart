@@ -181,7 +181,7 @@ class _ReportView extends StatelessWidget {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: StatusDot(availStatus(d.percent)),
-            title: Text(d.target),
+            title: Text(trTarget(d.target)),
             subtitle: d.down == '0 min' ? null : Text(tr('arrêt : {0}', [d.down])),
             trailing: Text(_pct(d.percent), style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
@@ -192,7 +192,7 @@ class _ReportView extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: const StatusDot(Status.critical),
             title: Text(
-              '${i.start == null ? '' : '${_date(i.start!)} · '}${i.target} · ${i.duration}${i.ongoing ? tr(' (en cours)') : ''}',
+              '${i.start == null ? '' : '${_date(i.start!)} · '}${trTarget(i.target)} · ${i.duration}${i.ongoing ? tr(' (en cours)') : ''}',
             ),
             subtitle: i.text.isEmpty ? null : Text(i.text),
           ),
@@ -202,7 +202,7 @@ class _ReportView extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: StatusDot(b.status),
-            title: Text(b.target),
+            title: Text(trTarget(b.target)),
             subtitle: Text(
               tr('{0} j OK', [b.okDays]) +
                   (b.badDays > 0 ? tr(', {0} j en défaut', [b.badDays]) : '') +

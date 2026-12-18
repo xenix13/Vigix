@@ -16,13 +16,14 @@ import (
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/config"
 	"github.com/xenix13/vigix/internal/federation"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // runPair implémente « vigix pair » : affiche le QR code à scanner avec l'appli.
 func runPair(args []string) int {
 	fs := flag.NewFlagSet("pair", flag.ExitOnError)
-	path := fs.String("config", defaultConfig, "fichier de configuration")
-	addr := fs.String("address", "", "adresse IP à utiliser dans le code (défaut : première adresse du réseau local)")
+	path := fs.String("config", defaultConfig, i18n.T("fichier de configuration"))
+	addr := fs.String("address", "", i18n.T("adresse IP à utiliser dans le code (défaut : première adresse du réseau local)"))
 	fs.Parse(args)
 
 	cfg, err := config.Load(*path)
@@ -31,23 +32,23 @@ func runPair(args []string) int {
 		return 1
 	}
 	if cfg.API.Token == "" {
-		fmt.Println("API locale désactivée : relance « vigix setup » pour générer un jeton.")
+		fmt.Println(i18n.T("API locale désactivée : relance « vigix setup » pour générer un jeton."))
 		return 1
 	}
 	_, fp, err := api.EnsureCert(filepath.Dir(*path))
 	if err != nil {
-		fmt.Println("✘ certificat :", err)
+		fmt.Println(i18n.T("✘ certificat :"), err)
 		return 1
 	}
 	// Canal de notifications chiffrées vers l'appli : créé au premier appairage s'il manque.
 	if cfg.AppPush.Topic == "" {
 		created, err := config.EnsureAppPush(*path, alert.RandomTopic(), alert.RandomKey())
 		if err != nil {
-			fmt.Println("✘ Activation des notifications de l'appli impossible :", err)
+			fmt.Println(i18n.T("✘ Activation des notifications de l'appli impossible :"), err)
 			return 1
 		}
 		if created {
-			fmt.Println("✔ Notifications vers l'appli Vigix activées (canal chiffré).")
+			fmt.Println(i18n.T("✔ Notifications vers l'appli Vigix activées (canal chiffré)."))
 			restartService()
 			time.Sleep(3 * time.Second) // laisse l'API redémarrer avant la vérification
 		}
@@ -59,20 +60,20 @@ func runPair(args []string) int {
 
 	host, port, _ := net.SplitHostPort(cfg.API.Listen)
 	if host == "127.0.0.1" || host == "localhost" || host == "::1" {
-		fmt.Printf("✘ L'API n'écoute que sur cette machine (api.listen: %s) : le téléphone ne pourra pas la joindre.\n", cfg.API.Listen)
-		fmt.Println("  Mets « listen: \"0.0.0.0:" + port + "\" » dans la configuration, puis redémarre le service.")
+		fmt.Printf(i18n.T("✘ L'API n'écoute que sur cette machine (api.listen: %s) : le téléphone ne pourra pas la joindre.\n"), cfg.API.Listen)
+		fmt.Println(i18n.T("  Mets « listen: \"0.0.0.0:") + port + i18n.T("\" » dans la configuration, puis redémarre le service."))
 		return 1
 	}
 
 	// L'API doit tourner, sinon l'appli tombera sur « connection refused ».
 	if !apiAlive(port, fp) {
-		fmt.Println("✘ L'API de Vigix ne répond pas sur cette machine : le service ne tourne pas,")
-		fmt.Println("  ou il a démarré avant la création du jeton. Redémarre-le puis relance « vigix pair » :")
+		fmt.Println(i18n.T("✘ L'API de Vigix ne répond pas sur cette machine : le service ne tourne pas,"))
+		fmt.Println(i18n.T("  ou il a démarré avant la création du jeton. Redémarre-le puis relance « vigix pair » :"))
 		if runtime.GOOS == "windows" {
 			fmt.Println("     vigix service restart")
 		} else {
 			fmt.Println("     sudo systemctl restart vigix")
-			fmt.Println("  En cas d'échec, le journal donne la raison : journalctl -u vigix -n 30")
+			fmt.Println(i18n.T("  En cas d'échec, le journal donne la raison : journalctl -u vigix -n 30"))
 		}
 		return 1
 	}
@@ -85,7 +86,7 @@ func runPair(args []string) int {
 			ip = cands[0].IP
 		}
 		if ip == "" {
-			fmt.Println("✘ Aucune adresse réseau trouvée : précise --address")
+			fmt.Println(i18n.T("✘ Aucune adresse réseau trouvée : précise --address"))
 			return 1
 		}
 	}
@@ -117,20 +118,20 @@ func runPair(args []string) int {
 
 	c, err := qr.Encode(code, qr.M)
 	if err != nil {
-		fmt.Println("✘ QR code :", err)
+		fmt.Println(i18n.T("✘ QR code :"), err)
 		return 1
 	}
-	fmt.Println("Scanne ce QR code avec l'appli Vigix (« Connecter mon Vigix ») :")
+	fmt.Println(i18n.T("Scanne ce QR code avec l'appli Vigix (« Connecter mon Vigix ») :"))
 	fmt.Println()
 	printQR(c)
-	fmt.Printf("\nSite : %s · adresse : https://%s\n", name, net.JoinHostPort(ip, port))
+	fmt.Printf(i18n.T("\nSite : %s · adresse : https://%s\n"), name, net.JoinHostPort(ip, port))
 	if len(altLabels) > 0 {
-		fmt.Printf("Adresses de secours incluses : %s\n", strings.Join(altLabels, ", "))
-		fmt.Println("(l'appli les essaie si l'adresse principale ne répond pas, par exemple hors de chez toi via le VPN)")
+		fmt.Printf(i18n.T("Adresses de secours incluses : %s\n"), strings.Join(altLabels, ", "))
+		fmt.Println(i18n.T("(l'appli les essaie si l'adresse principale ne répond pas, par exemple hors de chez toi via le VPN)"))
 	}
-	fmt.Println("\nSur un PC, colle plutôt ce code dans l'appli :")
+	fmt.Println(i18n.T("\nSur un PC, colle plutôt ce code dans l'appli :"))
 	fmt.Println(code)
-	fmt.Println("\n⚠ Ce code donne accès à l'état de ton infrastructure : ne le partage pas.")
+	fmt.Println(i18n.T("\n⚠ Ce code donne accès à l'état de ton infrastructure : ne le partage pas."))
 	return 0
 }
 
@@ -156,7 +157,7 @@ func pairCandidates() []candidate {
 		if skip {
 			continue
 		}
-		label := "réseau local, " + ifc.Name
+		label := i18n.T("réseau local, ") + ifc.Name
 		switch {
 		case ifc.Name == "wt0" || strings.HasPrefix(ifc.Name, "netbird"):
 			label = "VPN NetBird"

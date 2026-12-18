@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 	"github.com/xenix13/vigix/internal/selfstat"
 )
 
@@ -70,7 +71,7 @@ func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
 	}
 	out, err := selfstat.Output(exec.CommandContext(ctx, smartctl, "--scan-open", "-j"))
 	if err != nil && len(out) == 0 {
-		return nil, fmt.Errorf("smartctl --scan-open : %w (droits root nécessaires)", err)
+		return nil, fmt.Errorf(i18n.T("smartctl --scan-open : %w (droits root nécessaires)"), err)
 	}
 	var scan struct {
 		Devices []struct {
@@ -121,8 +122,8 @@ func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
 		if found == 0 {
 			res = append(res, check.Result{Check: "smart", Target: ctrl + " (" + d.Name + ")", Time: time.Now(),
 				Status: check.Unknown, Labels: map[string]string{"device": d.Name, "controller": ctrl},
-				Message: "Disques cachés derrière le contrôleur RAID " + ctrl + " : SMART illisible. " +
-					"Passe le contrôleur en mode HBA, ou surveille les disques depuis son interface (iLO, iDRAC)."})
+				Message: i18n.T("Disques cachés derrière le contrôleur RAID ") + ctrl + i18n.T(" : SMART illisible. ") +
+					i18n.T("Passe le contrôleur en mode HBA, ou surveille les disques depuis son interface (iLO, iDRAC).")})
 		}
 	}
 	s.cache, s.last = res, time.Now()
@@ -211,16 +212,16 @@ func Evaluate(dev string, raw []byte) (check.Result, bool) {
 	}
 
 	if !r.SmartStatus.Passed {
-		bad(check.Critical, "test de santé SMART ÉCHOUÉ : remplacer le disque")
+		bad(check.Critical, i18n.T("test de santé SMART ÉCHOUÉ : remplacer le disque"))
 	}
 	for _, a := range r.ATA.Table {
 		switch {
 		case a.ID == 5 && a.Raw.Value > 0:
-			bad(check.Warning, fmt.Sprintf("%d secteur(s) réalloué(s)", a.Raw.Value))
+			bad(check.Warning, fmt.Sprintf(i18n.T("%d secteur(s) réalloué(s)"), a.Raw.Value))
 		case a.ID == 197 && a.Raw.Value > 0:
-			bad(check.Warning, fmt.Sprintf("%d secteur(s) instable(s)", a.Raw.Value))
+			bad(check.Warning, fmt.Sprintf(i18n.T("%d secteur(s) instable(s)"), a.Raw.Value))
 		case a.ID == 198 && a.Raw.Value > 0:
-			bad(check.Critical, fmt.Sprintf("%d secteur(s) illisible(s)", a.Raw.Value))
+			bad(check.Critical, fmt.Sprintf(i18n.T("%d secteur(s) illisible(s)"), a.Raw.Value))
 		}
 	}
 	if n := r.NVMe; n != nil {
@@ -228,24 +229,24 @@ func Evaluate(dev string, raw []byte) (check.Result, bool) {
 			bad(check.Critical, "alerte critique NVMe")
 		}
 		if n.MediaErrors > 0 {
-			bad(check.Warning, fmt.Sprintf("%d erreur(s) média", n.MediaErrors))
+			bad(check.Warning, fmt.Sprintf(i18n.T("%d erreur(s) média"), n.MediaErrors))
 		}
 		if n.PercentageUsed >= 90 {
-			bad(check.Warning, fmt.Sprintf("usure %d %%", n.PercentageUsed))
+			bad(check.Warning, fmt.Sprintf(i18n.T("usure %d %%"), n.PercentageUsed))
 		}
 	}
 	if t := r.Temperature.Current; t >= 60 {
-		bad(check.Warning, fmt.Sprintf("température élevée : %d °C", t))
+		bad(check.Warning, fmt.Sprintf(i18n.T("température élevée : %d °C"), t))
 	}
 
 	if len(problems) == 0 {
-		res.Message = "Disque en bonne santé"
+		res.Message = i18n.T("Disque en bonne santé")
 		if t := r.Temperature.Current; t > 0 {
 			res.Message += fmt.Sprintf(" · %d °C", t)
 			res.Value, res.Unit = float64(t), "°C"
 		}
 		if r.NVMe != nil {
-			res.Message += fmt.Sprintf(" · usure %d %%", r.NVMe.PercentageUsed)
+			res.Message += fmt.Sprintf(i18n.T(" · usure %d %%"), r.NVMe.PercentageUsed)
 		}
 	} else {
 		res.Message = problems[0]

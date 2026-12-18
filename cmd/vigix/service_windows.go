@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 const serviceName = "Vigix"
@@ -75,7 +77,7 @@ func runServiceCmd(args []string) int {
 	}
 	m, err := mgr.Connect()
 	if err != nil {
-		fmt.Println("✘ Accès au gestionnaire de services refusé : lance la commande en administrateur.")
+		fmt.Println(i18n.T("✘ Accès au gestionnaire de services refusé : lance la commande en administrateur."))
 		return 1
 	}
 	defer m.Disconnect()
@@ -89,16 +91,16 @@ func runServiceCmd(args []string) int {
 		}
 		if s, err := m.OpenService(serviceName); err == nil {
 			s.Close()
-			fmt.Println("✔ Le service Vigix existe déjà.")
+			fmt.Println(i18n.T("✔ Le service Vigix existe déjà."))
 			return 0
 		}
 		s, err := m.CreateService(serviceName, exe, mgr.Config{
 			DisplayName: "Vigix - supervision",
-			Description: "Agent de supervision Vigix : ressources, services, mises à jour, appareils du réseau.",
+			Description: i18n.T("Agent de supervision Vigix : ressources, services, mises à jour, appareils du réseau."),
 			StartType:   mgr.StartAutomatic,
 		})
 		if err != nil {
-			fmt.Println("✘ Création du service impossible :", err)
+			fmt.Println(i18n.T("✘ Création du service impossible :"), err)
 			return 1
 		}
 		defer s.Close()
@@ -109,33 +111,33 @@ func runServiceCmd(args []string) int {
 			{Type: mgr.ServiceRestart, Delay: 60 * time.Second},
 		}, 86400)
 		if err := s.Start(); err != nil {
-			fmt.Println("✘ Service créé mais non démarré :", err)
+			fmt.Println(i18n.T("✘ Service créé mais non démarré :"), err)
 			return 1
 		}
-		fmt.Println("✔ Service Vigix installé et démarré (démarrage automatique).")
-		fmt.Println("  Journal :", filepath.Join(filepath.Dir(defaultConfig), "vigix.log"))
+		fmt.Println(i18n.T("✔ Service Vigix installé et démarré (démarrage automatique)."))
+		fmt.Println(i18n.T("  Journal :"), filepath.Join(filepath.Dir(defaultConfig), "vigix.log"))
 		return 0
 
 	case "uninstall":
 		s, err := m.OpenService(serviceName)
 		if err != nil {
-			fmt.Println("✔ Aucun service Vigix installé.")
+			fmt.Println(i18n.T("✔ Aucun service Vigix installé."))
 			return 0
 		}
 		defer s.Close()
 		s.Control(svc.Stop)
 		time.Sleep(2 * time.Second)
 		if err := s.Delete(); err != nil {
-			fmt.Println("✘ Suppression impossible :", err)
+			fmt.Println(i18n.T("✘ Suppression impossible :"), err)
 			return 1
 		}
-		fmt.Println("✔ Service Vigix supprimé.")
+		fmt.Println(i18n.T("✔ Service Vigix supprimé."))
 		return 0
 
 	case "start", "stop", "restart", "status":
 		s, err := m.OpenService(serviceName)
 		if err != nil {
-			fmt.Println("✘ Service Vigix non installé : vigix service install")
+			fmt.Println(i18n.T("✘ Service Vigix non installé : vigix service install"))
 			return 1
 		}
 		defer s.Close()
@@ -154,9 +156,9 @@ func runServiceCmd(args []string) int {
 			fmt.Println("✘", err)
 			return 1
 		}
-		states := map[svc.State]string{svc.Running: "en marche", svc.Stopped: "arrêté",
-			svc.StartPending: "en démarrage", svc.StopPending: "en arrêt"}
-		fmt.Println("Service Vigix :", states[st.State])
+		states := map[svc.State]string{svc.Running: i18n.T("en marche"), svc.Stopped: i18n.T("arrêté"),
+			svc.StartPending: i18n.T("en démarrage"), svc.StopPending: i18n.T("en arrêt")}
+		fmt.Println(i18n.T("Service Vigix :"), states[st.State])
 		return 0
 	}
 	fmt.Println("usage : vigix service install|uninstall|start|stop|restart|status")

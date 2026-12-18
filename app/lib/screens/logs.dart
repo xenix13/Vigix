@@ -1011,7 +1011,7 @@ class _AlertCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        result.target,
+                        trTarget(result.target),
                         style: t.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 3),

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 var smartctlPaths = []string{"/usr/sbin/smartctl", "/usr/local/sbin/smartctl"}
@@ -33,6 +34,6 @@ func inContainer() bool {
 
 func native(context.Context) ([]check.Result, error) {
 	return []check.Result{{Check: "smart", Target: "Santé des disques", Time: time.Now(), Status: check.Unknown,
-		Message: "smartctl absent : installe smartmontools (sudo apt install smartmontools), " +
-			"la santé des disques apparaîtra au cycle suivant"}}, nil
+		Message: i18n.T("smartctl absent : installe smartmontools (sudo apt install smartmontools), ") +
+			i18n.T("la santé des disques apparaîtra au cycle suivant")}}, nil
 }

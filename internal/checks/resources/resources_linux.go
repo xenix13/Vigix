@@ -3,6 +3,7 @@ package resources
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 func supported() bool {
@@ -49,7 +51,7 @@ func readCPU() (idle, total uint64, err error) {
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	if !sc.Scan() {
-		return 0, 0, fmt.Errorf("/proc/stat vide")
+		return 0, 0, errors.New(i18n.T("/proc/stat vide"))
 	}
 	fields := strings.Fields(sc.Text())[1:] // user nice system idle iowait irq softirq steal...
 	for i, v := range fields {
@@ -79,7 +81,7 @@ func memPercent() (float64, error) {
 	}
 	total, avail := vals["MemTotal"], vals["MemAvailable"]
 	if total == 0 {
-		return 0, fmt.Errorf("MemTotal introuvable")
+		return 0, errors.New(i18n.T("MemTotal introuvable"))
 	}
 	return (total - avail) / total * 100, nil
 }
@@ -116,5 +118,5 @@ func load(now time.Time) (check.Result, bool) {
 	ratio := l1 / float64(runtime.NumCPU()) * 100
 	return check.Result{Check: "resources", Target: "charge", Value: l1,
 		Status:  check.Thresholds(ratio, 100, 200),
-		Message: fmt.Sprintf("Charge %s / %s / %s (%d cœurs)", f[0], f[1], f[2], runtime.NumCPU()), Time: now}, true
+		Message: fmt.Sprintf(i18n.T("Charge %s / %s / %s (%d cœurs)"), f[0], f[1], f[2], runtime.NumCPU()), Time: now}, true
 }

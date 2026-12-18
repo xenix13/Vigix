@@ -8,6 +8,8 @@ import (
 	"strconv"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/xenix13/vigix/internal/i18n"
 )
 
 // Les modifications faites depuis l'appli passent par l'arbre YAML du fichier,
@@ -26,7 +28,7 @@ func editFile(path string, fn func(root *yaml.Node) error) error {
 		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
 	}
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return errors.New("structure de la configuration inattendue")
+		return errors.New(i18n.T("structure de la configuration inattendue"))
 	}
 	if err := fn(doc.Content[0]); err != nil {
 		return err
@@ -41,7 +43,7 @@ func editFile(path string, fn func(root *yaml.Node) error) error {
 	// Vérifie que le résultat reste une configuration valide avant de remplacer le fichier.
 	var check Config
 	if err := yaml.Unmarshal(out.Bytes(), &check); err != nil {
-		return fmt.Errorf("modification refusée : %w", err)
+		return fmt.Errorf(i18n.T("modification refusée : %w"), err)
 	}
 	info, err := os.Stat(path)
 	mode := os.FileMode(0o600)
@@ -75,11 +77,11 @@ func SetMuted(path, key string, muted bool) error {
 			}
 			seq = &yaml.Node{Kind: yaml.SequenceNode}
 			root.Content = append(root.Content,
-				&yaml.Node{Kind: yaml.ScalarNode, Value: "muted", HeadComment: "Éléments sans alerte (réglés depuis l'appli Vigix)"},
+				&yaml.Node{Kind: yaml.ScalarNode, Value: "muted", HeadComment: i18n.T("Éléments sans alerte (réglés depuis l'appli Vigix)")},
 				seq)
 		}
 		if seq.Kind != yaml.SequenceNode {
-			return errors.New("« muted » doit être une liste")
+			return errors.New(i18n.T("« muted » doit être une liste"))
 		}
 		kept := seq.Content[:0]
 		found := false
@@ -106,7 +108,7 @@ func SetTargetAlert(path, name string, alert bool) error {
 	return editFile(path, func(root *yaml.Node) error {
 		seq, _ := mapValue(root, "targets")
 		if seq == nil || seq.Kind != yaml.SequenceNode {
-			return fmt.Errorf("aucune cible %q", name)
+			return fmt.Errorf(i18n.T("aucune cible %q"), name)
 		}
 		for _, item := range seq.Content {
 			n, _ := mapValue(item, "name")
@@ -125,7 +127,7 @@ func SetTargetAlert(path, name string, alert bool) error {
 				return nil
 			}
 		}
-		return fmt.Errorf("aucune cible %q", name)
+		return fmt.Errorf(i18n.T("aucune cible %q"), name)
 	})
 }
 
@@ -143,7 +145,7 @@ func EnsureAppPush(path string, topic, key string) (created bool, err error) {
 		key2 := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: s} }
 		root.Content = append(root.Content,
 			&yaml.Node{Kind: yaml.ScalarNode, Value: "app_push",
-				HeadComment: "Notifications chiffrées vers l'appli Vigix (canal et clé transmis par le QR code de « vigix pair »)"},
+				HeadComment: i18n.T("Notifications chiffrées vers l'appli Vigix (canal et clé transmis par le QR code de « vigix pair »)")},
 			&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 				key2("server"), str("https://ntfy.sh"),
 				key2("topic"), str(topic),
@@ -158,7 +160,7 @@ func EnsureAppPush(path string, topic, key string) (created bool, err error) {
 // (vue physique de la carte) ; parent vide : retire le lien.
 func SetUplink(path, node, parent string) error {
 	if node == "" || node == parent {
-		return fmt.Errorf("lien invalide")
+		return errors.New(i18n.T("lien invalide"))
 	}
 	return editFile(path, func(root *yaml.Node) error {
 		m, _ := mapValue(root, "map")
@@ -274,7 +276,7 @@ func SetTargetSNMP(path, name string, s *SNMP) error {
 	return editFile(path, func(root *yaml.Node) error {
 		seq, _ := mapValue(root, "targets")
 		if seq == nil || seq.Kind != yaml.SequenceNode {
-			return fmt.Errorf("aucune cible %q", name)
+			return fmt.Errorf(i18n.T("aucune cible %q"), name)
 		}
 		for _, item := range seq.Content {
 			n, _ := mapValue(item, "name")
@@ -299,7 +301,7 @@ func SetTargetSNMP(path, name string, s *SNMP) error {
 			item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "snmp"}, &node)
 			return nil
 		}
-		return fmt.Errorf("aucune cible %q", name)
+		return fmt.Errorf(i18n.T("aucune cible %q"), name)
 	})
 }
 
@@ -333,6 +335,25 @@ func SetLogCategories(path string, rules []LogCategory) error {
 		} else {
 			logs.Content = append(logs.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "categories"}, &n)
 		}
+		return nil
+	})
+}
+
+// SetLanguage enregistre la langue de l'agent (language: fr ou en).
+func SetLanguage(path, lang string) error {
+	return editFile(path, func(root *yaml.Node) error {
+		v, _ := mapValue(root, "language")
+		if v != nil {
+			v.Kind, v.Tag, v.Value, v.Style = yaml.ScalarNode, "", lang, 0
+			return nil
+		}
+		// Juste après « site », pour qu'on la voie en tête du fichier.
+		at := len(root.Content)
+		if _, i := mapValue(root, "site"); i >= 0 {
+			at = i + 2
+		}
+		kv := []*yaml.Node{{Kind: yaml.ScalarNode, Value: "language"}, {Kind: yaml.ScalarNode, Value: lang}}
+		root.Content = append(root.Content[:at], append(kv, root.Content[at:]...)...)
 		return nil
 	})
 }
