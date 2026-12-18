@@ -126,7 +126,11 @@ else
   info "Compilation de Vigix"
   [[ -f go.mod ]] || fail "Lance ce script depuis le dossier du dépôt Vigix ou d'un paquet de release."
   VERSION="$(git describe --tags --always 2>/dev/null || echo 0.1.0-dev)"
-  make build VERSION="$VERSION" >/dev/null
+  if [[ -z "${VIGIX_PUBLIC_KEY:-}" ]]; then
+    warn "Compilé sans VIGIX_PUBLIC_KEY : cet agent ne pourra pas se mettre à jour depuis l'appli."
+    warn "Pour un agent en service, installe plutôt le paquet d'une release (vigix-linux-*.tar.gz)."
+  fi
+  make build VERSION="$VERSION" VIGIX_PUBLIC_KEY="${VIGIX_PUBLIC_KEY:-}" >/dev/null
   install -m 0755 bin/vigix "$BIN_PATH"
 fi
 install -d -m 0755 /etc/vigix
