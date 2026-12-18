@@ -97,6 +97,7 @@ type Options struct {
 	Backups   *backups.Audit             // contrôle approfondi des sauvegardes
 	Reports   Reports                    // rapports mensuels
 	Events    *events.Log                // historique des incidents
+	SNMP      SNMP                       // équipements réseau interrogés en SNMP
 	Uplinks   func() map[string]string
 	SetUplink func(node, parent string) error
 	// ExtraToken : jeton supplémentaire accepté (celui de la pile, pour l'appli
@@ -191,6 +192,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	backupRoutes(mux, auth, opt)
 	reportRoutes(mux, auth, opt)
 	eventRoutes(mux, auth, opt)
+	snmpRoutes(mux, auth, opt)
 	forwardRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
@@ -257,7 +259,14 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 			if up == nil {
 				up = map[string]string{}
 			}
-			writeJSON(w, map[string]any{"uplinks": up})
+			// auto : branchements lus dans la table des adresses MAC des switchs (SNMP).
+			auto := map[string]any{}
+			if opt.SNMP != nil {
+				for n, l := range opt.SNMP.Uplinks() {
+					auto[n] = l
+				}
+			}
+			writeJSON(w, map[string]any{"uplinks": up, "auto": auto})
 		})))
 		mux.Handle("PUT /api/map/uplink", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req struct{ Node, Parent string }

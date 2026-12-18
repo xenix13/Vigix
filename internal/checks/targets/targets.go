@@ -39,6 +39,26 @@ func (t *Targets) SetAlert(name string, alert bool) bool {
 	return false
 }
 
+// SetSNMP change à chaud l'accès SNMP d'une cible ; faux si elle n'existe pas.
+func (t *Targets) SetSNMP(name string, s *config.SNMP) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := range t.List {
+		if t.List[i].Name == name {
+			t.List[i].SNMP = s
+			return true
+		}
+	}
+	return false
+}
+
+// Snapshot : copie de la liste des cibles (lue par le module SNMP).
+func (t *Targets) Snapshot() []config.Target {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]config.Target(nil), t.List...)
+}
+
 func New(list []config.Target) *Targets { return &Targets{List: list} }
 
 func (t *Targets) Name() string { return "cible" }
@@ -68,6 +88,9 @@ func (t *Targets) Run(ctx context.Context) ([]check.Result, error) {
 func probe(ctx context.Context, tg config.Target) check.Result {
 	r := check.Result{Check: "cible", Target: tg.Name, Time: time.Now(),
 		Labels: map[string]string{"address": tg.Address}}
+	if tg.SNMP != nil {
+		r.Labels["snmp"] = "on"
+	}
 	for k, v := range map[string]string{"role": tg.Role, "mac": strings.ToLower(tg.MAC), "vendor": tg.Vendor} {
 		if v != "" {
 			r.Labels[k] = v

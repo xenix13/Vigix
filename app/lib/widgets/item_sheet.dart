@@ -1,6 +1,7 @@
 import '../screens/logs.dart';
 import '../screens/history.dart';
 import '../screens/security.dart';
+import '../screens/snmp.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -115,6 +116,52 @@ class _ItemSheetState extends State<_ItemSheet> {
                     ),
                   ),
                 ),
+              ],
+              if (r.check == 'cible' || r.check == 'snmp') ...[
+                const SizedBox(height: 8),
+                if (r.check == 'snmp' || r.labels['snmp'] == 'on')
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        key: const Key('snmp-ports'),
+                        icon: const Icon(Icons.settings_ethernet, size: 18),
+                        label: const Text('Ports (SNMP)'),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => SnmpScreen(api: widget.ctrl.api, target: r.shortTarget),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          try {
+                            await widget.ctrl.api.disableSnmp(r.shortTarget);
+                            await widget.ctrl.refresh();
+                            messenger.showSnackBar(const SnackBar(content: Text('SNMP désactivé.')));
+                          } catch (e) {
+                            messenger.showSnackBar(SnackBar(content: Text('$e')));
+                          }
+                        },
+                        child: const Text('Désactiver le SNMP'),
+                      ),
+                    ],
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      key: const Key('snmp-enable'),
+                      icon: const Icon(Icons.settings_ethernet, size: 18),
+                      label: const Text('Activer le SNMP (switch, routeur, borne)'),
+                      onPressed: () async {
+                        if (await showSnmpDialog(context, widget.ctrl.api, r.shortTarget)) {
+                          await widget.ctrl.refresh();
+                        }
+                      },
+                    ),
+                  ),
               ],
               const SizedBox(height: 12),
               const Divider(),

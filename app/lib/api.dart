@@ -183,6 +183,19 @@ class VigixApi {
     await _call('PUT', '/api/logs/forward', payload: config?.toJson() ?? {'disabled': true}) as Map<String, dynamic>,
   );
 
+  /// Équipements interrogés en SNMP, avec leurs ports.
+  Future<List<SnmpDevice>> snmp({String? target}) async {
+    final q = target == null ? '' : '?target=${Uri.encodeQueryComponent(target)}';
+    final j = await _call('GET', '/api/snmp$q') as Map<String, dynamic>?;
+    return [for (final d in j?['devices'] as List<dynamic>? ?? []) SnmpDevice.fromJson(d as Map<String, dynamic>)];
+  }
+
+  /// Active (ou règle) le SNMP d'un appareil. v2c : communauté ; v3 : utilisateur et mots de passe.
+  Future<void> setSnmp(String target, Map<String, Object?> settings) =>
+      _call('PUT', '/api/snmp', payload: {'target': target, ...settings});
+
+  Future<void> disableSnmp(String target) => _call('PUT', '/api/snmp', payload: {'target': target, 'disable': true});
+
   /// Historique des incidents (jusqu'à 90 jours), du plus récent au plus ancien.
   Future<List<HistoryEvent>> events({int days = 30, String? target}) async {
     final q = 'days=$days${target == null ? '' : '&target=${Uri.encodeQueryComponent(target)}'}';
@@ -256,10 +269,17 @@ class VigixApi {
       _call('PUT', '/api/alerts', payload: {'check': r.check, 'target': r.target, 'alert': alert});
 
   /// Liens « branché sur » de la vue physique ; vide si l'agent est trop ancien.
+  /// Ceux indiqués à la main l'emportent sur ceux lus dans les switchs (SNMP).
   Future<Map<String, String>> uplinks() async {
     try {
       final j = await _call('GET', '/api/map') as Map<String, dynamic>?;
-      return ((j?['uplinks'] as Map<String, dynamic>?) ?? {}).map((k, v) => MapEntry(k, '$v'));
+      final manual = ((j?['uplinks'] as Map<String, dynamic>?) ?? {}).map((k, v) => MapEntry(k, '$v'));
+      final auto = (j?['auto'] as Map<String, dynamic>?) ?? {};
+      return {
+        for (final e in auto.entries)
+          if ((e.value as Map<String, dynamic>?)?['parent'] case final String p) e.key: p,
+        ...manual,
+      };
     } on VigixException catch (e) {
       if (e.unreachable) rethrow;
       return {};

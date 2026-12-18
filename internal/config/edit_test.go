@@ -166,3 +166,34 @@ func TestSetLocation(t *testing.T) {
 		t.Fatalf("non retiré : %+v", c.Flows)
 	}
 }
+
+func TestSetTargetSNMP(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vigix.yaml")
+	os.WriteFile(path, []byte("site: Test\ntargets:\n  - name: Switch\n    address: 192.168.1.2 # bureau\n"), 0o600)
+	if err := SetTargetSNMP(path, "Switch", &SNMP{Version: "2c", Community: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetTargetSNMP(path, "Switch", &SNMP{Version: "3", User: "vigix", AuthPass: "motdepasse1"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil || cfg.Targets[0].SNMP == nil || cfg.Targets[0].SNMP.User != "vigix" || cfg.Targets[0].SNMP.Community != "" {
+		t.Fatalf("%v %+v", err, cfg.Targets)
+	}
+	b, _ := os.ReadFile(path)
+	if strings.Count(string(b), "snmp:") != 1 || !strings.Contains(string(b), "# bureau") {
+		t.Fatalf("%s", b)
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("droits %v", fi.Mode())
+	}
+	if err := SetTargetSNMP(path, "Switch", nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "snmp") {
+		t.Fatalf("%s", b)
+	}
+	if SetTargetSNMP(path, "Inconnu", &SNMP{}) == nil {
+		t.Fatal("cible inconnue acceptée")
+	}
+}

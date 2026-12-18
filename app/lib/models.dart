@@ -1230,3 +1230,70 @@ class HistoryEvent {
   /// Nom affiché : « srv-web » pour « agent srv-web ».
   String get name => target.replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), '').replaceFirst(RegExp(r'^agent '), '');
 }
+
+/// Port d'un équipement interrogé en SNMP.
+class SnmpPort {
+  final int index;
+  final String name, alias;
+  final bool up, admin;
+  final int speedMbps;
+  final double inBps, outBps;
+  final int errors;
+  final List<String> macs, devices;
+
+  const SnmpPort({
+    required this.index,
+    required this.name,
+    this.alias = '',
+    this.up = false,
+    this.admin = true,
+    this.speedMbps = 0,
+    this.inBps = 0,
+    this.outBps = 0,
+    this.errors = 0,
+    this.macs = const [],
+    this.devices = const [],
+  });
+
+  factory SnmpPort.fromJson(Map<String, dynamic> j) => SnmpPort(
+    index: (j['index'] as num?)?.toInt() ?? 0,
+    name: j['name'] as String? ?? '',
+    alias: j['alias'] as String? ?? '',
+    up: j['up'] == true,
+    admin: j['admin'] != false,
+    speedMbps: (j['speed_mbps'] as num?)?.toInt() ?? 0,
+    inBps: (j['in_bps'] as num?)?.toDouble() ?? 0,
+    outBps: (j['out_bps'] as num?)?.toDouble() ?? 0,
+    errors: (j['errors'] as num?)?.toInt() ?? 0,
+    macs: [for (final m in j['macs'] as List<dynamic>? ?? []) '$m'],
+    devices: [for (final d in j['devices'] as List<dynamic>? ?? []) '$d'],
+  );
+
+  /// Occupation du port (0 à 1), d'après le plus chargé des deux sens.
+  double get load => speedMbps <= 0 ? 0 : ((inBps > outBps ? inBps : outBps) / (speedMbps * 1e6)).clamp(0, 1);
+}
+
+/// Équipement interrogé en SNMP : identité, durée de marche, ports.
+class SnmpDevice {
+  final String target, name, descr, error;
+  final int uptimeS;
+  final List<SnmpPort> ports;
+
+  const SnmpDevice({
+    required this.target,
+    this.name = '',
+    this.descr = '',
+    this.error = '',
+    this.uptimeS = 0,
+    this.ports = const [],
+  });
+
+  factory SnmpDevice.fromJson(Map<String, dynamic> j) => SnmpDevice(
+    target: j['target'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    descr: j['descr'] as String? ?? '',
+    error: j['error'] as String? ?? '',
+    uptimeS: (j['uptime_s'] as num?)?.toInt() ?? 0,
+    ports: [for (final p in j['ports'] as List<dynamic>? ?? []) SnmpPort.fromJson(p as Map<String, dynamic>)],
+  );
+}

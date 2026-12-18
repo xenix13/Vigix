@@ -207,6 +207,19 @@ type Target struct {
 	URLs    []string `yaml:"urls,omitempty"`  // pages HTTP(S) à vérifier
 	Timeout Duration `yaml:"timeout,omitempty"`
 	Alert   *bool    `yaml:"alert,omitempty"` // false : surveillé et affiché, mais jamais d'alerte
+	SNMP    *SNMP    `yaml:"snmp,omitempty"`  // équipement réseau interrogé en SNMP (ports, débits, adresses MAC)
+}
+
+// SNMP : accès en lecture seule à un switch, un routeur ou une borne.
+type SNMP struct {
+	Version   string `yaml:"version,omitempty"`    // "2c" (défaut) ou "3"
+	Community string `yaml:"community,omitempty"`  // v2c (défaut « public »)
+	User      string `yaml:"user,omitempty"`       // v3
+	AuthProto string `yaml:"auth_proto,omitempty"` // v3 : SHA (défaut), SHA256, MD5
+	AuthPass  string `yaml:"auth_pass,omitempty"`
+	PrivProto string `yaml:"priv_proto,omitempty"` // v3 : AES (défaut), DES ; vide sans mot de passe
+	PrivPass  string `yaml:"priv_pass,omitempty"`
+	Port      int    `yaml:"port,omitempty"` // défaut 161
 }
 
 // Alerts indique si la cible doit déclencher des alertes (oui par défaut).

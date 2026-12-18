@@ -28,9 +28,29 @@ func New() *Smart { return &Smart{} }
 
 func (s *Smart) Name() string { return "smart" }
 
+// smartctl : chemin de l'outil (PATH, ou dossier d'installation sous Windows).
+var smartctl = "smartctl"
+
+func findSmartctl() string {
+	if p, err := exec.LookPath("smartctl"); err == nil {
+		return p
+	}
+	for _, p := range smartctlPaths {
+		if _, err := exec.LookPath(p); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
+// Detect : smartctl présent, ou lecture native possible (Windows), ou machine
+// physique sans smartctl (on l'indique au lieu de se taire).
 func (s *Smart) Detect() bool {
-	_, err := exec.LookPath("smartctl")
-	return err == nil
+	if p := findSmartctl(); p != "" {
+		smartctl = p
+		return true
+	}
+	return nativeAvailable()
 }
 
 func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
@@ -40,7 +60,14 @@ func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
 		return s.cache, nil
 	}
 
-	out, err := exec.CommandContext(ctx, "smartctl", "--scan-open", "-j").Output()
+	if findSmartctl() == "" {
+		res, err := native(ctx)
+		if err == nil {
+			s.cache, s.last = res, time.Now()
+		}
+		return res, err
+	}
+	out, err := exec.CommandContext(ctx, smartctl, "--scan-open", "-j").Output()
 	if err != nil && len(out) == 0 {
 		return nil, fmt.Errorf("smartctl --scan-open : %w (droits root nécessaires)", err)
 	}
@@ -104,7 +131,7 @@ func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
 // read lance smartctl sur un disque ; -n standby : ne pas réveiller un disque
 // en veille (code de sortie 2 dans ce cas).
 func read(ctx context.Context, dev, typ string) []byte {
-	raw, _ := exec.CommandContext(ctx, "smartctl", "-a", "-j", "-n", "standby", "-d", typ, dev).Output()
+	raw, _ := exec.CommandContext(ctx, smartctl, "-a", "-j", "-n", "standby", "-d", typ, dev).Output()
 	return raw
 }
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/checks/hyperv"
+	"github.com/xenix13/vigix/internal/checks/snmp"
 	"github.com/xenix13/vigix/internal/checks/synology"
 	"github.com/xenix13/vigix/internal/diagnose"
 	"github.com/xenix13/vigix/internal/discover"
@@ -119,6 +120,7 @@ func runAgent(ctx context.Context, args []string) {
 	}
 
 	targetsMod := targets.New(cfg.Targets)
+	snmpMod := snmp.New(targetsMod.Snapshot)
 	muted := newMuteSet(cfg.Muted)
 	pmx, syn := proxmox.New(cfg.Proxmox), synology.New()
 	all := []check.Check{
@@ -130,6 +132,7 @@ func runAgent(ctx context.Context, args []string) {
 		updates.New(),
 		winsvc.New(cfg.Windows.IgnoreServices),
 		hyperv.New(),
+		snmpMod,
 		targetsMod,
 		hostinfo.New(),
 	}
@@ -298,6 +301,7 @@ func runAgent(ctx context.Context, args []string) {
 			opts.Backups = audit
 			opts.Reports = monthly
 			opts.Events = incidents
+			opts.SNMP = &snmpCtl{Poller: snmpMod, path: *cfgPath, targets: targetsMod}
 			opts.SetUplink = func(node, parent string) error {
 				if err := pl.readOnly(); err != nil {
 					return err

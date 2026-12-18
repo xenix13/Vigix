@@ -71,7 +71,15 @@ class Demo {
       return {'alert': body['alert']};
     }
     if (path == '/api/status') return _status();
-    if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
+    if (path == '/api/map') {
+      return {
+        'uplinks': Map.of(_uplinks),
+        'auto': {
+          'Imprimante': {'parent': 'Switch bureau', 'port': 'port 5'},
+        },
+      };
+    }
+    if (path.split('?').first == '/api/snmp') return _snmp();
     if (path == '/api/backups') return _backups();
     if (path.split('?').first == '/api/events') return _events();
     if (path == '/api/reports') return _reportsList();
@@ -240,7 +248,17 @@ class Demo {
         '00:24:d4:aa:00:01',
         'Freebox',
       ),
-      _dev('Switch bureau', 'ok', 'Joignable (1.9 ms)', 'Switch', '192.168.1.3', '28:80:88:00:00:03', 'Netgear'),
+      _r('cible', 'Switch bureau', 'ok', 'Joignable (1.9 ms)', null, {
+        'role': 'Switch',
+        'address': '192.168.1.3',
+        'mac': '28:80:88:00:00:03',
+        'vendor': 'Netgear',
+        'snmp': 'on',
+      }),
+      _r('snmp', 'Switch bureau', 'ok', '6/8 ports actifs · ↓ 84 Mb/s ↑ 12 Mb/s · en marche depuis 41 j', null, {
+        'kind': 'snmp',
+        'address': '192.168.1.3',
+      }),
       _dev(
         'Borne Wi-Fi salon',
         'ok',
@@ -607,6 +625,51 @@ Map<String, dynamic> _events() {
         const Duration(days: 3, hours: 2),
         const Duration(days: 3, hours: 1, minutes: 50),
       ),
+    ],
+  };
+}
+
+/// Démo : ports du switch du bureau, lus en SNMP.
+Map<String, dynamic> _snmp() {
+  Map<String, dynamic> port(
+    int i, {
+    bool up = true,
+    double inM = 0,
+    double outM = 0,
+    List<String> devices = const [],
+    int macs = 0,
+    int errors = 0,
+    int speed = 1000,
+  }) => {
+    'index': i,
+    'name': 'port $i',
+    'up': up,
+    'admin': true,
+    'speed_mbps': up ? speed : 0,
+    'in_bps': inM * 1e6,
+    'out_bps': outM * 1e6,
+    'errors': errors,
+    'macs': [for (var k = 0; k < (macs > 0 ? macs : devices.length); k++) '02:00:00:00:0$i:0$k'],
+    'devices': devices,
+  };
+  return {
+    'devices': [
+      {
+        'target': 'Switch bureau',
+        'name': 'GS308E',
+        'descr': 'Netgear GS308E 8-port Gigabit',
+        'uptime_s': 41 * 86400,
+        'ports': [
+          port(1, inM: 62, outM: 8, macs: 14, devices: []),
+          port(2, inM: 18, outM: 3, devices: ['NAS Synology']),
+          port(3, inM: 1.2, outM: .4, devices: ['Poste de Marc']),
+          port(4, inM: 2, outM: .5, macs: 6),
+          port(5, inM: .1, outM: .02, devices: ['Imprimante'], speed: 100, errors: 3),
+          port(6, inM: .6, outM: .1, devices: ['pve']),
+          port(7, up: false),
+          port(8, up: false),
+        ],
+      },
     ],
   };
 }

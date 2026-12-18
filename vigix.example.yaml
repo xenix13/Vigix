@@ -78,6 +78,16 @@ targets:
     urls: ["https://192.168.1.40:5001"]
     timeout: 5s
 
+  # SNMP (lecture seule) sur un switch, un routeur ou une borne : état et débit de
+  # chaque port, erreurs, redémarrages, et appareils branchés sur chaque port
+  # (placés tout seuls sur la carte). Réglable depuis l'appli (fiche de l'appareil).
+  - name: "Switch bureau"
+    address: 192.168.1.3
+    snmp:
+      community: "public"        # v2c
+  # SNMPv3 :
+  #   snmp: { version: "3", user: "vigix", auth_proto: SHA, auth_pass: "…", priv_pass: "…" }
+
   # Surveillé et affiché, mais jamais d'alerte (PC, téléphone, tablette...).
   - name: "PC de Julie"
     address: 192.168.1.60

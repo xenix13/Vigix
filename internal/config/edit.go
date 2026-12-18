@@ -268,3 +268,37 @@ func SetLocation(path, loc, name string) error {
 		return nil
 	})
 }
+
+// SetTargetSNMP active (s non nil) ou retire le SNMP d'une cible.
+func SetTargetSNMP(path, name string, s *SNMP) error {
+	return editFile(path, func(root *yaml.Node) error {
+		seq, _ := mapValue(root, "targets")
+		if seq == nil || seq.Kind != yaml.SequenceNode {
+			return fmt.Errorf("aucune cible %q", name)
+		}
+		for _, item := range seq.Content {
+			n, _ := mapValue(item, "name")
+			a, _ := mapValue(item, "address")
+			if !((n != nil && n.Value == name) || (n == nil && a != nil && a.Value == name)) {
+				continue
+			}
+			// On retire l'ancienne section, puis on écrit la nouvelle.
+			for i := 0; i+1 < len(item.Content); i += 2 {
+				if item.Content[i].Value == "snmp" {
+					item.Content = append(item.Content[:i], item.Content[i+2:]...)
+					break
+				}
+			}
+			if s == nil {
+				return nil
+			}
+			var node yaml.Node
+			if err := node.Encode(s); err != nil {
+				return err
+			}
+			item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "snmp"}, &node)
+			return nil
+		}
+		return fmt.Errorf("aucune cible %q", name)
+	})
+}

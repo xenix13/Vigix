@@ -6,6 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/go-pdf/fpdf v0.9.0
+	github.com/gosnmp/gosnmp v1.47.0
 	github.com/maxmind/mmdbwriter v1.2.0
 	github.com/oschwald/maxminddb-golang/v2 v2.9.1
 	github.com/pion/ice/v4 v4.4.9
