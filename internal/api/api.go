@@ -342,6 +342,10 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	//	POST /api/update/self   cet agent se met à jour (demandé par le maître, jeton propre)
 	if up := opt.Update; up != nil {
 		mux.Handle("GET /api/update", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// ?refresh=1 : redemander à GitHub la dernière version (écran ouvert par l'utilisateur).
+			if rf, ok := up.(interface{ Refresh() }); ok && r.URL.Query().Get("refresh") == "1" {
+				rf.Refresh()
+			}
 			writeJSON(w, up.View(r.Context()))
 		})))
 		mux.Handle("POST /api/update", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

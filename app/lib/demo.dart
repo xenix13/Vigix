@@ -105,7 +105,7 @@ class Demo {
       };
     }
     if (path == '/api/stack') return _stack();
-    if (path == '/api/update') {
+    if (path.split('?').first == '/api/update') {
       if (method == 'POST') _updated = true;
       return _update();
     }

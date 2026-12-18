@@ -33,7 +33,7 @@ class _AgentsViewState extends State<AgentsView> {
   Future<void> _load() async {
     try {
       final st = await _api.stack();
-      final up = await _api.updates();
+      final up = await _api.updates(refresh: true); // écran ouvert : version publiée à jour
       List<Member> a;
       try {
         a = await _api.agents();

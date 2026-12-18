@@ -44,7 +44,7 @@ class _AboutScreenState extends State<AboutScreen> {
       final rel = await latestRelease();
       AgentUpdates? ag;
       try {
-        ag = await widget.api?.updates();
+        ag = await widget.api?.updates(refresh: true);
       } catch (_) {
         ag = null; // hub injoignable : seule l'appli est proposée
       }
@@ -253,7 +253,7 @@ class _AboutScreenState extends State<AboutScreen> {
           const SizedBox(height: 12),
           Text(
             'Chaque version est signée : l\'appli vérifie la signature et l\'empreinte du fichier avant de l\'installer. '
-            'Les agents se mettent à jour depuis l\'onglet Pile.',
+            'Les agents se mettent à jour depuis le menu : Agents et mises à jour.',
             style: t.bodySmall?.copyWith(color: Vx.muted),
           ),
         ],

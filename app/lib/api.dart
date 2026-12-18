@@ -322,9 +322,11 @@ class VigixApi {
   }
 
   /// Versions des agents et dernière version publiée ; null si l'agent est trop ancien.
-  Future<AgentUpdates?> updates() async {
+  /// [refresh] : l'agent redemande la dernière version publiée au lieu de sa mémoire
+  /// (30 min), au plus une fois par minute.
+  Future<AgentUpdates?> updates({bool refresh = false}) async {
     try {
-      final j = await _call('GET', '/api/update') as Map<String, dynamic>?;
+      final j = await _call('GET', refresh ? '/api/update?refresh=1' : '/api/update') as Map<String, dynamic>?;
       return j == null ? null : AgentUpdates.fromJson(j);
     } on VigixException catch (e) {
       if (e.unreachable) rethrow;

@@ -71,6 +71,16 @@ func (u *updater) Latest(ctx context.Context) (*update.Release, error) {
 	return r, nil
 }
 
+// Refresh oublie la dernière version connue pour la redemander, au plus une
+// fois par minute (limite d'appels de GitHub sans compte : 60 par heure).
+func (u *updater) Refresh() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if time.Since(u.checked) >= time.Minute {
+		u.latest = nil
+	}
+}
+
 // memberInfo : version d'un agent de la pile.
 func memberInfo(ctx context.Context, m federation.Member) (api.Info, error) {
 	var info api.Info
