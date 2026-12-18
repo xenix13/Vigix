@@ -20,7 +20,9 @@ type Notifier interface {
 // Notification est un message à envoyer.
 type Notification struct {
 	Site     string
+	Check    string
 	Target   string
+	Since    time.Time // début du problème (première collecte dans cet état) ou heure du retour
 	Title    string
 	Message  string
 	Status   check.Status
@@ -36,6 +38,7 @@ type Notification struct {
 type Tracker struct {
 	After int
 	Site  string // préfixe des titres, ex. « [Boulangerie Martin] »
+	Now   func() time.Time
 
 	mu    sync.Mutex
 	seen  bool
@@ -46,13 +49,14 @@ type entry struct {
 	notified check.Status // dernier état annoncé (ou de référence)
 	pending  check.Status // état candidat
 	count    int          // collectes consécutives dans pending
+	since    time.Time    // première collecte dans pending
 }
 
 func NewTracker(after int) *Tracker {
 	if after < 1 {
 		after = 1
 	}
-	return &Tracker{After: after, state: map[string]*entry{}}
+	return &Tracker{After: after, Now: time.Now, state: map[string]*entry{}}
 }
 
 // Update traite une collecte et renvoie les notifications à envoyer.
@@ -60,6 +64,10 @@ func (t *Tracker) Update(results []check.Result) []Notification {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var out []Notification
+	now := time.Now()
+	if t.Now != nil {
+		now = t.Now()
+	}
 	first := !t.seen
 	t.seen = true
 
@@ -81,7 +89,7 @@ func (t *Tracker) Update(results []check.Result) []Notification {
 			continue
 		}
 		if r.Status != e.pending {
-			e.pending, e.count = r.Status, 0
+			e.pending, e.count, e.since = r.Status, 0, now
 		}
 		e.count++
 
@@ -89,14 +97,17 @@ func (t *Tracker) Update(results []check.Result) []Notification {
 		if !recovery && e.count < t.After {
 			continue
 		}
+		since := e.since
 		e.notified, e.pending, e.count = r.Status, "", 0
-		out = append(out, build(r, recovery, t.Site))
+		n := build(r, recovery, t.Site)
+		n.Since = since
+		out = append(out, n)
 	}
 	return out
 }
 
 func build(r check.Result, recovery bool, site string) (n Notification) {
-	n = Notification{Site: site, Target: r.Target, Status: r.Status, Recovery: recovery, Message: r.Message}
+	n = Notification{Site: site, Check: r.Check, Target: r.Target, Status: r.Status, Recovery: recovery, Message: r.Message}
 	defer func() {
 		if site != "" {
 			n.Title = "[" + site + "] " + n.Title

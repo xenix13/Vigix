@@ -1195,3 +1195,37 @@ class ReportSummary {
     );
   }
 }
+
+/// Incident de l'historique : une alerte, de son début réel à son retour à la normale.
+class HistoryEvent {
+  final String check;
+  final String target;
+  final Status status; // le pire état atteint
+  final String message;
+  final DateTime start;
+  final DateTime? end; // vide : en cours
+
+  const HistoryEvent({
+    required this.check,
+    required this.target,
+    required this.status,
+    this.message = '',
+    required this.start,
+    this.end,
+  });
+
+  factory HistoryEvent.fromJson(Map<String, dynamic> j) => HistoryEvent(
+    check: j['check'] as String? ?? '',
+    target: j['target'] as String? ?? '',
+    status: Status.parse(j['status'] as String?),
+    message: j['message'] as String? ?? '',
+    start: DateTime.tryParse(j['start'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+    end: DateTime.tryParse(j['end'] as String? ?? '')?.toLocal(),
+  );
+
+  bool get ongoing => end == null;
+  Duration get duration => (end ?? DateTime.now()).difference(start);
+
+  /// Nom affiché : « srv-web » pour « agent srv-web ».
+  String get name => target.replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), '').replaceFirst(RegExp(r'^agent '), '');
+}

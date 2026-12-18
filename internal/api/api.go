@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"github.com/xenix13/vigix/internal/backups"
 	"github.com/xenix13/vigix/internal/diagnose"
+	"github.com/xenix13/vigix/internal/events"
 	"io"
 	"net/http"
 	"os"
@@ -95,6 +96,7 @@ type Options struct {
 	Diagnose  func() []diagnose.Incident // pannes en cours, expliquées
 	Backups   *backups.Audit             // contrôle approfondi des sauvegardes
 	Reports   Reports                    // rapports mensuels
+	Events    *events.Log                // historique des incidents
 	Uplinks   func() map[string]string
 	SetUplink func(node, parent string) error
 	// ExtraToken : jeton supplémentaire accepté (celui de la pile, pour l'appli
@@ -188,6 +190,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	diagnosticRoutes(mux, auth, opt)
 	backupRoutes(mux, auth, opt)
 	reportRoutes(mux, auth, opt)
+	eventRoutes(mux, auth, opt)
 	forwardRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>

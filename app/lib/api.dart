@@ -183,6 +183,13 @@ class VigixApi {
     await _call('PUT', '/api/logs/forward', payload: config?.toJson() ?? {'disabled': true}) as Map<String, dynamic>,
   );
 
+  /// Historique des incidents (jusqu'à 90 jours), du plus récent au plus ancien.
+  Future<List<HistoryEvent>> events({int days = 30, String? target}) async {
+    final q = 'days=$days${target == null ? '' : '&target=${Uri.encodeQueryComponent(target)}'}';
+    final j = await _call('GET', '/api/events?$q') as Map<String, dynamic>?;
+    return [for (final e in j?['events'] as List<dynamic>? ?? []) HistoryEvent.fromJson(e as Map<String, dynamic>)];
+  }
+
   /// Pannes en cours avec leur cause probable (vide si tout répond).
   Future<List<Incident>> diagnostic() async {
     final j = await _call('GET', '/api/diagnostic') as Map<String, dynamic>?;

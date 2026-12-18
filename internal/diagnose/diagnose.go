@@ -66,7 +66,8 @@ func (e *Engine) Observe(results []check.Result) {
 	defer e.mu.Unlock()
 	down := map[string]bool{}
 	for _, r := range results {
-		if !reachChecks[r.Check] {
+		// Seulement les éléments surveillés : un poste ou un téléphone éteint n'est pas une panne.
+		if !reachChecks[r.Check] || r.Labels[check.LabelNoAlert] == "true" {
 			continue
 		}
 		n := node(r)

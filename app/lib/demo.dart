@@ -73,6 +73,7 @@ class Demo {
     if (path == '/api/status') return _status();
     if (path == '/api/map') return {'uplinks': Map.of(_uplinks)};
     if (path == '/api/backups') return _backups();
+    if (path.split('?').first == '/api/events') return _events();
     if (path == '/api/reports') return _reportsList();
     if (path.startsWith('/api/reports/') && path.endsWith('/send')) {
       return {'sent': DateTime.now().toUtc().toIso8601String()};
@@ -563,6 +564,49 @@ Map<String, dynamic> _report(String month) {
     ],
     'updates': [
       {'host': 'srv-web', 'message': '14 mises à jour, dont 3 de sécurité'},
+    ],
+  };
+}
+
+/// Démo : historique des incidents.
+Map<String, dynamic> _events() {
+  final now = DateTime.now();
+  String at(Duration ago) => now.subtract(ago).toUtc().toIso8601String();
+  Map<String, dynamic> ev(String check, String target, String status, String msg, Duration start, Duration? end) => {
+    'check': check,
+    'target': target,
+    'status': status,
+    'message': msg,
+    'start': at(start),
+    if (end != null) 'end': at(end),
+  };
+  return {
+    'events': [
+      ev('cible', 'NAS Synology', 'critical', 'Ne répond plus au ping', const Duration(minutes: 7), null),
+      ev(
+        'agent',
+        'agent srv-web',
+        'critical',
+        'Agent injoignable depuis le hub',
+        const Duration(hours: 5, minutes: 12),
+        const Duration(hours: 4, minutes: 39),
+      ),
+      ev(
+        'ressources',
+        'srv-web disque /',
+        'warning',
+        'Disque / utilisé à 91 %',
+        const Duration(days: 1, hours: 3),
+        const Duration(days: 1, hours: 1),
+      ),
+      ev(
+        'cible',
+        'Borne Wi-Fi étage',
+        'critical',
+        'Ne répond plus au ping',
+        const Duration(days: 3, hours: 2),
+        const Duration(days: 3, hours: 1, minutes: 50),
+      ),
     ],
   };
 }

@@ -1,4 +1,5 @@
 import '../screens/logs.dart';
+import '../screens/history.dart';
 import '../screens/security.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -120,14 +121,25 @@ class _ItemSheetState extends State<_ItemSheet> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: Icon(_alert ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
-                title: const Text('Recevoir des alertes'),
+                title: const Text('Surveiller : alertes et diagnostic'),
                 subtitle: Text(
-                  _alert
-                      ? 'Une panne de cet élément t\'est envoyée et apparaît dans « À traiter ».'
-                      : 'Toujours surveillé et affiché, mais jamais d\'alerte (pratique pour un téléphone ou un PC).',
+                  _alert ? 'Une panne t\'est envoyée, apparaît dans « À traiter », le Diagnostic et l\'Historique.' : 'Seulement affiché : ni alerte, ni diagnostic, ni historique (pratique pour un poste ou un téléphone).',
                 ),
                 value: _alert,
                 onChanged: _saving ? null : _setAlert,
+              ),
+              ListTile(
+                key: const Key('item-history'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history),
+                title: const Text('Historique de cet élément'),
+                subtitle: const Text('Coupures et alertes des 90 derniers jours'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => HistoryScreen(api: widget.ctrl.api, target: r.target, title: r.shortTarget),
+                  ),
+                ),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -151,6 +163,7 @@ Future<void> showCustomizeSheet(BuildContext context, SiteController ctrl) {
     'indicateurs': ('Indicateurs', 'Nombre de machines et d\'appareils en ligne'),
     'epingles': ('Épinglés', 'Les éléments que tu as épinglés'),
     'a_traiter': ('À traiter', 'Problèmes qui déclenchent des alertes'),
+    'historique': ('Historique', 'Derniers incidents : coupures et alertes, avec leurs heures'),
     'machines': ('Hôtes', 'Cartes des hôtes avec CPU et RAM'),
   };
   return showModalBottomSheet(

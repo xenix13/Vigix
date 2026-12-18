@@ -94,7 +94,7 @@ void main() {
   });
 
   testWidgets('tableau de bord en démo : résumé, problèmes, machines', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(420, 2400));
+    await tester.binding.setSurfaceSize(const Size(420, 3200));
     final ctrl = SiteController(demoSite());
     addTearDown(ctrl.dispose);
     final opened = <int>[];
@@ -117,6 +117,7 @@ void main() {
     expect(find.text('À traiter'), findsOneWidget);
     expect(find.text('nextcloud'), findsOneWidget);
     expect(find.text('srv-docker'), findsOneWidget);
+    expect(find.text('Historique'), findsOneWidget); // derniers incidents, avant les hôtes
     expect(find.text('Appareils'), findsOneWidget);
     expect(find.text('7/9'), findsOneWidget); // appareils en ligne
   });

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/xenix13/vigix/internal/check"
 )
@@ -74,5 +75,26 @@ func TestNtfy(t *testing.T) {
 	}
 	if title != "🔴 NAS : problème critique" || prio != "5" || body != "Injoignable" {
 		t.Fatalf("reçu title=%q priority=%q body=%q", title, prio, body)
+	}
+}
+
+func TestSinceIsFirstBadCollection(t *testing.T) {
+	now := time.Date(2026, 12, 18, 14, 0, 0, 0, time.UTC)
+	tr := NewTracker(3)
+	tr.Now = func() time.Time { return now }
+	r := func(s check.Status) []check.Result { return []check.Result{{Check: "cible", Target: "NAS", Status: s}} }
+	tr.Update(r(check.OK))
+	first := now.Add(time.Minute)
+	var got []Notification
+	for i := 1; i <= 3; i++ {
+		now = now.Add(time.Minute)
+		got = tr.Update(r(check.Critical))
+	}
+	if len(got) != 1 || !got[0].Since.Equal(first) || got[0].Check != "cible" {
+		t.Fatalf("%+v", got)
+	}
+	now = now.Add(time.Minute)
+	if got = tr.Update(r(check.OK)); len(got) != 1 || !got[0].Recovery || !got[0].Since.Equal(now) {
+		t.Fatalf("%+v", got)
 	}
 }

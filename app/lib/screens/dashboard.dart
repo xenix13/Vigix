@@ -4,6 +4,7 @@ import 'security.dart';
 
 import '../api.dart';
 import '../models.dart';
+import 'history.dart';
 import '../site_controller.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -41,7 +42,10 @@ class DashboardView extends StatelessWidget {
             children: [
               if (ctrl.error != null) StaleBanner(error: ctrl.error!),
               _Summary(status: status, fetchedAt: ctrl.fetchedAt),
-              if (status.results.any((r) => r.status == Status.critical && const {'cible', 'agent'}.contains(r.check)))
+              // Diagnostic : seulement les éléments surveillés (alertes activées dans leur fiche).
+              if (status.results.any(
+                (r) => r.status == Status.critical && !r.muted && const {'cible', 'agent'}.contains(r.check),
+              ))
                 _Diagnostic(ctrl: ctrl, stamp: ctrl.fetchedAt),
               if (show('indicateurs')) ...[
                 const SizedBox(height: 12),
@@ -166,6 +170,7 @@ class DashboardView extends StatelessWidget {
                     ),
                   ),
               ],
+              if (show('historique')) HistoryPreview(api: ctrl.api, stamp: ctrl.fetchedAt),
               if (show('machines')) ...[
                 const SectionTitle('Hôtes', trailing: 'dernière heure'),
                 for (final m in machines) MachineCard(machine: m, ctrl: ctrl),

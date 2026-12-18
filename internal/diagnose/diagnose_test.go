@@ -77,3 +77,12 @@ func TestLogPruning(t *testing.T) {
 		t.Fatalf("journaux retenus : %+v", e.recent)
 	}
 }
+
+func TestUnwatchedIgnored(t *testing.T) {
+	e := New(nil)
+	e.Observe([]check.Result{{Check: "cible", Target: "PC-compta", Status: check.Critical,
+		Labels: map[string]string{check.LabelNoAlert: "true"}}})
+	if len(e.Incidents()) != 0 || e.Explain("PC-compta") != "" {
+		t.Fatal("un poste non surveillé ne doit pas apparaître dans le diagnostic")
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/xenix13/vigix/internal/checks/synology"
 	"github.com/xenix13/vigix/internal/diagnose"
 	"github.com/xenix13/vigix/internal/discover"
+	"github.com/xenix13/vigix/internal/events"
 	"github.com/xenix13/vigix/internal/geo"
 	"github.com/xenix13/vigix/internal/license"
 	"github.com/xenix13/vigix/internal/logs"
@@ -183,7 +184,8 @@ func runAgent(ctx context.Context, args []string) {
 	}
 	tracker := alert.NewTracker(cfg.AlertAfter)
 	tracker.Site = cfg.Site
-	diag := diagnose.New(nil) // cause probable des pannes (offres payantes)
+	incidents := events.New(filepath.Join(filepath.Dir(*cfgPath), "events.json")) // incidents, 90 jours
+	diag := diagnose.New(nil)                                                   // cause probable des pannes (offres payantes)
 	diag.Uplinks = func() map[string]string { return cfg.Map.Uplinks }
 	// Registre du mois pour le rapport mensuel (offre Entreprise).
 	rec := report.NewRecorder(filepath.Join(filepath.Dir(*cfgPath), "reports"), cfg.Site)
@@ -293,6 +295,7 @@ func runAgent(ctx context.Context, args []string) {
 			opts.Diagnose = diag.Incidents
 			opts.Backups = audit
 			opts.Reports = monthly
+			opts.Events = incidents
 			opts.SetUplink = func(node, parent string) error {
 				if err := pl.readOnly(); err != nil {
 					return err
@@ -347,6 +350,7 @@ func runAgent(ctx context.Context, args []string) {
 					n.Message = strings.TrimSpace("💡 " + d + "\n" + n.Message)
 				}
 			}
+			incidents.Record(n)
 			if managed {
 				log.Printf("alerte (envoyée par le hub) : %s — %s", n.Title, n.Message)
 				continue

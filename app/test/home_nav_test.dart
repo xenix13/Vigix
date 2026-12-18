@@ -116,4 +116,25 @@ void main() {
     await settle(tester);
     expect(find.textContaining('envoyé par e-mail.'), findsOneWidget);
   });
+
+  testWidgets('historique : aperçu sur l\'accueil, coupures avec leurs heures', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SiteStore();
+    await store.load();
+    await store.add(demoSite());
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
+    await settle(tester);
+
+    await tester.scrollUntilVisible(find.byKey(const Key('history-all')), 300, scrollable: find.byType(Scrollable).first);
+    await settle(tester);
+    expect(find.textContaining('En cours depuis'), findsOneWidget); // le NAS de la démo
+    await tester.tap(find.byKey(const Key('history-all')));
+    await settle(tester);
+    expect(find.text('Historique'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Coupure de \d\d h \d\d à \d\d h \d\d · 33 min')), findsOneWidget);
+    expect(find.textContaining('coupures ('), findsOneWidget);
+  });
 }
