@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 type HyperV struct{}
@@ -45,7 +46,7 @@ func (h *HyperV) Run(ctx context.Context) ([]check.Result, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil {
+	if err := selfstat.Run(cmd); err != nil {
 		msg := strings.TrimSpace(errb.String())
 		if strings.Contains(strings.ToLower(msg), "permission") || strings.Contains(strings.ToLower(msg), "autoris") {
 			msg = "droits insuffisants : l'agent doit tourner en service (compte Système) ou dans le groupe « Administrateurs Hyper-V »"

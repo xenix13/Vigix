@@ -33,6 +33,7 @@ import (
 	"github.com/xenix13/vigix/internal/alert"
 	"github.com/xenix13/vigix/internal/api"
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/checks/agentself"
 	"github.com/xenix13/vigix/internal/checks/docker"
 	"github.com/xenix13/vigix/internal/checks/hostinfo"
 	"github.com/xenix13/vigix/internal/checks/proxmox"
@@ -135,6 +136,7 @@ func runAgent(ctx context.Context, args []string) {
 		snmpMod,
 		targetsMod,
 		hostinfo.New(),
+		agentself.New(),
 	}
 	// Contrôle approfondi des sauvegardes (offre Entreprise : le hub filtre selon l'offre).
 	var audit *backups.Audit

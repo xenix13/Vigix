@@ -17,6 +17,7 @@ String moduleName(String check) => switch (check) {
   'cible' => 'Appareils',
   'journaux' => 'Journaux',
   'protect' => 'Sécurité du réseau',
+  'vigix' => 'Agent Vigix (sa propre consommation)',
   _ => check,
 };
 
@@ -31,6 +32,7 @@ IconData moduleIcon(String check) => switch (check) {
   'services' => Icons.settings_applications_outlined,
   'journaux' => Icons.receipt_long_outlined,
   'protect' => Icons.shield_outlined,
+  'vigix' => Icons.eco_outlined,
   _ => Icons.circle_outlined,
 };
 

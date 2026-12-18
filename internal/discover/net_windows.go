@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 var (
@@ -14,7 +16,7 @@ var (
 // readARP lit la table ARP avec « arp -a » (adresses MAC au format aa-bb-cc-...).
 func readARP() map[string]string {
 	out := map[string]string{}
-	b, err := exec.Command("arp", "-a").Output()
+	b, err := selfstat.Output(exec.Command("arp", "-a"))
 	if err != nil {
 		return out
 	}
@@ -31,7 +33,7 @@ func readARP() map[string]string {
 
 // defaultGateway lit la route par défaut avec « route print ».
 func defaultGateway() string {
-	b, err := exec.Command("route", "print", "-4", "0.0.0.0").Output()
+	b, err := selfstat.Output(exec.Command("route", "print", "-4", "0.0.0.0"))
 	if err != nil {
 		return ""
 	}

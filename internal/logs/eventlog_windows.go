@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 // FollowEventLog relève toutes les 10 s les nouveaux événements des journaux
@@ -36,7 +38,7 @@ func FollowEventLog(ctx context.Context, dir string, channels []string, s *Store
 			}
 			cmd := exec.CommandContext(ctx, "wevtutil", args...)
 			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-			out, err := cmd.Output()
+			out, err := selfstat.Output(cmd)
 			if err != nil {
 				if !warned[ch] && ctx.Err() == nil {
 					logf("journaux : lecture du journal Windows %s impossible : %v", ch, err)

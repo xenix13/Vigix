@@ -248,6 +248,13 @@ class Demo {
       _r('smart', 'WDC WD40EFRX (/dev/sda)', 'ok', 'Disque en bonne santé · 34 °C'),
       _r('smart', 'Samsung 980 (/dev/nvme0)', 'ok', 'Disque en bonne santé · 41 °C · usure 7 %'),
       _r('mises à jour', 'hôte pve', 'warning', '14 mise(s) à jour dont 3 de sécurité'),
+      _r(
+        'vigix',
+        'processeur',
+        'ok',
+        "0,9 % d'un cœur (agent 0,4 %, commandes 0,5 %) · ping 0,4 %, smartctl 0,1 % · moyenne depuis le démarrage 1,1 %",
+      ),
+      _r('vigix', 'mémoire', 'ok', "46 Mo utilisés par l'agent"),
       _dev(
         'Box internet',
         'ok',
@@ -353,6 +360,8 @@ class Demo {
       {'check': 'resources', 'target': 'cpu', 'unit': '%', 'points': curve(14, 6, 900, 0.3, 38)},
       {'check': 'resources', 'target': 'ram', 'unit': '%', 'points': curve(61, 3, 2400, 1.1)},
       {'check': 'resources', 'target': 'disque /', 'unit': '%', 'points': curve(42, 0.4, 9000, 0.2)},
+      {'check': 'vigix', 'target': 'processeur', 'unit': '%', 'points': curve(1, 0.4, 900, 0.05)},
+      {'check': 'vigix', 'target': 'mémoire', 'unit': 'Mo', 'points': curve(46, 2, 3000, 0.5)},
       {'check': 'smart', 'target': 'WDC WD40EFRX (/dev/sda)', 'unit': '°C', 'points': curve(34, 1.5, 3000, 0.7)},
       {'check': 'cible', 'target': 'Box internet', 'unit': 'ms', 'points': curve(1.4, 0.4, 600, 0.1)},
       {'check': 'cible', 'target': 'Borne Wi-Fi salon', 'unit': 'ms', 'points': curve(2.9, 0.9, 500, 1.9)},

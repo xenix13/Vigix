@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 var Every = 6 * time.Hour
@@ -64,17 +65,17 @@ func (u *Updates) Run(ctx context.Context) ([]check.Result, error) {
 		return u.windows()
 	case "apt-get":
 		var out []byte
-		out, err = exec.CommandContext(ctx, "apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade").Output()
+		out, err = selfstat.Output(exec.CommandContext(ctx, "apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade"))
 		total, security = ParseApt(out)
 	case "dnf":
 		cmd := exec.CommandContext(ctx, "dnf", "-q", "check-update")
-		out, e := cmd.Output()
+		out, e := selfstat.Output(cmd)
 		if ee, ok := e.(*exec.ExitError); ok && ee.ExitCode() == 100 {
 			e = nil // 100 = des mises à jour sont disponibles
 		}
 		err = e
 		total = ParseDnf(out)
-		if sec, e := exec.CommandContext(ctx, "dnf", "-q", "updateinfo", "list", "--security").Output(); e == nil {
+		if sec, e := selfstat.Output(exec.CommandContext(ctx, "dnf", "-q", "updateinfo", "list", "--security")); e == nil {
 			security = ParseDnf(sec)
 		}
 	}
@@ -129,7 +130,7 @@ func (u *Updates) windows() ([]check.Result, error) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 			defer cancel()
-			out, err := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", psWindowsUpdate).Output()
+			out, err := selfstat.Output(exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", psWindowsUpdate))
 			var res check.Result
 			var v struct {
 				Total    int  `json:"total"`

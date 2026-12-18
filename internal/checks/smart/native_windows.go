@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 var smartctlPaths = []string{`C:\Program Files\smartmontools\bin\smartctl.exe`}
@@ -28,7 +29,7 @@ func native(ctx context.Context) ([]check.Result, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil {
+	if err := selfstat.Run(cmd); err != nil {
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
 			msg = err.Error()

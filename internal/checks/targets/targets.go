@@ -17,6 +17,7 @@ import (
 
 	"github.com/xenix13/vigix/internal/check"
 	"github.com/xenix13/vigix/internal/config"
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 // Targets est le module de surveillance des cibles réseau.
@@ -190,6 +191,6 @@ func ping(ctx context.Context, host string, timeout time.Duration) (time.Duratio
 	if runtime.GOOS == "windows" {
 		args = []string{"-n", "1", "-w", strconv.Itoa(secs * 1000), host}
 	}
-	err := exec.CommandContext(ctx, "ping", args...).Run()
+	err := selfstat.Run(exec.CommandContext(ctx, "ping", args...))
 	return time.Since(start), err
 }

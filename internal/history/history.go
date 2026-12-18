@@ -50,7 +50,7 @@ type Store struct {
 func New() *Store { return &Store{series: map[string]*Series{}} }
 
 // charted : seules ces unités ont un sens sur un graphique.
-var charted = map[string]bool{"%": true, "ms": true, "°C": true}
+var charted = map[string]bool{"%": true, "ms": true, "°C": true, "Mo": true}
 
 // Add enregistre une collecte.
 func (s *Store) Add(results []check.Result, now time.Time) {

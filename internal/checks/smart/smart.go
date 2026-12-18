@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/xenix13/vigix/internal/check"
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 // Every est l'intervalle entre deux lectures SMART.
@@ -67,7 +68,7 @@ func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
 		}
 		return res, err
 	}
-	out, err := exec.CommandContext(ctx, smartctl, "--scan-open", "-j").Output()
+	out, err := selfstat.Output(exec.CommandContext(ctx, smartctl, "--scan-open", "-j"))
 	if err != nil && len(out) == 0 {
 		return nil, fmt.Errorf("smartctl --scan-open : %w (droits root nécessaires)", err)
 	}
@@ -131,7 +132,7 @@ func (s *Smart) Run(ctx context.Context) ([]check.Result, error) {
 // read lance smartctl sur un disque ; -n standby : ne pas réveiller un disque
 // en veille (code de sortie 2 dans ce cas).
 func read(ctx context.Context, dev, typ string) []byte {
-	raw, _ := exec.CommandContext(ctx, smartctl, "-a", "-j", "-n", "standby", "-d", typ, dev).Output()
+	raw, _ := selfstat.Output(exec.CommandContext(ctx, smartctl, "-a", "-j", "-n", "standby", "-d", typ, dev))
 	return raw
 }
 

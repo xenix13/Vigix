@@ -1,6 +1,8 @@
 package logs
 
 import (
+	"github.com/xenix13/vigix/internal/selfstat"
+
 	"bufio"
 	"context"
 	"encoding/json"
@@ -87,6 +89,7 @@ func FollowJournal(ctx context.Context, dir string, s *Store, logf func(string, 
 			start := time.Now()
 			cursor := readJournal(out, s)
 			_ = cmd.Wait()
+			selfstat.Record(cmd.Path, cmd.ProcessState)
 			if cursor != "" {
 				_ = os.WriteFile(curPath, []byte(cursor), 0o600)
 			}

@@ -206,6 +206,8 @@ class _ChartsState extends State<_Charts> with AutomaticKeepAliveClientMixin {
       ('resources', 'ram') => 'Mémoire',
       ('resources', _) => name[0].toUpperCase() + name.substring(1),
       ('smart', _) => 'Température · $name',
+      ('vigix', 'processeur') => 'Agent Vigix · processeur (% d\'un cœur)',
+      ('vigix', _) => 'Agent Vigix · mémoire (Mo)',
       _ => name,
     };
   }

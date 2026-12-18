@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/xenix13/vigix/internal/selfstat"
 )
 
 // Depuis Linux 4.x, la table de connexions reste vide tant qu'aucune règle de
@@ -40,7 +42,7 @@ var realSys = ctSys{
 		}
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
-		if err := cmd.Run(); err != nil {
+		if err := selfstat.Run(cmd); err != nil {
 			return fmt.Errorf("%s : %v %s", name, err, strings.TrimSpace(out.String()))
 		}
 		return nil
