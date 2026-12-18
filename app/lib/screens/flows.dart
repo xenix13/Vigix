@@ -31,6 +31,11 @@ class FlowsView extends StatefulWidget {
   /// Fiche d'un groupe : un de ses appareils touché, et « tous les rattacher à… ».
   final void Function(MapNode device)? onDeviceTap;
   final void Function(MapNode group)? onGroupAssign;
+
+  /// Éléments repliés ou dépliés par l'utilisateur (par rapport à leur état par défaut),
+  /// partagés avec l'écran Carte pour que sa fiche puisse replier un switch.
+  final Set<String>? toggled;
+  final ValueChanged<String>? onToggle;
   const FlowsView({
     super.key,
     required this.ctrl,
@@ -39,6 +44,8 @@ class FlowsView extends StatefulWidget {
     this.onNodeTap,
     this.onDeviceTap,
     this.onGroupAssign,
+    this.toggled,
+    this.onToggle,
   });
 
   @override
@@ -50,7 +57,17 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
   Object? _error;
   Timer? _timer;
   FlowDir _dir = FlowDir.both;
-  final Set<String> _open = {}; // groupes dépliés par l'utilisateur
+  final Set<String> _own = {}; // repliés ou dépliés par l'utilisateur, sans écran parent
+  Set<String> get _open => widget.toggled ?? _own;
+
+  void _flip(String id) {
+    if (widget.onToggle != null) {
+      widget.onToggle!(id);
+    } else {
+      setState(() => _own.remove(id) || _own.add(id));
+    }
+  }
+
   late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 600));
 
   @override
@@ -192,8 +209,8 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
         return d != 0 ? d : a.label.toLowerCase().compareTo(b.label.toLowerCase());
       });
     final alerts = members.where((m) => m.worst != Status.ok).length;
-    final foldable = FlowNetwork.foldable(g);
-    final open = _open.contains(g.id);
+    final foldable = FlowNetwork.canFold(g);
+    final open = !n.folded;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -229,7 +246,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                     label: Text(open ? tr('Regrouper sur la carte') : tr('Afficher sur la carte')),
                     onPressed: () {
                       Navigator.pop(ctx);
-                      setState(() => open ? _open.remove(g.id) : _open.add(g.id));
+                      _flip(g.id);
                     },
                   ),
                 if (widget.onGroupAssign != null)
@@ -416,8 +433,21 @@ class FlowNetwork {
   /// Au-delà, les groupes de postes et de Wi-Fi sont repliés en un seul point (dépliables).
   static const foldOver = 6;
 
-  static bool foldable(MapNode g) =>
-      g.kind == NodeKind.group && !g.id.endsWith(tr('Serveurs et infra')) && g.children.length > foldOver;
+  /// Sur un téléphone, tout groupe de plus de 4 appareils est replié d'office : la carte
+  /// tient sur l'écran, et un groupe replié prend la couleur de son pire appareil.
+  static const foldOverNarrow = 4;
+
+  /// Largeur sous laquelle la carte est dessinée pour un téléphone.
+  static const narrowWidth = 600.0;
+
+  /// Tout ce qui a des appareils derrière se replie (groupe, switch, borne), sauf Internet.
+  static bool canFold(MapNode m) => m.children.isNotEmpty && m.kind != NodeKind.site;
+
+  static bool foldedByDefault(MapNode g, {bool narrow = false}) =>
+      g.kind == NodeKind.group &&
+      (narrow
+          ? g.children.length > foldOverNarrow
+          : g.children.length > foldOver && !g.id.endsWith('Serveurs et infra'));
 
   static const margin = 14.0; // place du couloir à gauche d'une grille
 
@@ -432,17 +462,23 @@ class FlowNetwork {
     double width = double.infinity,
     Set<String> open = const {},
   }) {
+    final narrow = width < narrowWidth;
     final all = <FlowNode>[];
     final byId = <String, FlowNode>{};
     FlowNode wrap(MapNode m, FlowNode? parent, int depth) {
       final n = FlowNode(m, parent, depth);
       all.add(n);
       byId[m.id] = n;
-      if (foldable(m) && !open.contains(m.id)) {
+      if (canFold(m) && foldedByDefault(m, narrow: narrow) != open.contains(m.id)) {
         n.folded = true;
-        for (final c in m.children) {
-          byId[c.id] = n; // son trafic arrive au groupe
+        void under(MapNode x) {
+          for (final c in x.children) {
+            byId[c.id] = n; // leur trafic arrive au point replié
+            under(c);
+          }
         }
+
+        under(m);
         return n;
       }
       for (final c in m.children) {
@@ -520,9 +556,14 @@ class FlowNetwork {
     for (final n in all) {
       if (n.node.ip.isNotEmpty) byIp.putIfAbsent(n.node.ip, () => n);
       if (n.folded) {
-        for (final c in n.node.children) {
-          if (c.ip.isNotEmpty) byIp.putIfAbsent(c.ip, () => n);
+        void under(MapNode x) {
+          for (final c in x.children) {
+            if (c.ip.isNotEmpty) byIp.putIfAbsent(c.ip, () => n);
+            under(c);
+          }
         }
+
+        under(n.node);
       }
     }
     final net = FlowNetwork._(root, size, view, byIp, topo)..nodes.addAll(all);
@@ -932,7 +973,7 @@ class _NodeWidget extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                               decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(9)),
                               child: Text(
-                                '${n.children.length}',
+                                '${leafCount(n)}',
                                 style: const TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
@@ -947,7 +988,7 @@ class _NodeWidget extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Text(
-                n.label,
+                shortLabel(n.label),
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
@@ -1230,4 +1271,20 @@ class FlowNodeTraffic extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Appareils derrière un élément replié (les groupes eux-mêmes ne comptent pas).
+int leafCount(MapNode m) =>
+    m.children.fold(0, (s, c) => s + (c.kind == NodeKind.group ? leafCount(c) : 1 + leafCount(c)));
+
+final _localSuffix = RegExp(
+  r'\.(home\.arpa|home|lan|local|localdomain|internal|intra|box|fritz\.box|domain|corp|priv)$',
+  caseSensitive: false,
+);
+
+/// Nom court pour le dessin : sans le domaine local que la box ajoute à tous les noms
+/// (« nas.home » → « nas »). Le nom complet reste dans la fiche.
+String shortLabel(String label) {
+  final s = label.replaceFirst(_localSuffix, '');
+  return s.isEmpty ? label : s;
 }

@@ -27,6 +27,7 @@ class _MapViewState extends State<MapView> {
   bool _list = false; // dessin (par défaut) ou liste
   Map<String, String> _uplinks = {};
   final Set<String> _collapsed = {};
+  final Set<String> _flowToggled = {}; // dessin physique : repliés ou dépliés à la main
   bool _uplinksLoaded = false;
 
   @override
@@ -178,12 +179,15 @@ class _MapViewState extends State<MapView> {
                 topo: topo,
                 uplinks: _uplinks,
                 onGroupAssign: (g) => _pickGroupUplink(context, g, topo),
+                toggled: _flowToggled,
+                onToggle: _flowToggle,
                 onDeviceTap: (m) => _details(context, m, topo),
                 onNodeTap: (n, net) => _details(
                   context,
                   n.node,
                   topo,
                   extra: FlowNodeTraffic(node: n, net: net),
+                  flow: n,
                 ),
               ),
             ),
@@ -349,7 +353,9 @@ class _MapViewState extends State<MapView> {
     return Icons.devices_other;
   }
 
-  Future<void> _details(BuildContext context, MapNode n, Topology topo, {Widget? extra}) {
+  void _flowToggle(String id) => setState(() => _flowToggled.remove(id) || _flowToggled.add(id));
+
+  Future<void> _details(BuildContext context, MapNode n, Topology topo, {Widget? extra, FlowNode? flow}) {
     final ctrl = widget.ctrl;
     final current = _uplinks[n.id];
     return showModalBottomSheet<void>(
@@ -425,13 +431,20 @@ class _MapViewState extends State<MapView> {
                           showItemSheet(context, ctrl, n.result!);
                         },
                       ),
-                    if (n.children.isNotEmpty)
-                      OutlinedButton.icon(
-                        icon: Icon(_isCollapsed(n) ? Icons.unfold_more : Icons.unfold_less),
-                        label: Text(_isCollapsed(n) ? tr('Déplier ({0})', [n.size]) : tr('Replier')),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _toggle(n);
+                    if (n.children.isNotEmpty && (flow == null || FlowNetwork.canFold(n)))
+                      Builder(
+                        builder: (_) {
+                          // Dessin physique : le repli est celui du dessin, pas celui de la liste.
+                          final folded = flow != null ? flow.folded : _isCollapsed(n);
+                          final count = flow != null ? leafCount(n) : n.size;
+                          return OutlinedButton.icon(
+                            icon: Icon(folded ? Icons.unfold_more : Icons.unfold_less),
+                            label: Text(folded ? tr('Déplier ({0})', [count]) : tr('Replier')),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              flow != null ? _flowToggle(n.id) : _toggle(n);
+                            },
+                          );
                         },
                       ),
                     if (n.physical && n.kind != NodeKind.gateway)

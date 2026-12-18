@@ -86,6 +86,7 @@ class SiteController extends ChangeNotifier {
       recent = h;
       _learnStack();
       _relocate();
+      if (store != null && !site.demo && s.publicIp.isNotEmpty) store!.learnPublicIp(site, s.publicIp);
       error = null;
       fetchedAt = DateTime.now();
     } catch (e) {

@@ -32,6 +32,14 @@ For this to work, the hub must show in its log: **“peer-to-peer remote access 
 - **Very strict NAT on both sides** (some 4G/5G routers, symmetric CGNAT): the direct link can fail. Add a VPN address of the hub (NetBird, Tailscale, WireGuard…) in ☰ → site name → **Connection addresses**. `vigix pair` automatically adds the hub's VPN address to the QR code if it has one.
 - **Third-party antivirus on the hub**: it can block `vigix.exe`'s outbound connections. Allow them.
 
+## Public address and ISP changes
+
+The site list shows the site's **public address** (as seen from the Internet), which the hub looks up every 10 minutes. The local address stays visible in ☰ → site name.
+
+Remote access does not depend on this address: after a change of ISP or router, the app keeps reaching the hub with nothing to set.
+
+If you forwarded the hub's port (9100) on the router, ☰ → site name → **Connection addresses** → **Use it as a backup address** adds the public address to the backup addresses. It is updated automatically when it changes. The hub's certificate is checked as on any other address.
+
 ## Turning remote access off
 
 In the hub's configuration:

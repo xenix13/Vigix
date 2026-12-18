@@ -213,6 +213,36 @@ class SiteStore extends ChangeNotifier {
     await _save();
   }
 
+  /// Le hub annonce son adresse publique : on la garde pour la liste des sites et,
+  /// si l'utilisateur l'a demandé, l'adresse de secours qui passe par elle suit le changement.
+  Future<void> learnPublicIp(Site site, String ip) async {
+    final i = _sites.indexWhere((s) => s.id == site.id);
+    if (i < 0 || ip.isEmpty || _sites[i].publicIp == ip) return;
+    final cur = _sites[i];
+    var alts = cur.altUrls;
+    if (cur.followPublic) {
+      final old = cur.publicIp.isEmpty ? null : cur.publicUrl(cur.publicIp);
+      alts = {...alts.where((u) => u != old), cur.publicUrl(ip)}.toList();
+    }
+    _sites[i] = cur.copyWith(publicIp: ip, altUrls: alts);
+    _touch(cur);
+    notifyListeners();
+    await _save();
+  }
+
+  /// Ajoute ou retire l'adresse publique des adresses de secours.
+  Future<void> setFollowPublic(Site site, bool on) async {
+    final i = _sites.indexWhere((s) => s.id == site.id);
+    if (i < 0) return;
+    final cur = _sites[i];
+    final pub = cur.publicIp.isEmpty ? null : cur.publicUrl(cur.publicIp);
+    final alts = [...cur.altUrls.where((u) => u != pub), if (on && pub != null) pub];
+    _sites[i] = cur.copyWith(followPublic: on, altUrls: alts);
+    _touch(cur);
+    notifyListeners();
+    await _save();
+  }
+
   /// Mémorise les agents de la pile : si le maître tombe, l'appli bascule sur eux.
   Future<void> learnStack(Site site, StackInfo info) async {
     final i = _sites.indexWhere((s) => s.id == site.id);

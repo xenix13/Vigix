@@ -252,4 +252,51 @@ void main() {
     final (n4, _) = cam.unproject(const Offset(200, 150), size)!;
     expect(n4 - 48.1, lessThan((north - 48.1) / 3));
   });
+
+  test('téléphone : un switch se replie, son trafic et ses appareils passent par lui ; noms raccourcis', () {
+    MapNode tree() {
+      final internet = MapNode('Internet', NodeKind.site);
+      final box = MapNode('box', NodeKind.gateway);
+      final sw = MapNode('switch-bureau', NodeKind.network);
+      internet.children.add(box);
+      box.children.add(sw);
+      for (var i = 0; i < 3; i++) {
+        sw.children.add(MapNode('pc-$i.home', NodeKind.device)..ip = '192.168.1.${10 + i}');
+      }
+      return internet;
+    }
+
+    final topo = Topology.from(SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>));
+    const view = FlowView(pairs: [FlowPair('8.8.8.8', '192.168.1.11', 5e5, 1e3)]);
+    final shown = FlowNetwork.build(tree(), topo, view, width: 390);
+    expect(shown.nodes.where((n) => n.node.id.startsWith('pc-')).length, 3, reason: 'petit switch : déplié');
+    final folded = FlowNetwork.build(tree(), topo, view, width: 390, open: {'switch-bureau'});
+    final sw = folded.nodes.singleWhere((n) => n.node.id == 'switch-bureau');
+    expect(sw.folded, isTrue, reason: 'replié à la main');
+    expect(folded.nodes.where((n) => n.node.id.startsWith('pc-')), isEmpty);
+    expect(sw.rx, 5e5, reason: 'le trafic du poste arrive au switch replié');
+    expect(leafCount(sw.node), 3);
+    expect(shortLabel('netgearwifi.home'), 'netgearwifi');
+    expect(shortLabel('nas.lan'), 'nas');
+    expect(shortLabel('srv.synkso.fr'), 'srv.synkso.fr', reason: 'un vrai domaine reste');
+  });
+
+  test('téléphone : les gros groupes sont repliés d\'office, tablette non', () {
+    final internet = MapNode('Internet', NodeKind.site);
+    final box = MapNode('livebox', NodeKind.gateway);
+    internet.children.add(box);
+    for (var i = 0; i < 5; i++) {
+      box.children.add(MapNode('appareil-$i', NodeKind.device));
+    }
+    box.children.add(MapNode('serveur', NodeKind.machine)); // deux sortes : regroupés
+    final topo = Topology.from(SiteStatus.fromJson(Demo.call('GET', '/api/status') as Map<String, dynamic>));
+    devices(FlowNetwork n) => n.nodes.where((n) => n.node.id.startsWith('appareil')).length;
+    expect(devices(FlowNetwork.build(internet, topo, const FlowView(), width: 390)), 0);
+    expect(devices(FlowNetwork.build(internet, topo, const FlowView(), width: 900)), 5);
+    expect(
+      devices(FlowNetwork.build(internet, topo, const FlowView(), width: 390, open: {'livebox · Postes et objets'})),
+      5,
+      reason: 'déplié à la main',
+    );
+  });
 }

@@ -237,7 +237,13 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             ListTile(
               title: Text(site.name, style: Theme.of(ctx).textTheme.titleMedium),
-              subtitle: Text(site.demo ? tr('Démonstration') : site.url),
+              subtitle: Text(
+                site.demo
+                    ? tr('Démonstration')
+                    : site.publicIp.isEmpty
+                    ? site.url
+                    : tr('IP publique {0} · locale {1}', [site.publicIp, Uri.parse(site.url).authority]),
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
@@ -504,12 +510,15 @@ String fold(String s) {
 /// Sites correspondant à [query] (nom ou adresse), le site courant en tête puis par nom.
 List<Site> filterSites(List<Site> sites, String query, String currentId) {
   final q = fold(query.trim());
-  final out = sites.where((s) => q.isEmpty || fold(s.name).contains(q) || fold(s.url).contains(q)).toList()
-    ..sort((a, b) {
-      if (a.id == currentId) return -1;
-      if (b.id == currentId) return 1;
-      return fold(a.name).compareTo(fold(b.name));
-    });
+  final out =
+      sites
+          .where((s) => q.isEmpty || fold(s.name).contains(q) || fold(s.url).contains(q) || s.publicIp.contains(q))
+          .toList()
+        ..sort((a, b) {
+          if (a.id == currentId) return -1;
+          if (b.id == currentId) return 1;
+          return fold(a.name).compareTo(fold(b.name));
+        });
   return out;
 }
 
@@ -590,7 +599,7 @@ Future<void> showSiteSwitcher(
                     ),
                     title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
-                      s.demo ? tr('Démonstration') : s.url.replaceFirst(RegExp(r'^https?://'), ''),
+                      s.demo ? tr('Démonstration') : s.shownAddress,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

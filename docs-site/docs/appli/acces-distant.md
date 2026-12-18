@@ -32,6 +32,14 @@ Uniquement **sortants**, côté hub comme côté téléphone :
 - **NAT très strict des deux côtés** (certaines box 4G/5G, CGNAT symétrique) : la liaison directe peut échouer. Ajoute une adresse VPN du hub (NetBird, Tailscale, WireGuard…) dans ☰ → nom du site → **Adresses de connexion**. `vigix pair` ajoute automatiquement au QR code l'adresse VPN du hub s'il en a une.
 - **Antivirus tiers sur le hub** : il peut bloquer les connexions sortantes de `vigix.exe`. Autorise-les.
 
+## Adresse publique et changement d'opérateur
+
+La liste des sites affiche l'**adresse publique** du site (celle vue d'Internet), que le hub retrouve toutes les 10 minutes. L'adresse locale reste visible dans ☰ → nom du site.
+
+L'accès distant ne dépend pas de cette adresse : après un changement d'opérateur ou de box, l'appli continue de joindre le hub sans rien régler.
+
+Si tu as redirigé le port du hub (9100) sur la box, ☰ → nom du site → **Adresses de connexion** → **S'en servir comme adresse de secours** ajoute l'adresse publique aux adresses de secours. Elle est mise à jour toute seule quand elle change. Le certificat du hub est vérifié comme sur les autres adresses.
+
 ## Couper l'accès distant
 
 Dans la configuration du hub :

@@ -906,4 +906,12 @@ const Map<String, String> enStrings = {
   'Recevoir les alertes sur ce PC': 'Receive alerts on this PC',
   'Notifications de Windows, tant que l\'appli est ouverte (même réduite).':
       'Windows notifications, as long as the app is open (even minimized).',
+  'IP publique {0} · locale {1}': 'Public IP {0} · local {1}',
+  'Adresse publique, suivie': 'Public address, tracked',
+  'Adresse publique du site': 'Site public address',
+  'Pas encore connue': 'Not known yet',
+  'Vue d\'Internet, annoncée par le hub et mise à jour toute seule (changement d\'opérateur ou de box).':
+      'As seen from the Internet, reported by the hub and updated automatically (new ISP or router).',
+  'S\'en servir comme adresse de secours': 'Use it as a backup address',
+  'Seulement si le port du hub est redirigé sur la box. Inutile sinon : la connexion directe à distance ne dépend pas de l\'adresse publique.': 'Only if the hub\'s port is forwarded on the router. Not needed otherwise: direct remote connection does not depend on the public address.',
 };

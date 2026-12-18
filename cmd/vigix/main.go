@@ -257,6 +257,7 @@ func runAgent(ctx context.Context, args []string) {
 			lic := license.Open(filepath.Dir(*cfgPath))
 			licRef.Store(lic)
 			opts.Feature = func(f string) bool { return lic.Status(time.Now()).Has(f) }
+			opts.PublicIP = geo.WatchPublic(ctx, 10*time.Minute, nil).Get
 			if hub != nil {
 				hub.SetLimit(func() int { return memberLimit(lic) })
 			}

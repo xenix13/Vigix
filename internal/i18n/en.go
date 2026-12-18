@@ -143,6 +143,7 @@ var en = map[string]string{
 	"API locale désactivée : certificat impossible à créer : %v":                            "Local API disabled: cannot create the certificate: %v",
 	"API locale désactivée : relance « vigix setup » pour générer un jeton.":                "Local API disabled: run “vigix setup” again to generate a token.",
 	"API locale et fédération désactivées (aucun jeton api.token)":                          "Local API and federation disabled (no api.token)",
+	"Adresse publique du site changée : %s → %s":                                            "Site public address changed: %s → %s",
 	"Adresses de secours incluses : %s\n":                                                   "Backup addresses included: %s\n",
 	"Agent de supervision Vigix : ressources, services, mises à jour, appareils du réseau.": "Vigix monitoring agent: resources, services, updates, network devices.",
 	"Agent injoignable : ":         "Agent unreachable: ",

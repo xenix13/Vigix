@@ -22,6 +22,11 @@ class Site {
   final String pushServer;
   final String pushTopic;
   final String pushKey;
+  // Adresse publique du site (vue d'Internet), annoncée par le hub ; affichée dans la liste.
+  final String publicIp;
+  // Garder l'adresse publique comme adresse de secours (redirection de port sur la box),
+  // mise à jour toute seule quand elle change (changement d'opérateur, nouvelle box).
+  final bool followPublic;
 
   const Site({
     required this.id,
@@ -36,7 +41,18 @@ class Site {
     this.pushServer = '',
     this.pushTopic = '',
     this.pushKey = '',
+    this.publicIp = '',
+    this.followPublic = false,
   });
+
+  /// Adresse de connexion par l'adresse publique, sur le même port que l'adresse principale.
+  String publicUrl(String ip) {
+    final port = Uri.tryParse(url)?.port ?? 9100;
+    return 'https://${ip.contains(':') ? '[$ip]' : ip}:${port == 0 ? 9100 : port}';
+  }
+
+  /// Ce que la liste des sites affiche : l'adresse publique si connue, sinon la locale.
+  String get shownAddress => publicIp.isNotEmpty ? publicIp : url.replaceFirst(RegExp(r'^https?://'), '');
 
   bool get hasPush => pushTopic.isNotEmpty && pushKey.isNotEmpty;
 
@@ -63,6 +79,8 @@ class Site {
     pushServer: j['push_server'] as String? ?? '',
     pushTopic: j['push_topic'] as String? ?? '',
     pushKey: j['push_key'] as String? ?? '',
+    publicIp: j['public_ip'] as String? ?? '',
+    followPublic: j['follow_public'] as bool? ?? false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -78,6 +96,8 @@ class Site {
     'push_server': pushServer,
     'push_topic': pushTopic,
     'push_key': pushKey,
+    'public_ip': publicIp,
+    'follow_public': followPublic,
   };
 
   Site copyWith({
@@ -86,6 +106,8 @@ class Site {
     List<String>? altUrls,
     List<String>? stackUrls,
     List<String>? stackFingerprints,
+    String? publicIp,
+    bool? followPublic,
   }) => Site(
     id: id,
     name: name ?? this.name,
@@ -99,6 +121,8 @@ class Site {
     pushServer: pushServer,
     pushTopic: pushTopic,
     pushKey: pushKey,
+    publicIp: publicIp ?? this.publicIp,
+    followPublic: followPublic ?? this.followPublic,
   );
 
   /// Lit le contenu du QR code affiché par « vigix pair » :
@@ -243,14 +267,22 @@ class SiteStatus {
   final String host;
   final DateTime? collectedAt;
   final List<Result> results;
+  final String publicIp; // adresse publique du site, "" si inconnue (agent ancien, UDP bloqué)
 
-  const SiteStatus({required this.site, required this.host, this.collectedAt, required this.results});
+  const SiteStatus({
+    required this.site,
+    required this.host,
+    this.collectedAt,
+    required this.results,
+    this.publicIp = '',
+  });
 
   factory SiteStatus.fromJson(Map<String, dynamic> j) => SiteStatus(
     site: j['site'] as String? ?? '',
     host: j['host'] as String? ?? '',
     collectedAt: DateTime.tryParse(j['collected_at'] as String? ?? '')?.toLocal(),
     results: (j['results'] as List<dynamic>? ?? []).map((e) => Result.fromJson(e as Map<String, dynamic>)).toList(),
+    publicIp: j['public_ip'] as String? ?? '',
   );
 
   /// Nombre de mesures dans un état ; les éléments sans alerte ne comptent

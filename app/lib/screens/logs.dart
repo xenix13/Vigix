@@ -334,14 +334,17 @@ class _LogsScreenState extends State<LogsScreen> {
             if (_window == null) ...[
               SegmentedButton<LogView>(
                 key: const Key('logs-view'),
+                // Sans icônes : les trois libellés tiennent sur une ligne, même sur un petit téléphone.
                 segments: [
-                  ButtonSegment(
-                    value: LogView.summary,
-                    label: Text(tr('Résumé')),
-                    icon: Icon(Icons.summarize_outlined),
-                  ),
-                  ButtonSegment(value: LogView.hosts, label: Text(tr('Équipements')), icon: Icon(Icons.dns_outlined)),
-                  ButtonSegment(value: LogView.all, label: Text(tr('Tout')), icon: Icon(Icons.list)),
+                  for (final (v, label) in [
+                    (LogView.summary, tr('Résumé')),
+                    (LogView.hosts, tr('Équipements')),
+                    (LogView.all, tr('Tout')),
+                  ])
+                    ButtonSegment(
+                      value: v,
+                      label: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
+                    ),
                 ],
                 selected: {_view},
                 showSelectedIcon: false,

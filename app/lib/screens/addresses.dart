@@ -18,6 +18,18 @@ class AddressesScreen extends StatefulWidget {
 
 class _AddressesScreenState extends State<AddressesScreen> {
   late List<String> _alts = [...widget.site.altUrls];
+  late Site _site = widget.site;
+
+  Future<void> _follow(bool on) async {
+    await widget.store.setFollowPublic(_site, on);
+    final fresh = widget.store.sites.where((s) => s.id == _site.id).firstOrNull;
+    if (fresh == null || !mounted) return;
+    setState(() {
+      _site = fresh;
+      _alts = [...fresh.altUrls];
+    });
+  }
+
   final _ctrl = TextEditingController();
   String? _error;
   bool _testing = false;
@@ -72,11 +84,25 @@ class _AddressesScreenState extends State<AddressesScreen> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final active = VigixApi.activeUrl(widget.site);
+    final publicAlt = _site.followPublic && _site.publicIp.isNotEmpty ? _site.publicUrl(_site.publicIp) : null;
     Widget tile(String url, {required bool primary}) => ListTile(
-      leading: Icon(primary ? Icons.home_outlined : Icons.vpn_lock_outlined),
+      leading: Icon(
+        primary
+            ? Icons.home_outlined
+            : url == publicAlt
+            ? Icons.public
+            : Icons.vpn_lock_outlined,
+      ),
       title: Text(Uri.parse(url).authority),
       subtitle: Text(
-        [primary ? tr('Principale') : tr('Secours'), if (url == active) tr('utilisée en ce moment')].join(' · '),
+        [
+          primary
+              ? tr('Principale')
+              : url == publicAlt
+              ? tr('Adresse publique, suivie')
+              : tr('Secours'),
+          if (url == active) tr('utilisée en ce moment'),
+        ].join(' · '),
       ),
       trailing: primary
           ? null
@@ -97,9 +123,9 @@ class _AddressesScreenState extends State<AddressesScreen> {
           Card(
             child: Column(
               children: [
-                tile(widget.site.url, primary: true),
+                tile(_site.url, primary: true),
                 for (final u in _alts) tile(u, primary: false),
-                if (widget.site.hasPush)
+                if (_site.hasPush)
                   ListTile(
                     leading: const Icon(Icons.public),
                     title: Text(tr('Connexion directe à distance')),
@@ -110,6 +136,36 @@ class _AddressesScreenState extends State<AddressesScreen> {
                       ].join(' · '),
                     ),
                   ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(tr('Adresse publique du site'), style: t.titleSmall),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  key: const Key('public-ip'),
+                  leading: const Icon(Icons.public),
+                  title: Text(_site.publicIp.isEmpty ? tr('Pas encore connue') : _site.publicIp),
+                  subtitle: Text(
+                    tr(
+                      'Vue d\'Internet, annoncée par le hub et mise à jour toute seule (changement d\'opérateur ou de box).',
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  key: const Key('follow-public'),
+                  value: _site.followPublic,
+                  onChanged: _site.publicIp.isEmpty && !_site.followPublic ? null : _follow,
+                  title: Text(tr('S\'en servir comme adresse de secours')),
+                  subtitle: Text(
+                    tr(
+                      'Seulement si le port du hub est redirigé sur la box. Inutile sinon : la connexion directe à distance ne dépend pas de l\'adresse publique.',
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

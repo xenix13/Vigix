@@ -118,6 +118,8 @@ type Options struct {
 	Geo     *geo.DB           // carte du monde : base DB-IP Lite
 	GeoSeen *geo.Seen         // adresses publiques déjà vues (repérer les nouvelles)
 	Home    func() *geo.Place // position du site fixée dans la configuration (nil : automatique)
+	// PublicIP : adresse publique du site vue d'Internet ("" si inconnue), affichée par l'appli.
+	PublicIP func() string
 	// SetHome fixe la position du site depuis l'appli (nil : position automatique).
 	SetHome  func(*geo.Place) error
 	LogPeers func() (*federation.Hub, []federation.Member)
@@ -186,10 +188,16 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		for _, res := range results {
 			counts[res.Status]++
 		}
-		writeJSON(w, map[string]any{
+		v := map[string]any{
 			"site": info.Site, "host": info.Host, "collected_at": at,
 			"summary": counts, "results": results,
-		})
+		}
+		if opt.PublicIP != nil {
+			if ip := opt.PublicIP(); ip != "" {
+				v["public_ip"] = ip
+			}
+		}
+		writeJSON(w, v)
 	})))
 
 	logRoutes(mux, auth, opt)

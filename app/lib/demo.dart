@@ -226,6 +226,7 @@ class Demo {
 
   static Map<String, dynamic> _status() => _applyMuted({
     'site': 'Maison (démo)',
+    'public_ip': '203.0.113.42',
     'host': 'pve',
     'collected_at': DateTime.now().toUtc().toIso8601String(),
     'results': [
