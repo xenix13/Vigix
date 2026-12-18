@@ -83,7 +83,11 @@ func TestGELFUDPAndTCP(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("rien reçu en TCP")
 	}
+	// Le compteur est mis à jour juste après l'envoi : on lui laisse un instant.
 	st := f.Status()
+	for end := time.Now().Add(2 * time.Second); st.Sent < 2 && time.Now().Before(end); st = f.Status() {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if st.Sent != 2 || st.Error != "" {
 		t.Fatalf("état : %+v", st)
 	}

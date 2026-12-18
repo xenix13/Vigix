@@ -30,13 +30,12 @@ func TestParse(t *testing.T) {
 
 func TestStockageEtRecherche(t *testing.T) {
 	dir := t.TempDir()
-	s, err := Open(dir, Options{})
+	now := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
+	s, err := Open(dir, Options{now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	now := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return now }
 	at := func(min int) int64 { return now.Add(time.Duration(-min) * time.Minute).UnixMilli() }
 
 	s.Add(Entry{T: at(50), L: Info, H: "pve", S: "sshd", M: "Accepted publickey for root from 192.168.1.20"})

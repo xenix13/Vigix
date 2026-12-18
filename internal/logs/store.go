@@ -65,6 +65,10 @@ type Options struct {
 	// du volume (défaut 5 %), plus rien n'est écrit tant que la place ne revient pas.
 	MinFree    uint64
 	MinFreePct float64
+
+	// Pour les tests : horloge et place libre (défaut : réelles).
+	now        func() time.Time
+	free       func(string) (uint64, uint64, error)
 	MinLevel   int         // niveau le moins grave gardé (défaut Info : le débogage est ignoré)
 	Classifier *Classifier // classement des lignes (règles de l'utilisateur + automatique)
 }
@@ -115,7 +119,13 @@ func Open(dir string, opt Options) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, opt: opt, stop: make(chan struct{}), subs: map[chan Entry]struct{}{}, now: time.Now, free: diskFree}
+	if opt.now == nil {
+		opt.now = time.Now
+	}
+	if opt.free == nil {
+		opt.free = diskFree
+	}
+	s := &Store{dir: dir, opt: opt, stop: make(chan struct{}), subs: map[chan Entry]struct{}{}, now: opt.now, free: opt.free}
 	s.checkDisk()
 	go s.background()
 	return s, nil
