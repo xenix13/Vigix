@@ -87,6 +87,14 @@ targets:
       community: "public"        # v2c
   # SNMPv3 :
   #   snmp: { version: "3", user: "vigix", auth_proto: SHA, auth_pass: "…", priv_pass: "…" }
+  #
+  # iLO d'un serveur HPE : en plus, chaque disque physique derrière le contrôleur RAID
+  # (Smart Array), l'état des volumes RAID (dégradé, reconstruction) et la batterie du
+  # cache, dans « Santé des disques ». Sur l'iLO : SNMP activé, communauté en lecture.
+  # Avec iLO 5/6, installer aussi « Agentless Management Service » (AMS) dans Windows.
+  # - name: "iLO GIP"
+  #   address: 192.168.13.5
+  #   snmp: { community: "public" }
 
   # Surveillé et affiché, mais jamais d'alerte (PC, téléphone, tablette...).
   - name: "PC de Julie"

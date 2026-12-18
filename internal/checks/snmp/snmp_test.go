@@ -83,13 +83,13 @@ func TestPoll(t *testing.T) {
 	now := time.Now()
 	ctx := context.Background()
 
-	r := p.poll(ctx, targets[0], now)
+	r := p.poll(ctx, targets[0], now)[0]
 	if r.Status != check.OK || !strings.Contains(r.Message, "1/2 ports actifs") || !strings.Contains(r.Message, "depuis 27 h") {
 		t.Fatalf("%+v", r)
 	}
 	// 30 s plus tard : 75 Mo entrés sur le port 1 → 20 Mb/s ; 15 erreurs.
 	f.in, f.uptime, f.errs = 1_000_000+75_000_000, 100030, 15
-	r = p.poll(ctx, targets[0], now.Add(30*time.Second))
+	r = p.poll(ctx, targets[0], now.Add(30*time.Second))[0]
 	if r.Status != check.Warning || !strings.Contains(r.Message, "erreurs sur 1 port(s)") || !strings.Contains(r.Message, "↓ 20 Mb/s") {
 		t.Fatalf("%+v", r)
 	}
@@ -106,13 +106,13 @@ func TestPoll(t *testing.T) {
 	}
 	// Redémarrage : signalé, et les débits ne sont pas faussés.
 	f.uptime, f.errs = 50, 0
-	r = p.poll(ctx, targets[0], now.Add(time.Minute))
+	r = p.poll(ctx, targets[0], now.Add(time.Minute))[0]
 	if r.Status != check.Warning || !strings.HasPrefix(r.Message, "a redémarré il y a 0 min") {
 		t.Fatalf("%+v", r)
 	}
 	// Ne répond plus.
 	f.down = true
-	r = p.poll(ctx, targets[0], now.Add(2*time.Minute))
+	r = p.poll(ctx, targets[0], now.Add(2*time.Minute))[0]
 	if r.Status != check.Unknown || !strings.Contains(r.Message, "mauvaise communauté") {
 		t.Fatalf("%+v", r)
 	}
@@ -121,5 +121,77 @@ func TestPoll(t *testing.T) {
 func TestOidMAC(t *testing.T) {
 	if oidMAC("0.21.93.1.2.255") != "00:15:5d:01:02:ff" || oidMAC("1.2.3") != "" {
 		t.Fatal(oidMAC("0.21.93.1.2.255"))
+	}
+}
+
+// ilo : un iLO HPE avec un RAID 5 de trois disques, dont un en panne prévue, en reconstruction.
+type ilo struct{ fake }
+
+func (f *ilo) Walk(oid string) ([]gosnmp.SnmpPDU, error) {
+	three := func(a, b, c any) []gosnmp.SnmpPDU {
+		return []gosnmp.SnmpPDU{pdu(oid+".0.1", a), pdu(oid+".0.2", b), pdu(oid+".0.3", c)}
+	}
+	switch oid {
+	case oidHPEPhyStatus:
+		return three(2, 4, 2), nil
+	case oidHPEPhySmart:
+		return three(2, 2, 2), nil
+	case oidHPEPhyModel:
+		return three([]byte("EG001200JWJNQ"), []byte("EG001200JWJNQ"), []byte("EG001200JWJNQ")), nil
+	case oidHPEPhySize:
+		return three(1200000, 1200000, 1200000), nil
+	case oidHPEPhyLoc:
+		return three([]byte("Port 1I Box 1 Bay 1"), []byte("Port 1I Box 1 Bay 2"), []byte("Port 1I Box 1 Bay 3")), nil
+	case oidHPELogStatus:
+		return []gosnmp.SnmpPDU{pdu(oid+".0.1", 7)}, nil
+	case oidHPELogFault:
+		return []gosnmp.SnmpPDU{pdu(oid+".0.1", 5)}, nil
+	case oidHPELogRebuild:
+		return []gosnmp.SnmpPDU{pdu(oid+".0.1", 42)}, nil
+	case oidHPECntlrCond:
+		return []gosnmp.SnmpPDU{pdu(oid+".0", 2)}, nil
+	case oidHPEAccelBatt:
+		return []gosnmp.SnmpPDU{pdu(oid+".0", 4)}, nil
+	}
+	return f.fake.Walk(oid)
+}
+
+func TestHPE(t *testing.T) {
+	target := config.Target{Name: "iLO GIP", Address: "192.168.13.5", SNMP: &config.SNMP{Community: "public"}}
+	p := New(func() []config.Target { return []config.Target{target} })
+	p.Dial = func(config.Target) (Client, error) { return &ilo{fake{uptime: 1000}}, nil }
+	rs := p.poll(context.Background(), target, time.Now())
+	if len(rs) != 1+3+1+1 {
+		t.Fatalf("%d résultats : %+v", len(rs), rs)
+	}
+	want := []struct {
+		target string
+		status check.Status
+		msg    string
+	}{
+		{"iLO GIP · Port 1I Box 1 Bay 1", check.OK, "disque en bonne santé · EG001200JWJNQ · 1.2 To"},
+		{"iLO GIP · Port 1I Box 1 Bay 2", check.Warning, "panne prévue"},
+		{"iLO GIP · volume RAID 1", check.Warning, "reconstruction en cours (42 %) · RAID 5"},
+		{"iLO GIP · contrôleur 0", check.Warning, "batterie du cache en panne"},
+	}
+	for _, w := range want {
+		found := false
+		for _, r := range rs[1:] {
+			if r.Target == w.target {
+				found = true
+				if r.Check != "smart" || r.Status != w.status || !strings.Contains(r.Message, w.msg) {
+					t.Errorf("%s : %v %q", w.target, r.Status, r.Message)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s absent", w.target)
+		}
+	}
+	// Un switch sans contrôleur HPE : rien de plus que son propre résultat.
+	p.Dial = func(config.Target) (Client, error) { return &fake{uptime: 1000}, nil }
+	p.state = map[string]*state{}
+	if rs := p.poll(context.Background(), target, time.Now()); len(rs) != 1 {
+		t.Fatalf("%+v", rs)
 	}
 }

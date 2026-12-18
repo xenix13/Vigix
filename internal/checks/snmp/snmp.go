@@ -80,7 +80,9 @@ type state struct {
 	fdb     map[int][]string // port (ifIndex) → adresses MAC
 	fdbAt   time.Time
 	device  Device
-	rebootS int64 // redémarrage détecté (sysUpTime au moment de la détection)
+	rebootS int64     // redémarrage détecté (sysUpTime au moment de la détection)
+	hpeNone time.Time // dernière fois qu'on n'a pas trouvé de contrôleur HPE
+	hpe     []check.Result
 }
 
 // Poller est le module « snmp ».
@@ -122,7 +124,7 @@ func (p *Poller) Run(ctx context.Context) ([]check.Result, error) {
 	if len(list) == 0 {
 		return nil, nil
 	}
-	out := make([]check.Result, len(list))
+	per := make([][]check.Result, len(list))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
 	for i, t := range list {
@@ -131,10 +133,14 @@ func (p *Poller) Run(ctx context.Context) ([]check.Result, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			out[i] = p.poll(ctx, t, time.Now())
+			per[i] = p.poll(ctx, t, time.Now())
 		}()
 	}
 	wg.Wait()
+	var out []check.Result
+	for _, rs := range per {
+		out = append(out, rs...)
+	}
 	// Équipements retirés : on oublie leur état.
 	p.mu.Lock()
 	keep := map[string]bool{}
@@ -150,7 +156,50 @@ func (p *Poller) Run(ctx context.Context) ([]check.Result, error) {
 	return out, nil
 }
 
-func (p *Poller) poll(ctx context.Context, t config.Target, now time.Time) check.Result {
+// poll : le résultat de l'équipement, suivi des disques et volumes RAID HPE si c'est un iLO.
+func (p *Poller) poll(ctx context.Context, t config.Target, now time.Time) []check.Result {
+	r, c := p.pollPorts(ctx, t, now)
+	out := []check.Result{r}
+	p.mu.Lock()
+	st := p.state[t.Name]
+	p.mu.Unlock()
+	if c == nil {
+		// Équipement muet : on garde les disques connus, en « inconnu ».
+		p.mu.Lock()
+		for _, h := range st.hpe {
+			h.Status, h.Time = check.Unknown, now
+			h.Message = "plus de nouvelles de l'iLO"
+			out = append(out, h)
+		}
+		p.mu.Unlock()
+		return out
+	}
+	defer c.Close()
+	p.mu.Lock()
+	skip := !st.hpeNone.IsZero() && now.Sub(st.hpeNone) < hpeRetry
+	p.mu.Unlock()
+	if skip {
+		return out
+	}
+	hpe, ok := readHPE(c, t.Name, now)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case ok:
+		st.hpe = hpe
+	case len(st.hpe) > 0: // un iLO qui répondait : réponse incomplète, on ne l'oublie pas
+		for _, h := range st.hpe {
+			h.Status, h.Time, h.Message = check.Unknown, now, "l'iLO n'a pas donné l'état des disques"
+			hpe = append(hpe, h)
+		}
+	default:
+		st.hpeNone = now
+	}
+	return append(out, hpe...)
+}
+
+// pollPorts : état et ports de l'équipement. La session est rendue ouverte (nil en cas d'échec).
+func (p *Poller) pollPorts(ctx context.Context, t config.Target, now time.Time) (check.Result, Client) {
 	r := check.Result{Check: "snmp", Target: t.Name, Time: now, Labels: map[string]string{"address": t.Address, "kind": "snmp"}}
 	p.mu.Lock()
 	st := p.state[t.Name]
@@ -170,13 +219,13 @@ func (p *Poller) poll(ctx context.Context, t config.Target, now time.Time) check
 	}
 	c, err := p.Dial(t)
 	if err != nil {
-		return fail(err)
+		return fail(err), nil
 	}
-	defer c.Close()
 
 	sys, err := c.Get([]string{oidSysDescr, oidSysUpTime, oidSysName})
 	if err != nil {
-		return fail(err)
+		c.Close()
+		return fail(err), nil
 	}
 	dev := Device{Target: t.Name, Name: str(sys[oidSysName]), Descr: firstLine(str(sys[oidSysDescr])), Updated: now}
 	dev.Uptime = int64(num(sys[oidSysUpTime]) / 100)
@@ -186,7 +235,8 @@ func (p *Poller) poll(ctx context.Context, t config.Target, now time.Time) check
 		oidIfName, oidIfHCIn, oidIfHCOut, oidIfHighSpeed, oidIfAlias} {
 		pdus, err := c.Walk(oid)
 		if err != nil && oid == oidIfDescr {
-			return fail(err)
+			c.Close()
+			return fail(err), nil
 		}
 		cols[oid] = byIndex(oid, pdus)
 	}
@@ -283,7 +333,7 @@ func (p *Poller) poll(ctx context.Context, t config.Target, now time.Time) check
 		st.rebootS = 0
 	}
 	r.Message = strings.Join(parts, " · ")
-	return r
+	return r, c
 }
 
 // Devices : la vue détaillée de chaque équipement, avec les appareils connus derrière chaque port.
