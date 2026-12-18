@@ -58,7 +58,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (!PushService.supported)
+          if (!PushService.supported && !PushService.desktop)
             Card(
               child: ListTile(
                 leading: Icon(Icons.info_outline),
@@ -72,9 +72,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             Card(
               child: SwitchListTile(
                 secondary: Icon(_on ? Icons.notifications_active : Icons.notifications_off_outlined),
-                title: Text(tr('Recevoir les alertes sur ce téléphone')),
+                title: Text(
+                  PushService.desktop
+                      ? tr('Recevoir les alertes sur ce PC')
+                      : tr('Recevoir les alertes sur ce téléphone'),
+                ),
                 subtitle: Text(
-                  _on
+                  PushService.desktop
+                      ? tr('Notifications de Windows, tant que l\'appli est ouverte (même réduite).')
+                      : _on
                       ? tr('Vigix veille en arrière-plan, même appli fermée, chez toi comme dehors.')
                       : tr('Les alertes de tes sites s\'afficheront ici, sans autre appli.'),
                 ),

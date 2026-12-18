@@ -20,6 +20,13 @@ class PushService {
 
   static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// Windows : l'appli écoute les canaux elle-même, tant qu'elle est ouverte (même réduite).
+  static bool get desktop => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  static PushListener? _desktopListener;
+  static FlutterLocalNotificationsPlugin? _desktopNotifs;
+  static int _desktopNextId = 1;
+
   static void init() {
     if (!supported) return;
     FlutterForegroundTask.initCommunicationPort();
@@ -43,10 +50,50 @@ class PushService {
 
   static Future<bool> isEnabled() async => (await _storage.read(key: _enabledKey)) == 'true';
 
-  static Future<bool> isRunning() async => supported && await FlutterForegroundTask.isRunningService;
+  static Future<bool> isRunning() async =>
+      (desktop && _desktopListener != null) || (supported && await FlutterForegroundTask.isRunningService);
+
+  /// Windows : notifications du système, écoute dans l'appli (relancée si un site est ajouté).
+  static Future<void> _startDesktop() async {
+    if (_desktopNotifs == null) {
+      final n = FlutterLocalNotificationsPlugin();
+      await n.initialize(
+        settings: const InitializationSettings(
+          windows: WindowsInitializationSettings(
+            appName: 'Vigix',
+            appUserModelId: 'Vigix.App',
+            guid: '6b1f1e2a-7c3d-4b8e-9f21-5a4c3d2e1f00',
+          ),
+        ),
+      );
+      _desktopNotifs = n;
+    }
+    _desktopListener?.stop();
+    _desktopListener = PushListener(
+      loadSites: () async {
+        final store = SiteStore();
+        await store.load();
+        return store.sites;
+      },
+      loadSince: loadSince,
+      saveSince: saveSince,
+      onMessage: (site, m) => _desktopNotifs?.show(
+        id: _desktopNextId++,
+        title: m['title'] as String? ?? 'Vigix',
+        body: m['message'] as String? ?? '',
+        notificationDetails: const NotificationDetails(windows: WindowsNotificationDetails()),
+      ),
+    );
+    await _desktopListener!.start();
+  }
 
   /// Active les notifications : autorisations, puis démarrage du service.
   static Future<String?> enable(int sites) async {
+    if (desktop) {
+      await _storage.write(key: _enabledKey, value: 'true');
+      await _startDesktop();
+      return null;
+    }
     if (!supported) return tr('Disponible sur Android pour l\'instant.');
     final perm = await FlutterForegroundTask.requestNotificationPermission();
     if (perm != NotificationPermission.granted) {
@@ -77,11 +124,17 @@ class PushService {
 
   static Future<void> disable() async {
     await _storage.write(key: _enabledKey, value: 'false');
+    _desktopListener?.stop();
+    _desktopListener = null;
     if (supported) await FlutterForegroundTask.stopService();
   }
 
   /// Au lancement de l'appli : relance le service s'il était activé.
   static Future<void> resume(int sites) async {
+    if (desktop) {
+      if (await isEnabled()) await _startDesktop();
+      return;
+    }
     if (supported && await isEnabled() && !await FlutterForegroundTask.isRunningService) {
       await enable(sites);
     } else if (supported && await FlutterForegroundTask.isRunningService) {

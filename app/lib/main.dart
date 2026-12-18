@@ -74,6 +74,17 @@ class VigixApp extends StatelessWidget {
         locale: Locale(lang),
         supportedLocales: [for (final l in appLanguages.keys) Locale(l)],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // Grand écran (appli Windows) : contenu centré, à une largeur lisible.
+        builder: (context, child) => LayoutBuilder(
+          builder: (context, c) => c.maxWidth <= 1180
+              ? child!
+              : ColoredBox(
+                  color: Vx.ground,
+                  child: Center(
+                    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: child),
+                  ),
+                ),
+        ),
         // Changer de langue reconstruit tous les écrans : les textes sont traduits à l'affichage.
         home: HomeScreen(key: ValueKey(lang), store: store),
       ),

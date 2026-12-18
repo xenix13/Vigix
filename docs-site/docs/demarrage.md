@@ -13,6 +13,7 @@ Les versions sont publiées sur [github.com/xenix13/vigix-releases](https://gith
 | `vigix-windows-amd64.zip` | Windows Server et Windows 64 bits |
 | `vigix-android.apk` | L'appli, pour les téléphones Android récents |
 | `vigix-android-armv7.apk` | L'appli, pour les anciens téléphones Android 32 bits |
+| `vigix-windows-app-setup.exe` | L'appli pour PC Windows (installateur) |
 
 ## 2. Installer l'agent
 

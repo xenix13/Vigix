@@ -903,4 +903,7 @@ const Map<String, String> enStrings = {
       'Agents write in this language: item status, notifications, emails, PDF reports.',
   'Langue réglée sur tous les agents du site.': 'Language set on every agent of the site.',
   'Réglée, sauf sur : {0} (injoignable ou trop ancien).': 'Set, except on: {0} (unreachable or too old).',
+  'Recevoir les alertes sur ce PC': 'Receive alerts on this PC',
+  'Notifications de Windows, tant que l\'appli est ouverte (même réduite).':
+      'Windows notifications, as long as the app is open (even minimized).',
 };

@@ -152,9 +152,48 @@ jobs:
             vigix-android.apk
             vigix-android-armv7.apk
 
+  windows-app:
+    name: Appli Windows
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - name: Appli Windows (release)
+        run: |
+          flutter build windows --release `
+            --build-name=${{ inputs.version }} --build-number=${{ github.run_number }} `
+            --dart-define=VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }} `
+            --dart-define=VIGIX_ACCOUNTS_URL=${{ vars.VIGIX_ACCOUNTS_URL }}
+          if (-not (Test-Path build\windows\x64\runner\Release\vigix-app.exe)) { throw "vigix-app.exe absent du build" }
+      - name: Installateur et archive portable
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $src = (Resolve-Path build\windows\x64\runner\Release).Path
+          & $iscc /Qp "/DAppVersion=${{ inputs.version }}" "/DSourceDir=$src" windows\installer\vigix-app.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup : échec ($LASTEXITCODE)" }
+          Move-Item windows\installer\vigix-windows-app-setup.exe ..\vigix-windows-app-setup.exe
+          Compress-Archive -Path "$src\*" -DestinationPath ..\vigix-windows-app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: |
+            vigix-windows-app-setup.exe
+            vigix-windows-app.zip
+
   publish:
     name: Publication
-    needs: [agents, android]
+    needs: [agents, android, windows-app]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

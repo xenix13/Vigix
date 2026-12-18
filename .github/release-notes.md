@@ -6,6 +6,8 @@
 | --- | --- |
 | `vigix-android.apk` | Appli Android, téléphones récents 64 bits (autoriser les sources inconnues) |
 | `vigix-android-armv7.apk` | Appli Android, anciens téléphones 32 bits |
+| `vigix-windows-app-setup.exe` | Appli Windows (installateur), pour superviser depuis un PC |
+| `vigix-windows-app.zip` | Appli Windows portable, sans installation |
 | `vigix-linux-amd64.tar.gz` | Agent Linux (PC, serveurs, Proxmox, VM) |
 | `vigix-linux-arm64.tar.gz` | Agent Linux ARM (Raspberry Pi 4/5…) |
 | `vigix-windows-amd64.zip` | Agent Windows (serveurs et postes) |

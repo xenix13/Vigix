@@ -1,6 +1,6 @@
 # L'appli
 
-L'appli Vigix affiche tes sites, règle la surveillance et reçoit les alertes. Elle existe pour **Android**.
+L'appli Vigix affiche tes sites, règle la surveillance et reçoit les alertes. Elle existe pour **Android** et pour **Windows**, en français et en anglais.
 
 ## Installer
 
@@ -10,6 +10,15 @@ Télécharge sur [la page des versions](https://github.com/xenix13/vigix-release
 - `vigix-android-armv7.apk` pour les anciens téléphones 32 bits.
 
 Ouvre le fichier sur le téléphone et accepte l'installation. Les mises à jour se font ensuite depuis l'appli : menu ☰ → **Mises à jour de l'appli**.
+
+## Sur un PC Windows
+
+Pour un service informatique qui supervise depuis ses postes :
+
+- `vigix-windows-app-setup.exe` : installateur, pour toute la machine (administrateur) ou pour l'utilisateur seul ;
+- `vigix-windows-app.zip` : version portable, à décompresser, sans installation.
+
+Sans caméra, l'appairage se fait en collant le code `vigix://pair?…` affiché par `vigix pair`. Les alertes s'affichent en **notifications Windows** tant que l'appli est ouverte, même réduite : ☰ → **Notifications** → **Recevoir les alertes sur ce PC**. Pour une nouvelle version, télécharge le nouvel installateur et lance-le par-dessus.
 
 ## Essayer sans rien installer
 
