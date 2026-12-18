@@ -1,0 +1,115 @@
+site_name: Documentation Vigix
+site_description: Installer, configurer et dépanner Vigix, la supervision simple depuis son téléphone.
+copyright: Vigix · documentation de la version 0.17
+docs_dir: docs
+site_dir: site
+use_directory_urls: true
+
+theme:
+  name: material
+  language: fr
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Mode clair
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Mode sombre
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+
+extra_css:
+  - assets/vigix.css
+
+plugins:
+  - search:
+      lang: fr
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: "#"
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.inlinehilite
+  - pymdownx.highlight:
+      anchor_linenums: true
+
+nav:
+  - Accueil:
+      - index.md
+      - Démarrage rapide: demarrage.md
+      - Fonctionnement: fonctionnement.md
+  - Installation:
+      - installation/index.md
+      - Linux et Proxmox: installation/linux.md
+      - Windows: installation/windows.md
+      - NAS Synology: installation/synology.md
+      - Mettre à jour: installation/mises-a-jour.md
+      - Désinstaller: installation/desinstaller.md
+  - Appli:
+      - appli/index.md
+      - Appairer un site: appli/appairage.md
+      - Accès à distance: appli/acces-distant.md
+      - Se repérer dans l'appli: appli/navigation.md
+      - La carte du réseau: appli/carte.md
+  - Configuration:
+      - configuration/index.md
+      - Référence complète: configuration/reference.md
+      - Alertes: configuration/alertes.md
+  - Surveillance:
+      - modules/index.md
+      - Ressources: modules/ressources.md
+      - Disques et RAID: modules/disques.md
+      - Virtualisation et conteneurs: modules/virtualisation.md
+      - Windows: modules/windows.md
+      - Mises à jour des systèmes: modules/mises-a-jour.md
+      - Équipements et cibles: modules/cibles.md
+      - SNMP: modules/snmp.md
+      - Sauvegardes: modules/sauvegardes.md
+      - Sécurité du réseau: modules/securite-reseau.md
+      - Flux réseau: modules/flux.md
+      - Consommation de l'agent: modules/agent-vigix.md
+  - Journaux:
+      - journaux/index.md
+      - Rechercher: journaux/recherche.md
+      - Classer: journaux/classement.md
+      - Alertes sur les journaux: journaux/alertes.md
+      - Transférer: journaux/transfert.md
+  - Plusieurs machines:
+      - plusieurs-machines/index.md
+      - Le hub: plusieurs-machines/hub.md
+      - La pile et la relève: plusieurs-machines/pile.md
+  - Référence:
+      - Commandes: commandes.md
+      - Réseau et ports: reseau.md
+      - Sécurité: securite.md
+      - Offres et licences: offres.md
+      - Fichiers de l'agent: fichiers.md
+  - Dépannage:
+      - depannage.md

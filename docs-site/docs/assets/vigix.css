@@ -1,0 +1,32 @@
+/* Couleurs de l'appli Vigix */
+:root {
+  /* En-tête sombre dans les deux modes : le logo violet reste lisible. */
+  --md-primary-fg-color: #17161d;
+  --md-primary-fg-color--light: #2a2833;
+  --md-primary-fg-color--dark: #0f0e13;
+  --md-primary-bg-color: #eeedf2;
+  --md-accent-fg-color: #6f5ff0;
+  --md-typeset-a-color: #5546d6;
+}
+[data-md-color-scheme="slate"] {
+  --md-hue: 250;
+  --md-default-bg-color: #0f0e13;
+  --md-default-bg-color--light: #17161d;
+  --md-code-bg-color: #17161d;
+  --md-primary-fg-color: #17161d;
+  --md-primary-bg-color: #eeedf2;
+  --md-accent-fg-color: #b3a9ff;
+  --md-typeset-a-color: #b3a9ff;
+  --md-footer-bg-color: #0a0a0e;
+}
+[data-md-color-scheme="slate"] .md-tabs { background-color: #17161d; }
+.md-header__button.md-logo img { height: 1.6rem; }
+
+/* Cartes d'accueil */
+.vx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .8rem; margin: 1.2rem 0; }
+.vx-grid a.vx-card { display: block; padding: .9rem 1rem; border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .6rem; color: inherit; transition: border-color .15s; }
+.vx-grid a.vx-card:hover { border-color: var(--md-accent-fg-color); }
+.vx-card strong { display: block; margin-bottom: .2rem; color: var(--md-typeset-a-color); }
+.vx-card span { font-size: .72rem; opacity: .8; }
+.vx-card strong { color: var(--md-accent-fg-color); }
