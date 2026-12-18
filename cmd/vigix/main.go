@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/xenix13/vigix/internal/backups"
+	"github.com/xenix13/vigix/internal/checks/hyperv"
 	"github.com/xenix13/vigix/internal/checks/synology"
 	"github.com/xenix13/vigix/internal/diagnose"
 	"github.com/xenix13/vigix/internal/discover"
@@ -128,6 +129,7 @@ func runAgent(ctx context.Context, args []string) {
 		syn,
 		updates.New(),
 		winsvc.New(cfg.Windows.IgnoreServices),
+		hyperv.New(),
 		targetsMod,
 		hostinfo.New(),
 	}
@@ -185,7 +187,7 @@ func runAgent(ctx context.Context, args []string) {
 	tracker := alert.NewTracker(cfg.AlertAfter)
 	tracker.Site = cfg.Site
 	incidents := events.New(filepath.Join(filepath.Dir(*cfgPath), "events.json")) // incidents, 90 jours
-	diag := diagnose.New(nil)                                                   // cause probable des pannes (offres payantes)
+	diag := diagnose.New(nil)                                                     // cause probable des pannes (offres payantes)
 	diag.Uplinks = func() map[string]string { return cfg.Map.Uplinks }
 	// Registre du mois pour le rapport mensuel (offre Entreprise).
 	rec := report.NewRecorder(filepath.Join(filepath.Dir(*cfgPath), "reports"), cfg.Site)

@@ -117,16 +117,20 @@ class Topology {
       t.machines.add(n);
     }
 
-    // VM et LXC Proxmox, rangées sous la machine qui les remonte.
+    // VM et LXC Proxmox, VM Hyper-V : rangées sous la machine qui les remonte.
     final guestMacs = <MapNode, Set<String>>{};
     final guestOwner = <MapNode, MapNode>{};
-    for (final r in s.results.where((r) => r.check == 'proxmox')) {
+    for (final r in s.results.where((r) => r.check == 'proxmox' || r.check == 'hyperv')) {
       final kind = r.labels['kind'];
-      if (kind != 'qemu' && kind != 'lxc') continue;
+      if (kind != 'qemu' && kind != 'lxc' && kind != 'vm') continue;
       final g = MapNode(r.shortTarget, kind == 'lxc' ? NodeKind.lxc : NodeKind.vm, status: r.status)
         ..result = r
         ..muted = r.muted
-        ..role = kind == 'lxc' ? 'Conteneur LXC' : 'Machine virtuelle';
+        ..role = kind == 'lxc'
+            ? 'Conteneur LXC'
+            : r.check == 'hyperv'
+            ? 'Machine virtuelle Hyper-V'
+            : 'Machine virtuelle';
       guestMacs[g] = _split(r.labels['mac']);
       final owner = machineNodes[r.agentOr(s.host)];
       if (owner != null) guestOwner[g] = owner;
@@ -234,7 +238,7 @@ class Topology {
   }
 
   static bool _isHostDevice(String role) =>
-      const ['NAS', 'Serveur', 'Contrôleur', 'Proxmox', 'Hyperviseur', 'Partage SMB'].any(role.startsWith);
+      const ['NAS', 'Serveur', 'Contrôleur', 'Proxmox', 'Hyper-V', 'Hyperviseur', 'Partage SMB'].any(role.startsWith);
 
   /// Équipements physiques, candidats pour « branché sur ».
   List<MapNode> get equipment => [?gateway, ...devices, ...machines.where((m) => m.physical)];

@@ -128,7 +128,11 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
     await settle(tester);
 
-    await tester.scrollUntilVisible(find.byKey(const Key('history-all')), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('history-all')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await settle(tester);
     expect(find.textContaining('En cours depuis'), findsOneWidget); // le NAS de la démo
     await tester.tap(find.byKey(const Key('history-all')));

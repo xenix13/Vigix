@@ -54,4 +54,23 @@ void main() {
     expect(find(root, 'Switch bureau'), isNotNull);
     expect(find(root, 'Borne Wi-Fi salon'), isNotNull);
   });
+
+  test('VM Hyper-V rangées sous l\'hôte Windows qui les remonte', () {
+    final j = Demo.call('GET', '/api/status') as Map<String, dynamic>;
+    final results = [...(j['results'] as List<dynamic>)];
+    final host = (results.firstWhere((r) => (r as Map)['check'] == 'proxmox') as Map)['labels']?['agent'];
+    results.add({
+      'check': 'hyperv',
+      'target': 'VM SRV-AD',
+      'status': 'ok',
+      'message': 'En marche · CPU 3 %',
+      'time': DateTime.now().toUtc().toIso8601String(),
+      'labels': {'kind': 'vm', 'name': 'SRV-AD', 'mac': '00:15:5d:01:02:03', 'agent': ?host},
+    });
+    final topo = Topology.from(SiteStatus.fromJson({...j, 'results': results}));
+    final vm = find(topo.logical(), 'VM SRV-AD')!;
+    expect(vm.role, 'Machine virtuelle Hyper-V');
+    expect(vm.kind, NodeKind.vm);
+    expect(find(find(topo.logical(), 'pve')!, 'VM SRV-AD'), isNotNull);
+  });
 }

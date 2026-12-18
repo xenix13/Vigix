@@ -25,12 +25,9 @@ func runAsService(agent func(context.Context, []string)) {
 	dir := filepath.Dir(defaultConfig)
 	os.MkdirAll(dir, 0o755)
 	logPath := filepath.Join(dir, "vigix.log")
-	if fi, err := os.Stat(logPath); err == nil && fi.Size() > 10<<20 {
-		os.Rename(logPath, logPath+".1") // rotation simple à 10 Mo
-	}
-	if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
-		log.SetOutput(f)
-		os.Stdout = f
+	// Rotation à 10 Mo pendant le fonctionnement : 20 Mo au plus sur le disque.
+	if w, err := openRotLog(logPath, 10<<20); err == nil {
+		log.SetOutput(w)
 	}
 	svc.Run(serviceName, &handler{agent: agent})
 }

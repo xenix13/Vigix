@@ -367,6 +367,7 @@ class Machine {
     final checks = results.map((r) => r.check).toSet();
     return [
       if (checks.contains('proxmox')) 'Proxmox',
+      if (checks.contains('hyperv')) 'Hyper-V',
       if (checks.contains('docker')) 'Docker',
       if (checks.contains('services')) 'Windows',
       if (checks.contains('smart')) 'SMART',

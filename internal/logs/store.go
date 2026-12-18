@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -58,8 +59,12 @@ func Class(l int) string {
 // Options règle le stockage.
 type Options struct {
 	Retention time.Duration // défaut 7 jours
-	MaxBytes  int64         // défaut 256 Mo
-	MinLevel  int           // niveau le moins grave gardé (défaut Info : le débogage est ignoré)
+	MaxBytes  int64         // défaut 256 Mo, tous jours confondus
+	// Garde-fous du disque : sous MinFree octets libres (défaut 1 Go) ou MinFreePct %
+	// du volume (défaut 5 %), plus rien n'est écrit tant que la place ne revient pas.
+	MinFree    uint64
+	MinFreePct float64
+	MinLevel   int // niveau le moins grave gardé (défaut Info : le débogage est ignoré)
 }
 
 // Store garde les journaux d'un agent.
@@ -73,7 +78,17 @@ type Store struct {
 	stop chan struct{}
 	subs map[chan Entry]struct{}
 	now  func() time.Time
+
+	today   int64 // octets du fichier du jour
+	dropped int64 // lignes ignorées aujourd'hui (budget ou disque)
+	noted   int   // 0 : rien ; 1 : budget dépassé noté ; 2 : plafond noté
+	full    bool  // disque presque plein : on n'écrit plus
+	free    func(string) (uint64, uint64, error)
 }
+
+// Budget du jour : au-delà de la moitié de MaxBytes, seuls les avertissements et
+// erreurs sont gardés ; au-delà de MaxBytes, plus rien (une ligne le signale).
+// Un équipement qui inonde de messages ne remplit donc jamais le disque.
 
 // Open prépare le dossier des journaux et lance l'écriture et le ménage en arrière-plan.
 func Open(dir string, opt Options) (*Store, error) {
@@ -86,10 +101,17 @@ func Open(dir string, opt Options) (*Store, error) {
 	if opt.MinLevel == 0 {
 		opt.MinLevel = Info
 	}
+	if opt.MinFree == 0 {
+		opt.MinFree = 1 << 30
+	}
+	if opt.MinFreePct == 0 {
+		opt.MinFreePct = 5
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, opt: opt, stop: make(chan struct{}), subs: map[chan Entry]struct{}{}, now: time.Now}
+	s := &Store{dir: dir, opt: opt, stop: make(chan struct{}), subs: map[chan Entry]struct{}{}, now: time.Now, free: diskFree}
+	s.checkDisk()
 	go s.background()
 	return s, nil
 }
@@ -108,6 +130,36 @@ func (s *Store) closeLocked() {
 		_ = s.f.Close()
 		s.w, s.f, s.day = nil, nil, ""
 	}
+}
+
+// checkDisk coupe l'écriture quand le disque est presque plein, et la reprend ensuite.
+func (s *Store) checkDisk() {
+	if s.free == nil {
+		return
+	}
+	free, total, err := s.free(s.dir)
+	if err != nil || total == 0 {
+		return
+	}
+	low := free < s.opt.MinFree || float64(free)*100/float64(total) < s.opt.MinFreePct
+	s.mu.Lock()
+	was := s.full
+	s.full = low
+	s.mu.Unlock()
+	switch {
+	case low && !was:
+		log.Printf("journaux : disque presque plein (%d Mo libres), écriture suspendue", free>>20)
+		s.prune()
+	case !low && was:
+		log.Printf("journaux : place revenue sur le disque, écriture reprise")
+	}
+}
+
+// Stats : taille du fichier du jour et lignes ignorées (budget dépassé ou disque plein).
+func (s *Store) Stats() (today, dropped int64, full bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.today, s.dropped, s.full
 }
 
 // Add enregistre une ligne (ignorée si moins grave que MinLevel).
@@ -135,19 +187,55 @@ func (s *Store) Add(e Entry) {
 	day := now.UTC().Format("2006-01-02")
 	if day != s.day {
 		s.closeLocked()
-		f, err := os.OpenFile(filepath.Join(s.dir, day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		path := filepath.Join(s.dir, day+".jsonl")
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 		if err != nil {
 			return
 		}
 		s.f, s.w, s.day = f, bufio.NewWriterSize(f, 64<<10), day
+		s.today, s.dropped, s.noted = 0, 0, 0
+		if fi, err := f.Stat(); err == nil {
+			s.today = fi.Size()
+		}
 	}
-	_, _ = s.w.Write(append(b, '\n'))
+	keep := !s.full
+	switch {
+	case s.today >= s.opt.MaxBytes:
+		keep = false
+		if s.noted < 2 {
+			s.noted = 2
+			s.marker(now, "Vigix : plafond des journaux du jour atteint, plus rien n'est enregistré jusqu'à minuit (UTC).")
+		}
+	case s.today >= s.opt.MaxBytes/2 && e.L > Warning:
+		keep = false
+		if s.noted < 1 {
+			s.noted = 1
+			s.marker(now, "Vigix : beaucoup de journaux aujourd'hui, seuls les avertissements et erreurs sont gardés jusqu'à minuit (UTC).")
+		}
+	}
+	if keep {
+		_, _ = s.w.Write(append(b, '\n'))
+		s.today += int64(len(b) + 1)
+	} else {
+		s.dropped++
+	}
 	for c := range s.subs {
 		select {
 		case c <- e:
 		default:
 		}
 	}
+}
+
+// marker écrit une ligne de Vigix lui-même (verrou tenu).
+func (s *Store) marker(now time.Time, msg string) {
+	log.Print("journaux : " + msg)
+	b, err := json.Marshal(Entry{T: now.UnixMilli(), L: Warning, H: "vigix", S: "vigix", M: msg})
+	if err != nil || s.w == nil || s.full {
+		return
+	}
+	_, _ = s.w.Write(append(b, '\n'))
+	s.today += int64(len(b) + 1)
 }
 
 // Flush écrit sur disque ce qui est en tampon.
@@ -174,7 +262,7 @@ func (s *Store) Subscribe() (<-chan Entry, func()) {
 
 func (s *Store) background() {
 	flush := time.NewTicker(time.Second)
-	clean := time.NewTicker(time.Hour)
+	clean := time.NewTicker(10 * time.Minute)
 	defer flush.Stop()
 	defer clean.Stop()
 	s.prune()
@@ -185,6 +273,7 @@ func (s *Store) background() {
 		case <-flush.C:
 			s.Flush()
 		case <-clean.C:
+			s.checkDisk()
 			s.prune()
 		}
 	}

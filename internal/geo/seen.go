@@ -3,6 +3,7 @@ package geo
 import (
 	"encoding/json"
 	"os"
+	"sort"
 	"sync"
 	"time"
 )
@@ -61,9 +62,22 @@ func (s *Seen) saveLater() {
 				delete(s.first, ip)
 			}
 		}
+		// Plafond : au-delà de 50 000 adresses, on oublie les plus anciennes.
+		if n := len(s.first) - maxSeen; n > 0 {
+			ips := make([]string, 0, len(s.first))
+			for ip := range s.first {
+				ips = append(ips, ip)
+			}
+			sort.Slice(ips, func(i, j int) bool { return s.first[ips[i]] < s.first[ips[j]] })
+			for _, ip := range ips[:n] {
+				delete(s.first, ip)
+			}
+		}
 		b, _ := json.Marshal(map[string]any{"since": s.since, "first": s.first})
 		s.dirty = time.Time{}
 		s.mu.Unlock()
 		_ = os.WriteFile(s.path, b, 0o600)
 	}()
 }
+
+const maxSeen = 50000
