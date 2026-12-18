@@ -85,11 +85,12 @@ func (s *Self) Run(context.Context) ([]check.Result, error) {
 	s.prev, s.at = u, now
 
 	cpu := check.Result{Check: Name, Target: "processeur", Time: now, Status: check.OK, Value: round(total), Unit: "%",
-		Labels: map[string]string{"agent": fr(own), "commandes": fr(kids), "moyenne": fr(avg)}}
+		// Pas d'étiquette « agent » : elle désigne la machine d'origine d'un résultat.
+		Labels: map[string]string{"cpu_agent": fr(own), "cpu_commandes": fr(kids), "cpu_moyenne": fr(avg)}}
 	cpu.Message = fmt.Sprintf("%s %% d'un cœur (agent %s %%, commandes %s %%)", fr(total), fr(own), fr(kids))
 	if len(top) > 0 {
 		cpu.Message += " · " + strings.Join(top, ", ")
-		cpu.Labels["top"] = strings.Join(top, ", ")
+		cpu.Labels["cpu_top"] = strings.Join(top, ", ")
 	}
 	cpu.Message += " · moyenne depuis le démarrage " + fr(avg) + " %"
 	// Alerte sur la moyenne des 10 dernières minutes, pas sur un pic isolé.

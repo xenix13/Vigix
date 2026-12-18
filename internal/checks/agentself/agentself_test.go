@@ -25,6 +25,11 @@ func TestRun(t *testing.T) {
 		t.Fatal(rs)
 	}
 	cpu, mem := rs[0], rs[1]
+	for _, r := range rs {
+		if _, ok := r.Labels["agent"]; ok {
+			t.Fatal("l'étiquette « agent » désigne la machine d'origine : interdite ici")
+		}
+	}
 	// 0,6 s en 30 s : 2 % d'un cœur, dont 1,5 % pour les commandes.
 	if cpu.Value != 2 || cpu.Status != check.OK || !strings.HasPrefix(cpu.Message, "2,0 % d'un cœur (agent 0,5 %, commandes 1,5 %) · powershell 1,4 %, ping 0,1 %") {
 		t.Fatalf("%v %q", cpu.Value, cpu.Message)

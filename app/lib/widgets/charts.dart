@@ -13,11 +13,12 @@ Color levelColor(BuildContext context, double? v, String unit) {
 }
 
 String formatValue(double v, String unit) {
-  final n = v >= 100 || v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  final n = (v >= 100 || v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1)).replaceAll('.', ',');
   return switch (unit) {
     '%' => '$n %',
     'ms' => '$n ms',
     '°C' => '$n °C',
+    'Mo' => '$n Mo',
     _ => n,
   };
 }
