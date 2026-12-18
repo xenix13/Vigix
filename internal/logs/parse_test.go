@@ -57,3 +57,27 @@ Sujet :
 		t.Fatalf("7036 : %+v", e)
 	}
 }
+
+// Format de l'API native (EvtFormatMessage, XML) : un <Event> par événement,
+// avec espace de noms, regroupés par l'agent dans <Events>.
+func TestWindowsNativeXML(t *testing.T) {
+	ev := func(id, rec, msg string) string {
+		return `<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Microsoft-Windows-Security-Auditing' Guid='{54849625-5478-4994-a5ba-3e3b0328c30d}'/><EventID>` + id +
+			`</EventID><Level>0</Level><Keywords>0x8010000000000000</Keywords><TimeCreated SystemTime='2026-12-18T16:20:01.1234567Z'/><EventRecordID>` + rec +
+			`</EventRecordID><Channel>Security</Channel><Computer>GIP-DC.gip.local</Computer></System><EventData><Data Name='TargetUserName'>jdupont</Data></EventData><RenderingInfo Culture='fr-FR'><Message>` + msg +
+			`</Message><Level>Informations</Level></RenderingInfo></Event>`
+	}
+	raw := "<Events>" + ev("4625", "9001", "Échec d'ouverture de session d'un compte.&#13;\n\nSujet :&#13;\n\tCompte : jdupont") + ev("4624", "9002", "") + "</Events>"
+	es, max := ParseWinEvents([]byte(raw))
+	if len(es) != 2 || max != 9002 {
+		t.Fatalf("%d événements, max %d", len(es), max)
+	}
+	e := es[0]
+	if e.H != "GIP-DC" || e.S != "Microsoft-Windows-Security-Auditing" || e.L != Err || e.F["audit"] != "échec" ||
+		e.M != "Échec d'ouverture de session d'un compte." || e.F["événement"] != "4625" || e.T != 1797610801123 {
+		t.Fatalf("%+v", e)
+	}
+	if es[1].M != "Événement 4624" {
+		t.Fatalf("sans message : %q", es[1].M)
+	}
+}
