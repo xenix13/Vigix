@@ -13,7 +13,7 @@ import (
 	"github.com/xenix13/vigix/internal/logs"
 )
 
-// ForwardView : envoi vers Graylog, sur cet agent et sur ceux du site.
+// ForwardView : envoi des journaux (syslog ou Graylog), sur cet agent et sur ceux du site.
 type ForwardView struct {
 	logs.ForwardStatus
 	Agents []AgentForward `json:"agents,omitempty"`

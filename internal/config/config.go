@@ -71,7 +71,7 @@ type Logs struct {
 	// Alerts : règles d'alerte sur les journaux. Absentes : règles par défaut
 	// (message critique, échecs de connexion répétés, sauvegarde échouée).
 	Alerts []LogAlert `yaml:"alerts,omitempty"`
-	// Forward : copie des journaux vers un serveur Graylog (format GELF).
+	// Forward : copie des journaux vers un serveur syslog ou Graylog.
 	Forward *LogForward `yaml:"forward,omitempty"`
 	// Categories : règles de classement ajoutées par l'utilisateur (avant le classement automatique).
 	Categories []LogCategory `yaml:"categories,omitempty"`
@@ -86,10 +86,13 @@ type LogCategory struct {
 	Sources  []string `yaml:"sources,omitempty" json:"sources,omitempty"`
 }
 
-// LogForward : envoi des journaux vers Graylog (entrée « GELF UDP » ou « GELF TCP »).
+// LogForward : copie des journaux vers un serveur syslog (NAS, rsyslog, SIEM…) ou Graylog (GELF).
 type LogForward struct {
+	// Format : syslog (RFC 5424), syslog-bsd (RFC 3164, serveurs anciens) ou gelf (Graylog).
+	// Absent : gelf (réglages enregistrés avant l'arrivée du syslog).
+	Format   string `yaml:"format,omitempty" json:"format,omitempty"`
 	Host     string `yaml:"host" json:"host"`
-	Port     int    `yaml:"port,omitempty" json:"port,omitempty"`         // défaut 12201
+	Port     int    `yaml:"port,omitempty" json:"port,omitempty"`         // défaut 514 (syslog), 6514 (syslog TLS), 12201 (GELF)
 	Protocol string `yaml:"protocol,omitempty" json:"protocol,omitempty"` // udp (défaut), tcp, tls
 	// MinLevel : niveau minimum envoyé : erreur, avertissement, info (défaut), debug.
 	MinLevel string `yaml:"min_level,omitempty" json:"min_level,omitempty"`

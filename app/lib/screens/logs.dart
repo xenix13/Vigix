@@ -251,9 +251,9 @@ class _LogsScreenState extends State<LogsScreen> {
       padding: const EdgeInsets.only(right: 8),
       child: ActionChip(
         key: const Key('logs-forward'),
-        tooltip: 'Envoyer les journaux vers un serveur Graylog',
+        tooltip: 'Envoyer les journaux vers un serveur syslog ou Graylog',
         avatar: const Icon(Icons.forward_to_inbox_outlined, size: 18),
-        label: const Text('Graylog'),
+        label: const Text('Transfert'),
         onPressed: () =>
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogForwardScreen(site: widget.site))),
       ),

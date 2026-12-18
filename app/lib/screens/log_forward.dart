@@ -5,7 +5,7 @@ import '../models.dart';
 import '../theme/palette.dart';
 import '../widgets/common.dart';
 
-/// Envoi des journaux vers un serveur Graylog (format GELF), pour tout le site.
+/// Envoi des journaux vers un serveur syslog (NAS, rsyslog, SIEM…) ou Graylog, pour tout le site.
 class LogForwardScreen extends StatefulWidget {
   final Site site;
   const LogForwardScreen({super.key, required this.site});
@@ -17,7 +17,8 @@ class LogForwardScreen extends StatefulWidget {
 class _LogForwardScreenState extends State<LogForwardScreen> {
   late final VigixApi _api = VigixApi(widget.site);
   final _host = TextEditingController();
-  final _port = TextEditingController(text: '12201');
+  final _port = TextEditingController(text: '514');
+  String _format = 'syslog';
   String _protocol = 'udp';
   String _level = 'info';
   bool _enabled = false;
@@ -49,6 +50,7 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
         final c = v.hub.config;
         _enabled = c != null;
         if (c != null) {
+          _format = c.format;
           _host.text = c.host;
           _port.text = '${c.port}';
           _protocol = c.protocol;
@@ -71,10 +73,10 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
     if (_enabled) {
       final port = int.tryParse(_port.text.trim());
       if (_host.text.trim().isEmpty || port == null) {
-        messenger.showSnackBar(const SnackBar(content: Text('Indique l\'adresse et le port du serveur Graylog.')));
+        messenger.showSnackBar(const SnackBar(content: Text('Indique l\'adresse et le port du serveur.')));
         return;
       }
-      cfg = ForwardConfig(host: _host.text.trim(), port: port, protocol: _protocol, minLevel: _level);
+      cfg = ForwardConfig(format: _format, host: _host.text.trim(), port: port, protocol: _protocol, minLevel: _level);
     }
     setState(() => _saving = true);
     try {
@@ -86,9 +88,9 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
         SnackBar(
           content: Text(
             cfg == null
-                ? 'Envoi vers Graylog arrêté.'
+                ? 'Envoi des journaux arrêté.'
                 : failed == 0
-                ? 'Envoi vers Graylog réglé sur tous les agents du site.'
+                ? 'Envoi des journaux réglé sur tous les agents du site.'
                 : 'Réglé, sauf sur $failed agent${failed > 1 ? 's' : ''} injoignable${failed > 1 ? 's' : ''}.',
           ),
         ),
@@ -100,11 +102,40 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
     }
   }
 
+  /// Format ou transport changé : le port suit, sauf s'il a été modifié à la main.
+  void _change({String? format, String? protocol}) {
+    final wasDefault =
+        int.tryParse(_port.text.trim()) == ForwardConfig.defaultPort(_format, _protocol) || _port.text.trim().isEmpty;
+    setState(() {
+      _format = format ?? _format;
+      _protocol = protocol ?? _protocol;
+      if (wasDefault) _port.text = '${ForwardConfig.defaultPort(_format, _protocol)}';
+    });
+  }
+
+  String get _help {
+    if (_format == 'gelf') {
+      return switch (_protocol) {
+        'udp' => 'Dans Graylog : System → Inputs → « GELF UDP ».',
+        'tcp' => 'Dans Graylog : entrée « GELF TCP ». Aucune ligne perdue si le réseau sature.',
+        _ => 'Entrée « GELF TCP » avec TLS activé (certificat reconnu).',
+      };
+    }
+    final kind = _format == 'syslog'
+        ? 'Format récent (RFC 5424, « IETF » sur un NAS Synology).'
+        : 'Ancien format (RFC 3164, « BSD ») : pour les serveurs qui n\'acceptent que lui.';
+    return '$kind ${switch (_protocol) {
+      'udp' => 'UDP : le plus simple, accepté partout.',
+      'tcp' => 'TCP : aucune ligne perdue si le réseau sature.',
+      _ => 'TCP chiffré (TLS, port 6514) : certificat du serveur reconnu par l\'agent.',
+    }}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Envoi vers Graylog')),
+      appBar: AppBar(title: const Text('Envoi des journaux')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -113,24 +144,37 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
                 Text(
-                  'Chaque agent du site envoie aussi ses journaux à ton serveur Graylog, au format GELF. '
-                  'Vigix les garde quand même 7 jours de son côté.',
+                  'Chaque agent du site envoie aussi ses journaux à ton serveur : NAS (Synology, QNAP), '
+                  'rsyslog, syslog-ng, SIEM ou Graylog. Vigix les garde quand même 7 jours de son côté.',
                   style: t.bodyMedium?.copyWith(color: Vx.muted, height: 1.4),
                 ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Envoyer les journaux vers Graylog'),
+                  title: const Text('Envoyer les journaux vers un serveur'),
                   value: _enabled,
                   onChanged: (v) => setState(() => _enabled = v),
                 ),
                 if (_enabled) ...[
+                  DropdownButtonFormField<String>(
+                    key: const Key('forward-format'),
+                    initialValue: _format,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Type de serveur'),
+                    items: const [
+                      DropdownMenuItem(value: 'syslog', child: Text('Syslog (NAS, rsyslog, SIEM…)')),
+                      DropdownMenuItem(value: 'syslog-bsd', child: Text('Syslog, ancien format (BSD)')),
+                      DropdownMenuItem(value: 'gelf', child: Text('Graylog (GELF)')),
+                    ],
+                    onChanged: (v) => _change(format: v),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     key: const Key('forward-host'),
                     controller: _host,
                     decoration: const InputDecoration(
-                      labelText: 'Serveur Graylog',
-                      hintText: 'graylog.entreprise.lan ou 192.168.1.50',
+                      labelText: 'Adresse du serveur',
+                      hintText: 'nas.entreprise.lan ou 192.168.1.50',
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -139,7 +183,10 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                   TextField(
                     key: const Key('forward-port'),
                     controller: _port,
-                    decoration: const InputDecoration(labelText: 'Port', helperText: 'Par défaut 12201'),
+                    decoration: InputDecoration(
+                      labelText: 'Port',
+                      helperText: 'Par défaut ${ForwardConfig.defaultPort(_format, _protocol)}',
+                    ),
                     keyboardType: TextInputType.number,
                   ),
                   const SizedBox(height: 16),
@@ -153,14 +200,10 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                     ],
                     selected: {_protocol},
                     showSelectedIcon: false,
-                    onSelectionChanged: (s) => setState(() => _protocol = s.first),
+                    onSelectionChanged: (s) => _change(protocol: s.first),
                   ),
                   const SizedBox(height: 4),
-                  Text(switch (_protocol) {
-                    'udp' => 'Le plus simple. Dans Graylog : System → Inputs → « GELF UDP ».',
-                    'tcp' => 'Aucune ligne perdue si le réseau sature. Dans Graylog : entrée « GELF TCP ».',
-                    _ => 'Entrée « GELF TCP » avec TLS activé (certificat reconnu).',
-                  }, style: t.bodySmall?.copyWith(color: Vx.muted)),
+                  Text(_help, style: t.bodySmall?.copyWith(color: Vx.muted)),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     initialValue: _level,

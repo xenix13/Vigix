@@ -204,12 +204,12 @@ func runAgent(ctx context.Context, args []string) {
 	var logForward *logs.Forwarder
 	if logStore != nil { // alertes sur les journaux : un module comme les autres
 		active = append(active, logs.Watch(ctx, logStore, logRules(cfg.Logs.Alerts)))
-		// Copie vers Graylog (réglée dans la config ou depuis l'appli).
+		// Copie vers un serveur syslog ou Graylog (réglée dans la config ou depuis l'appli).
 		host, _ := os.Hostname()
 		logForward = logs.NewForwarder(cfg.Site, host)
 		if f := cfg.Logs.Forward; f != nil {
 			if err := logs.Validate(f); err != nil {
-				log.Printf("journaux : envoi vers Graylog ignoré : %v", err)
+				log.Printf("journaux : envoi des journaux ignoré : %v", err)
 			} else {
 				logForward.Set(f)
 			}

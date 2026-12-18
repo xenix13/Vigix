@@ -16,9 +16,9 @@ import (
 	"github.com/xenix13/vigix/internal/config"
 )
 
-// Forwarder recopie les nouvelles lignes vers Graylog, au format GELF 1.1
-// (entrée « GELF UDP », « GELF TCP » ou TCP chiffré). Le réglage peut changer
-// à chaud depuis l'appli (Set).
+// Forwarder recopie les nouvelles lignes vers un serveur syslog (RFC 5424 ou 3164 :
+// NAS, rsyslog, syslog-ng, SIEM) ou vers Graylog au format GELF 1.1, en UDP, TCP ou
+// TCP chiffré. Le réglage peut changer à chaud depuis l'appli (Set).
 type Forwarder struct {
 	Site  string // nom du site, ajouté à chaque message (_site)
 	Agent string // machine qui envoie (_agent)
@@ -85,13 +85,14 @@ func Validate(c *config.LogForward) error {
 	}
 	c.Host = strings.TrimSpace(c.Host)
 	if c.Host == "" || strings.ContainsAny(c.Host, " /") {
-		return fmt.Errorf("adresse du serveur Graylog invalide")
+		return fmt.Errorf("adresse du serveur invalide")
 	}
-	if c.Port == 0 {
-		c.Port = 12201
+	c.Format = strings.ToLower(strings.TrimSpace(c.Format))
+	if c.Format == "" {
+		c.Format = "gelf" // réglage d'avant le syslog
 	}
-	if c.Port < 1 || c.Port > 65535 {
-		return fmt.Errorf("port invalide")
+	if c.Format != "syslog" && c.Format != "syslog-bsd" && c.Format != "gelf" {
+		return fmt.Errorf("format inconnu : syslog, syslog-bsd ou gelf")
 	}
 	c.Protocol = strings.ToLower(c.Protocol)
 	if c.Protocol == "" {
@@ -99,6 +100,19 @@ func Validate(c *config.LogForward) error {
 	}
 	if c.Protocol != "udp" && c.Protocol != "tcp" && c.Protocol != "tls" {
 		return fmt.Errorf("protocole inconnu : udp, tcp ou tls")
+	}
+	if c.Port == 0 {
+		switch {
+		case c.Format == "gelf":
+			c.Port = 12201
+		case c.Protocol == "tls":
+			c.Port = 6514
+		default:
+			c.Port = 514
+		}
+	}
+	if c.Port < 1 || c.Port > 65535 {
+		return fmt.Errorf("port invalide")
 	}
 	if _, ok := forwardLevels[c.MinLevel]; !ok && c.MinLevel != "" {
 		return fmt.Errorf("niveau inconnu : erreur, avertissement, info ou debug")
@@ -140,7 +154,7 @@ func (f *Forwarder) Run(ctx context.Context, s *Store) {
 			if e.L > min {
 				continue
 			}
-			k := fmt.Sprintf("%s|%s|%d", c.Protocol, c.Host, c.Port)
+			k := fmt.Sprintf("%s|%s|%s|%d", c.Format, c.Protocol, c.Host, c.Port)
 			if conn != nil && k != key {
 				conn.Close()
 				conn = nil
@@ -163,9 +177,25 @@ func (f *Forwarder) Run(ctx context.Context, s *Store) {
 				}
 				key = k
 			}
-			msg := f.encode(e, c.Protocol == "udp")
-			if c.Protocol != "udp" {
-				msg = append(msg, 0) // GELF TCP : messages séparés par un octet nul
+			var msg []byte
+			switch {
+			case c.Format == "syslog" || c.Format == "syslog-bsd":
+				max := 64 << 10
+				if c.Protocol == "udp" {
+					max = maxUDP
+				}
+				msg = f.encodeSyslog(e, c.Format == "syslog-bsd", max)
+				switch c.Protocol {
+				case "tls":
+					msg = octetCount(msg) // RFC 5425
+				case "tcp":
+					msg = append(msg, '\n') // une ligne par message (RFC 6587)
+				}
+			default:
+				msg = f.encode(e, c.Protocol == "udp")
+				if c.Protocol != "udp" {
+					msg = append(msg, 0) // GELF TCP : messages séparés par un octet nul
+				}
 			}
 			_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 			if _, err := conn.Write(msg); err != nil {

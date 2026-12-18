@@ -198,7 +198,7 @@ func SetUplink(path, node, parent string) error {
 	})
 }
 
-// SetLogForward enregistre (ou retire, si f est nil) l'envoi des journaux vers Graylog.
+// SetLogForward enregistre (ou retire, si f est nil) l'envoi des journaux vers un serveur syslog ou Graylog.
 func SetLogForward(path string, f *LogForward) error {
 	return editFile(path, func(root *yaml.Node) error {
 		logs, _ := mapValue(root, "logs")

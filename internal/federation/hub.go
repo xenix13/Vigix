@@ -355,7 +355,7 @@ func (h *Hub) GetJSON(ctx context.Context, m Member, path string, out any) error
 	return h.sendJSON(ctx, m, http.MethodGet, path, nil, out)
 }
 
-// PutJSON transmet un réglage à un agent (ex. envoi des journaux vers Graylog).
+// PutJSON transmet un réglage à un agent (ex. envoi des journaux vers un serveur syslog).
 func (h *Hub) PutJSON(ctx context.Context, m Member, path string, body, out any) error {
 	return h.sendJSON(ctx, m, http.MethodPut, path, body, out)
 }

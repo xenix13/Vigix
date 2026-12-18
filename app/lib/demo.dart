@@ -62,7 +62,7 @@ class Demo {
 
   static final _uplinks = <String, String>{'NAS Synology': 'Switch bureau', 'Poste de Marc': 'Switch bureau'};
 
-  static Map<String, dynamic>? _forward; // réglage Graylog de la démo
+  static Map<String, dynamic>? _forward; // réglage d'envoi des journaux de la démo
 
   static dynamic call(String method, String path, [Map<String, dynamic>? body]) {
     if (path == '/api/alerts' && body != null) {

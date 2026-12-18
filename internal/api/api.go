@@ -120,7 +120,7 @@ type Options struct {
 	// SetHome fixe la position du site depuis l'appli (nil : position automatique).
 	SetHome  func(*geo.Place) error
 	LogPeers func() (*federation.Hub, []federation.Member)
-	// LogForward : copie des journaux vers Graylog ; SaveLogForward l'enregistre dans la config.
+	// LogForward : copie des journaux vers un serveur syslog ou Graylog ; SaveLogForward l'enregistre dans la config.
 	LogForward     *logs.Forwarder
 	SaveLogForward func(*config.LogForward) error
 	// SaveLogCategories enregistre les règles de classement des journaux dans la config.

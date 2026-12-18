@@ -993,21 +993,43 @@ List<String>? relocationCandidates(String current, List<String> announced) {
 
 /// Envoi des journaux vers Graylog (réglage).
 class ForwardConfig {
+  final String format; // syslog (RFC 5424) | syslog-bsd (RFC 3164) | gelf (Graylog)
   final String host;
   final int port;
   final String protocol; // udp | tcp | tls
   final String minLevel; // erreur | avertissement | info | debug
 
-  const ForwardConfig({required this.host, this.port = 12201, this.protocol = 'udp', this.minLevel = 'info'});
+  const ForwardConfig({
+    this.format = 'syslog',
+    required this.host,
+    this.port = 514,
+    this.protocol = 'udp',
+    this.minLevel = 'info',
+  });
 
-  factory ForwardConfig.fromJson(Map<String, dynamic> j) => ForwardConfig(
-    host: j['host'] as String? ?? '',
-    port: (j['port'] as num?)?.toInt() ?? 12201,
-    protocol: (j['protocol'] as String?)?.isNotEmpty == true ? j['protocol'] as String : 'udp',
-    minLevel: (j['min_level'] as String?)?.isNotEmpty == true ? j['min_level'] as String : 'info',
-  );
+  /// Port habituel d'un format et d'un transport.
+  static int defaultPort(String format, String protocol) => format == 'gelf' ? 12201 : (protocol == 'tls' ? 6514 : 514);
 
-  Map<String, dynamic> toJson() => {'host': host, 'port': port, 'protocol': protocol, 'min_level': minLevel};
+  factory ForwardConfig.fromJson(Map<String, dynamic> j) {
+    // Sans format : réglage d'un agent d'avant le syslog, donc Graylog.
+    final format = (j['format'] as String?)?.isNotEmpty == true ? j['format'] as String : 'gelf';
+    final protocol = (j['protocol'] as String?)?.isNotEmpty == true ? j['protocol'] as String : 'udp';
+    return ForwardConfig(
+      format: format,
+      host: j['host'] as String? ?? '',
+      port: (j['port'] as num?)?.toInt() ?? defaultPort(format, protocol),
+      protocol: protocol,
+      minLevel: (j['min_level'] as String?)?.isNotEmpty == true ? j['min_level'] as String : 'info',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'format': format,
+    'host': host,
+    'port': port,
+    'protocol': protocol,
+    'min_level': minLevel,
+  };
 }
 
 /// État de l'envoi sur un agent.
