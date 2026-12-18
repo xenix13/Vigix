@@ -9,6 +9,7 @@ import '../models.dart';
 import '../theme/palette.dart';
 import '../widgets/common.dart';
 import 'log_forward.dart';
+import 'log_rules.dart';
 
 const _mono = 'monospace';
 
@@ -20,6 +21,9 @@ const _mono = 'monospace';
   'debug' => (label: 'Débogage', fg: Vx.dim, bg: Vx.raised, bar: Vx.track),
   _ => (label: 'Info', fg: Vx.accentSoft, bg: Vx.accentBg, bar: Vx.accentLine),
 };
+
+/// Façons de voir les journaux.
+enum LogView { summary, hosts, all }
 
 enum LogPeriod {
   hour('1 h', Duration(hours: 1)),
@@ -52,6 +56,12 @@ class _LogsScreenState extends State<LogsScreen> {
   late final _search = TextEditingController(text: widget.query ?? '');
   LogPeriod _period = LogPeriod.day;
   final Set<String> _levels = {};
+  final Set<String> _cats = {}; // catégories retenues
+  // Ouvert depuis une alerte ou une fiche : directement les lignes.
+  late LogView _view = (widget.query ?? '').isNotEmpty || widget.hosts.isNotEmpty || widget.host != null
+      ? LogView.all
+      : LogView.summary;
+  List<LogPattern> _summary = []; // avertissements et plus, regroupés
   late final Set<String> _hosts = {?widget.host, ...widget.hosts};
   List<Result> _alerts = []; // alertes en cours sur les journaux
   (DateTime, DateTime)? _window; // « voir le contexte » : période fixe
@@ -90,6 +100,15 @@ class _LogsScreenState extends State<LogsScreen> {
       );
     }
     if (_hosts.isNotEmpty) parts.add('hôte:${_hosts.map((h) => h.contains(' ') ? '"$h"' : h).join(',')}');
+    if (_cats.isNotEmpty) parts.add('cat:"${_cats.join(',')}"');
+    return parts.where((p) => p.isNotEmpty).join(' ');
+  }
+
+  /// Résumé : seulement ce qui mérite d'être lu (avertissements et plus).
+  String get _summaryQuery {
+    final parts = <String>[_search.text.trim(), 'niveau:avert+'];
+    if (_hosts.isNotEmpty) parts.add('hôte:${_hosts.map((h) => h.contains(' ') ? '"$h"' : h).join(',')}');
+    if (_cats.isNotEmpty) parts.add('cat:"${_cats.join(',')}"');
     return parts.where((p) => p.isNotEmpty).join(' ');
   }
 
@@ -109,6 +128,9 @@ class _LogsScreenState extends State<LogsScreen> {
     try {
       final res = await _api.logs(query: _query, since: since, until: until);
       final pats = await _api.logPatterns(query: _query, since: since, until: until).catchError((_) => <LogPattern>[]);
+      final summary = await _api
+          .logPatterns(query: _summaryQuery, since: since, until: until, all: true)
+          .catchError((_) => <LogPattern>[]);
       final alerts = await _api
           .status()
           .then((s) => s.results.where((r) => r.check == 'journaux' && r.status != Status.ok && !r.muted).toList())
@@ -118,6 +140,7 @@ class _LogsScreenState extends State<LogsScreen> {
         _res = res;
         _entries = res.entries;
         _patterns = pats;
+        _summary = summary;
         _alerts = alerts;
         _open = null;
       });
@@ -191,6 +214,7 @@ class _LogsScreenState extends State<LogsScreen> {
             hist: _res!.hist,
             more: res.more,
             errors: _res!.errors,
+            categories: _res!.categories,
           );
         });
       }
@@ -234,12 +258,34 @@ class _LogsScreenState extends State<LogsScreen> {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogForwardScreen(site: widget.site))),
       ),
     );
+    final rules = Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ActionChip(
+        key: const Key('logs-rules'),
+        tooltip: 'Règles de classement (mots clés, numéros d\'événement)',
+        avatar: const Icon(Icons.rule, size: 18),
+        label: const Text('Classement'),
+        onPressed: () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogRulesScreen(api: _api)));
+          _load();
+        },
+      ),
+    );
     return Scaffold(
       appBar: widget.embedded
           ? null
           : AppBar(
               title: const Text('Journaux'),
               actions: [
+                IconButton(
+                  key: const Key('logs-rules-icon'),
+                  tooltip: 'Classement des journaux (mots clés, numéros d\'événement)',
+                  icon: const Icon(Icons.rule),
+                  onPressed: () async {
+                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogRulesScreen(api: _api)));
+                    _load();
+                  },
+                ),
                 forward,
                 if (_window == null) Padding(padding: const EdgeInsets.only(right: 8), child: live),
               ],
@@ -252,7 +298,11 @@ class _LogsScreenState extends State<LogsScreen> {
             if (widget.embedded)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [forward, if (_window == null) live]),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(children: [rules, forward, if (_window == null) live]),
+                ),
               ),
             TextField(
               key: const Key('logs-search'),
@@ -280,6 +330,20 @@ class _LogsScreenState extends State<LogsScreen> {
             ),
             for (final a in _alerts) _AlertCard(result: a, onTap: () => _focus(a)),
             const SizedBox(height: 10),
+            if (_window == null) ...[
+              SegmentedButton<LogView>(
+                key: const Key('logs-view'),
+                segments: const [
+                  ButtonSegment(value: LogView.summary, label: Text('Résumé'), icon: Icon(Icons.summarize_outlined)),
+                  ButtonSegment(value: LogView.hosts, label: Text('Équipements'), icon: Icon(Icons.dns_outlined)),
+                  ButtonSegment(value: LogView.all, label: Text('Tout'), icon: Icon(Icons.list)),
+                ],
+                selected: {_view},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => setState(() => _view = v.first),
+              ),
+              const SizedBox(height: 10),
+            ],
             if (_window != null)
               _ContextBanner(
                 window: _window!,
@@ -300,44 +364,112 @@ class _LogsScreenState extends State<LogsScreen> {
                 },
               ),
             const SizedBox(height: 10),
-            _chips(res),
-            if (res != null && res.errors.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Sans réponse : ${res.errors.keys.join(', ')}. Leurs journaux ne sont pas affichés.',
-                style: t.bodySmall?.copyWith(color: Vx.warning),
-              ),
+            _categoryChips(res),
+            if (_view == LogView.summary && _window == null) ...[
+              if (_loading) const LinearProgressIndicator(),
+              if (_error != null) ErrorText(_error!),
+              _SummaryView(patterns: _summary, onOpen: _openPattern),
+            ] else if (_view == LogView.hosts && _window == null) ...[
+              if (_loading) const LinearProgressIndicator(),
+              if (_error != null) ErrorText(_error!),
+              _HostsView(hosts: res?.hosts ?? const [], summary: _summary, onOpen: _openHost),
+            ] else ...[
+              _chips(res),
+              if (res != null && res.errors.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Sans réponse : ${res.errors.keys.join(', ')}. Leurs journaux ne sont pas affichés.',
+                  style: t.bodySmall?.copyWith(color: Vx.warning),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (res != null) _Histogram(bars: res.hist, total: res.total),
+              if (_loading) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 16), child: ErrorText(_error!)),
+              if (_patterns.isNotEmpty && _window == null) _Patterns(patterns: _patterns, onPick: _searchFor),
+              const SizedBox(height: 8),
+              if (!_loading && _error == null && _entries.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Text(
+                    'Aucune ligne pour cette recherche.',
+                    textAlign: TextAlign.center,
+                    style: t.bodyMedium?.copyWith(color: Vx.muted),
+                  ),
+                ),
+              for (var i = 0; i < _entries.length; i++)
+                _LogRow(
+                  key: ValueKey('${_entries[i].time.millisecondsSinceEpoch}-${_entries[i].host}-$i'),
+                  entry: _entries[i],
+                  open: _open == i,
+                  onTap: () => setState(() => _open = _open == i ? null : i),
+                  onContext: () => _context(_entries[i]),
+                ),
+              if (res != null && res.more && _entries.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: OutlinedButton(
+                    onPressed: _loadingMore ? null : _older,
+                    child: Text(_loadingMore ? 'Chargement…' : 'Lignes plus anciennes'),
+                  ),
+                ),
             ],
-            const SizedBox(height: 12),
-            if (res != null) _Histogram(bars: res.hist, total: res.total),
-            if (_loading) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
-            if (_error != null) Padding(padding: const EdgeInsets.only(top: 16), child: ErrorText(_error!)),
-            if (_patterns.isNotEmpty && _window == null) _Patterns(patterns: _patterns, onPick: _searchFor),
-            const SizedBox(height: 8),
-            if (!_loading && _error == null && _entries.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Text(
-                  'Aucune ligne pour cette recherche.',
-                  textAlign: TextAlign.center,
-                  style: t.bodyMedium?.copyWith(color: Vx.muted),
-                ),
-              ),
-            for (var i = 0; i < _entries.length; i++)
-              _LogRow(
-                key: ValueKey('${_entries[i].time.millisecondsSinceEpoch}-${_entries[i].host}-$i'),
-                entry: _entries[i],
-                open: _open == i,
-                onTap: () => setState(() => _open = _open == i ? null : i),
-                onContext: () => _context(_entries[i]),
-              ),
-            if (res != null && res.more && _entries.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: OutlinedButton(
-                  onPressed: _loadingMore ? null : _older,
-                  child: Text(_loadingMore ? 'Chargement…' : 'Lignes plus anciennes'),
-                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Du résumé aux lignes : l'équipement et le message choisis.
+  void _openPattern(LogPattern p) {
+    setState(() {
+      _view = LogView.all;
+      _hosts
+        ..clear()
+        ..add(p.host);
+      _search.text = _Patterns._searchText(p.text);
+    });
+    _load();
+  }
+
+  void _openHost(String host) {
+    setState(() {
+      _view = LogView.all;
+      _hosts
+        ..clear()
+        ..add(host);
+    });
+    _load();
+  }
+
+  /// Puces des catégories, avec le nombre de lignes de la période.
+  Widget _categoryChips(LogResult? res) {
+    final counts = res?.categories ?? const <String, int>{};
+    final cats = [
+      for (final c in defaultLogCategories)
+        if ((counts[c] ?? 0) > 0 || _cats.contains(c)) c,
+      for (final c in counts.keys)
+        if (!defaultLogCategories.contains(c)) c, // catégories de l'utilisateur
+    ];
+    if (cats.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 8,
+          children: [
+            for (final c in cats)
+              FilterChip(
+                key: Key('cat-$c'),
+                avatar: Icon(logCategoryIcon(c), size: 16),
+                label: Text('$c  ${_fmt(counts[c] ?? 0)}'),
+                selected: _cats.contains(c),
+                showCheckmark: false,
+                onSelected: (v) {
+                  setState(() => v ? _cats.add(c) : _cats.remove(c));
+                  _load();
+                },
               ),
           ],
         ),
@@ -715,6 +847,14 @@ class _LogRow extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
+                          if (e.category.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Tooltip(
+                                message: e.category,
+                                child: Icon(logCategoryIcon(e.category), size: 14, color: Vx.muted),
+                              ),
+                            ),
                           Expanded(
                             child: Text(
                               '${e.host} · ${e.source}',
@@ -877,6 +1017,174 @@ class _AlertCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+String _clock(DateTime d) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  final now = DateTime.now();
+  final hm = '${two(d.hour)} h ${two(d.minute)}';
+  if (d.year == now.year && d.month == now.month && d.day == now.day) return hm;
+  return '${two(d.day)}/${two(d.month)} $hm';
+}
+
+/// Résumé : messages à lire, regroupés par catégorie, les plus graves en haut.
+class _SummaryView extends StatelessWidget {
+  final List<LogPattern> patterns;
+  final ValueChanged<LogPattern> onOpen;
+  const _SummaryView({required this.patterns, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    if (patterns.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
+        child: Text(
+          'Rien à signaler : aucun avertissement ni erreur sur la période.',
+          textAlign: TextAlign.center,
+          style: t.bodyMedium?.copyWith(color: Vx.muted),
+        ),
+      );
+    }
+    final byCat = <String, List<LogPattern>>{};
+    for (final p in patterns) {
+      byCat.putIfAbsent(p.category.isEmpty ? 'Autres' : p.category, () => []).add(p);
+    }
+    int worst(List<LogPattern> l) => l.map((p) => p.level).reduce((a, b) => a < b ? a : b);
+    final cats = byCat.keys.toList()
+      ..sort((a, b) {
+        final w = worst(byCat[a]!).compareTo(worst(byCat[b]!));
+        return w != 0 ? w : byCat[b]!.length.compareTo(byCat[a]!.length);
+      });
+    return Column(
+      key: const Key('logs-summary'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final c in cats) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 4),
+            child: Row(
+              children: [
+                Icon(logCategoryIcon(c), size: 18, color: Vx.accentSoft),
+                const SizedBox(width: 8),
+                Text(c, style: t.titleSmall),
+                const SizedBox(width: 6),
+                Text('${byCat[c]!.length}', style: t.labelMedium?.copyWith(color: Vx.muted)),
+              ],
+            ),
+          ),
+          for (final p in byCat[c]!)
+            InkWell(
+              onTap: () => onOpen(p),
+              child: Container(
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: Vx.border)),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 40,
+                      margin: const EdgeInsets.only(right: 10),
+                      color: logLevelStyle(logLevelClass(p.level)).bar,
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.example,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.bodySmall?.copyWith(fontFamily: _mono, color: Vx.text),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              '${p.host} · ${p.source}',
+                              if (p.count > 1 && p.first != null && p.last != null)
+                                'de ${_clock(p.first!)} à ${_clock(p.last!)}'
+                              else if (p.last != null)
+                                _clock(p.last!),
+                            ].join(' · '),
+                            style: t.labelSmall?.copyWith(color: Vx.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (p.count > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text('×${_fmt(p.count)}', style: t.labelMedium?.copyWith(color: Vx.accentSoft)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Par équipement : une ligne par machine, avec ses erreurs et avertissements.
+class _HostsView extends StatelessWidget {
+  final List<(String, int)> hosts;
+  final List<LogPattern> summary;
+  final ValueChanged<String> onOpen;
+  const _HostsView({required this.hosts, required this.summary, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final err = <String, int>{}, warn = <String, int>{};
+    for (final p in summary) {
+      final m = p.level <= 3 ? err : warn;
+      m[p.host] = (m[p.host] ?? 0) + p.count;
+    }
+    final list = [...hosts]
+      ..sort((a, b) {
+        final e = (err[b.$1] ?? 0).compareTo(err[a.$1] ?? 0);
+        if (e != 0) return e;
+        final w = (warn[b.$1] ?? 0).compareTo(warn[a.$1] ?? 0);
+        return w != 0 ? w : b.$2.compareTo(a.$2);
+      });
+    if (list.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
+        child: Text('Aucun journal reçu sur la période.', textAlign: TextAlign.center, style: t.bodyMedium),
+      );
+    }
+    return Column(
+      key: const Key('logs-hosts'),
+      children: [
+        for (final (h, n) in list)
+          Card(
+            child: ListTile(
+              title: Text(h, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                [
+                  if ((err[h] ?? 0) > 0) '${_fmt(err[h]!)} erreur${err[h]! > 1 ? 's' : ''}',
+                  if ((warn[h] ?? 0) > 0) '${_fmt(warn[h]!)} avertissement${warn[h]! > 1 ? 's' : ''}',
+                  '${_fmt(n)} ligne${n > 1 ? 's' : ''}',
+                ].join(' · '),
+              ),
+              leading: StatusDot(
+                (err[h] ?? 0) > 0
+                    ? Status.critical
+                    : (warn[h] ?? 0) > 0
+                    ? Status.warning
+                    : Status.ok,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onOpen(h),
+            ),
+          ),
+      ],
     );
   }
 }

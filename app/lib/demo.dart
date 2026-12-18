@@ -144,7 +144,16 @@ class Demo {
         ],
       };
     }
-    if (path.startsWith('/api/logs/patterns')) return DemoLogs.patterns(Uri.parse(path).queryParameters);
+    if (path == '/api/logs/categories') {
+      if (method == 'PUT') {
+        DemoLogs.rules = [for (final r in (body as Map)['rules'] as List) (r as Map).cast<String, dynamic>()];
+      }
+      return {'categories': DemoLogs.categories, 'rules': DemoLogs.rules};
+    }
+    if (path.startsWith('/api/logs/patterns')) {
+      final q = Uri.parse(path).queryParameters;
+      return q['all'] == '1' ? DemoLogs.summary(q) : DemoLogs.patterns(q);
+    }
     if (path.startsWith('/api/logs')) return DemoLogs.search(Uri.parse(path).queryParameters);
     if (path.startsWith('/api/history')) return _history(Uri.parse(path).queryParameters);
     if (path == '/api/agents') return _agents();

@@ -547,6 +547,7 @@ class LogEntry {
   final Map<String, String> fields;
   final int count; // lignes identiques regroupées
   final DateTime? first;
+  final String category; // Sécurité, Réseau… (classement de l'agent)
 
   const LogEntry({
     required this.time,
@@ -557,6 +558,7 @@ class LogEntry {
     this.fields = const {},
     this.count = 1,
     this.first,
+    this.category = '',
   });
 
   factory LogEntry.fromJson(Map<String, dynamic> j) {
@@ -570,6 +572,7 @@ class LogEntry {
       fields: {for (final e in (j['f'] as Map<String, dynamic>? ?? {}).entries) e.key: '${e.value}'},
       count: (j['n'] as num?)?.toInt() ?? 1,
       first: first > 0 ? DateTime.fromMillisecondsSinceEpoch(first) : null,
+      category: j['c'] as String? ?? '',
     );
   }
 
@@ -614,6 +617,7 @@ class LogResult {
   final List<LogBar> hist;
   final bool more;
   final Map<String, String> errors; // agents injoignables
+  final Map<String, int> categories; // lignes par catégorie
 
   const LogResult({
     this.entries = const [],
@@ -623,6 +627,7 @@ class LogResult {
     this.hist = const [],
     this.more = false,
     this.errors = const {},
+    this.categories = const {},
   });
 
   factory LogResult.fromJson(Map<String, dynamic> j) => LogResult(
@@ -636,6 +641,10 @@ class LogResult {
     hist: [for (final b in j['hist'] as List<dynamic>? ?? []) LogBar.fromJson(b as Map<String, dynamic>)],
     more: j['more'] == true,
     errors: {for (final e in (j['errors'] as Map<String, dynamic>? ?? {}).entries) e.key: '${e.value}'},
+    categories: {
+      for (final e in (j['categories'] as Map<String, dynamic>? ?? {}).entries)
+        if (e.key.isNotEmpty) e.key: (e.value as num).toInt(),
+    },
   );
 }
 
@@ -643,17 +652,85 @@ class LogResult {
 class LogPattern {
   final String host, source, text, example;
   final int count, level;
-  const LogPattern(this.host, this.source, this.text, this.example, this.count, this.level);
+  final String category;
+  final DateTime? first, last;
+  const LogPattern(
+    this.host,
+    this.source,
+    this.text,
+    this.example,
+    this.count,
+    this.level, {
+    this.category = '',
+    this.first,
+    this.last,
+  });
 
-  factory LogPattern.fromJson(Map<String, dynamic> j) => LogPattern(
-    j['h'] as String? ?? '',
-    j['s'] as String? ?? '',
-    j['text'] as String? ?? '',
-    j['example'] as String? ?? '',
-    (j['n'] as num?)?.toInt() ?? 0,
-    (j['l'] as num?)?.toInt() ?? 6,
+  factory LogPattern.fromJson(Map<String, dynamic> j) {
+    DateTime? ms(Object? v) => (v as num?) == null || v == 0 ? null : DateTime.fromMillisecondsSinceEpoch(v!.toInt());
+    return LogPattern(
+      j['h'] as String? ?? '',
+      j['s'] as String? ?? '',
+      j['text'] as String? ?? '',
+      j['example'] as String? ?? '',
+      (j['n'] as num?)?.toInt() ?? 0,
+      (j['l'] as num?)?.toInt() ?? 6,
+      category: j['c'] as String? ?? '',
+      first: ms(j['first']),
+      last: ms(j['last']),
+    );
+  }
+}
+
+/// Règle de classement des journaux ajoutée par l'utilisateur.
+class LogRule {
+  final String category;
+  final List<String> keywords, eventIds, sources;
+  const LogRule({required this.category, this.keywords = const [], this.eventIds = const [], this.sources = const []});
+
+  factory LogRule.fromJson(Map<String, dynamic> j) => LogRule(
+    category: j['category'] as String? ?? '',
+    keywords: [for (final k in j['keywords'] as List<dynamic>? ?? []) '$k'],
+    eventIds: [for (final k in j['event_ids'] as List<dynamic>? ?? []) '$k'],
+    sources: [for (final k in j['sources'] as List<dynamic>? ?? []) '$k'],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'category': category,
+    if (keywords.isNotEmpty) 'keywords': keywords,
+    if (eventIds.isNotEmpty) 'event_ids': eventIds,
+    if (sources.isNotEmpty) 'sources': sources,
+  };
+
+  String get summary => [
+    if (keywords.isNotEmpty) 'mots : ${keywords.join(', ')}',
+    if (eventIds.isNotEmpty) 'événements : ${eventIds.join(', ')}',
+    if (sources.isNotEmpty) 'sources : ${sources.join(', ')}',
+  ].join(' · ');
+}
+
+/// Catégories de journaux connues de l'agent, et règles de l'utilisateur.
+class LogCategories {
+  final List<String> categories;
+  final List<LogRule> rules;
+  const LogCategories({this.categories = defaultLogCategories, this.rules = const []});
+
+  factory LogCategories.fromJson(Map<String, dynamic> j) => LogCategories(
+    categories: [for (final c in j['categories'] as List<dynamic>? ?? defaultLogCategories) '$c'],
+    rules: [for (final r in j['rules'] as List<dynamic>? ?? []) LogRule.fromJson(r as Map<String, dynamic>)],
   );
 }
+
+const defaultLogCategories = [
+  'Sécurité',
+  'Système',
+  'Réseau',
+  'Sauvegardes',
+  'Matériel',
+  'Mises à jour',
+  'Applications',
+  'Autres',
+];
 
 /// Débit entre deux adresses (octets par seconde), /api/flows.
 class FlowPair {

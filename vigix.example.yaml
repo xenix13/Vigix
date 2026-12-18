@@ -115,6 +115,15 @@ targets:
 #   syslog: ":514"
 #   # windows_channels: [System, Application, Security]
 #   # disabled: true
+#   # Classement : chaque ligne est rangée tout seule (Sécurité, Système, Réseau,
+#   # Sauvegardes, Matériel, Mises à jour, Applications, Autres). Ces règles passent
+#   # avant ; réglables aussi depuis l'appli (Journaux → Classement).
+#   categories:
+#     - category: "Sauvegardes"
+#       sources: ["Veeam MP"]
+#       event_ids: ["190", "490"]
+#     - category: "Imprimantes"          # nouvelle catégorie
+#       keywords: ["spooler", "toner"]
 #   # Alertes sur les journaux. Sans cette liste, trois règles par défaut :
 #   # message critique, 10 échecs de connexion en 5 min, sauvegarde échouée.
 #   # Chaque règle se coupe aussi depuis l'appli, comme n'importe quelle alerte.

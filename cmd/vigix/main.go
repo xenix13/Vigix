@@ -244,6 +244,7 @@ func runAgent(ctx context.Context, args []string) {
 			go lic.RenewLoop(ctx, log.Printf)
 			opts.History = hist
 			opts.Logs = logStore
+			opts.SaveLogCategories = func(r []config.LogCategory) error { return config.SetLogCategories(*cfgPath, r) }
 			if logForward != nil {
 				opts.LogForward = logForward
 				opts.SaveLogForward = func(f *config.LogForward) error { return config.SetLogForward(*cfgPath, f) }

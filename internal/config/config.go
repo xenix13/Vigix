@@ -73,6 +73,17 @@ type Logs struct {
 	Alerts []LogAlert `yaml:"alerts,omitempty"`
 	// Forward : copie des journaux vers un serveur Graylog (format GELF).
 	Forward *LogForward `yaml:"forward,omitempty"`
+	// Categories : règles de classement ajoutées par l'utilisateur (avant le classement automatique).
+	Categories []LogCategory `yaml:"categories,omitempty"`
+}
+
+// LogCategory : range dans Category les lignes qui correspondent à chaque critère
+// renseigné (au moins un mot clé, un des numéros d'événement, une des sources).
+type LogCategory struct {
+	Category string   `yaml:"category" json:"category"`
+	Keywords []string `yaml:"keywords,omitempty" json:"keywords,omitempty"`
+	EventIDs []string `yaml:"event_ids,omitempty" json:"event_ids,omitempty"`
+	Sources  []string `yaml:"sources,omitempty" json:"sources,omitempty"`
 }
 
 // LogForward : envoi des journaux vers Graylog (entrée « GELF UDP » ou « GELF TCP »).

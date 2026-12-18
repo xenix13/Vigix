@@ -29,6 +29,8 @@ func startLogs(ctx context.Context, cfg *config.Config, dir string) *logs.Store 
 	if lc.Debug {
 		opt.MinLevel = logs.Debug
 	}
+	opt.Classifier = &logs.Classifier{}
+	opt.Classifier.Set(lc.Categories)
 	st, err := logs.Open(filepath.Join(dir, "logs"), opt)
 	if err != nil {
 		log.Printf("journaux : stockage impossible : %v", err)

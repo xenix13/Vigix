@@ -22,6 +22,18 @@ Future<void> _close(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 void main() {
   testWidgets('journaux : lignes regroupées, filtres, détail et contexte', (tester) async {
     await _open(tester);
+    // Ouvert sur le résumé : seulement ce qui mérite d'être lu, par catégorie.
+    expect(find.byKey(const Key('logs-summary')), findsOneWidget);
+    expect(find.text('Sécurité'), findsWidgets);
+    expect(find.text('Matériel'), findsWidgets);
+    expect(find.textContaining('Transcodage'), findsNothing, reason: 'simple information');
+    // Par équipement : le NAS (erreurs disque) parmi les premiers.
+    await tester.tap(find.text('Équipements'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('logs-hosts')), findsOneWidget);
+    expect(find.textContaining('erreur'), findsWidgets);
+    await tester.tap(find.text('Tout'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('lignes'), findsWidgets);
     expect(find.text('Critique'), findsOneWidget); // ligne md2 la plus grave
     expect(find.text('×14'), findsOneWidget); // échecs de connexion regroupés

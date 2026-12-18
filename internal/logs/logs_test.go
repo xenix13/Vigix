@@ -122,3 +122,23 @@ func TestMenage(t *testing.T) {
 		t.Fatal("jour récent supprimé")
 	}
 }
+
+func TestSearchByCategory(t *testing.T) {
+	s, _ := Open(t.TempDir(), Options{})
+	defer s.Close()
+	s.Add(Entry{L: Err, H: "srv", S: "sshd", M: "Failed password for admin"})
+	s.Add(Entry{L: Info, H: "srv", S: "vzdump", M: "Finished Backup of VM 100"})
+	s.Add(Entry{L: Info, H: "srv", S: "vzdump", M: "Finished Backup of VM 101"})
+	q := Parse("cat:Sauvegardes")
+	q.Until = time.Now().Add(time.Minute)
+	q.Since = q.Until.Add(-time.Hour)
+	r := s.Search(q)
+	if r.Total != 2 || r.Cats["Sauvegardes"] != 2 || r.Entries[0].C != "Sauvegardes" {
+		t.Fatalf("%+v", r)
+	}
+	all := Parse("")
+	all.Since, all.Until = q.Since, q.Until
+	if p := s.PatternsMin(all, 10, 1); len(p) != 2 || p[0].Category != "Sécurité" {
+		t.Fatalf("résumé : %+v", p)
+	}
+}

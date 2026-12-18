@@ -18,6 +18,7 @@ type Query struct {
 	Levels       [8]bool // niveaux retenus (tous à faux : aucun filtre)
 	Hosts        []string
 	Sources      []string
+	Categories   []string // catégories retenues (Sécurité, Réseau…)
 	Terms        []string // tous présents (insensible à la casse)
 	Exclude      []string // aucun présent
 	Limit        int
@@ -71,6 +72,8 @@ func Parse(text string) Query {
 			q.Hosts = append(q.Hosts, vals...)
 		case "source", "src", "s":
 			q.Sources = append(q.Sources, vals...)
+		case "catégorie", "categorie", "cat", "c":
+			q.Categories = append(q.Categories, vals...)
 		default: // « clé:valeur » inconnu : recherché tel quel
 			q.Terms = append(q.Terms, strings.ToLower(strings.Trim(tok, "\"")))
 		}
@@ -130,6 +133,9 @@ func (q *Query) Match(e *Entry) bool {
 		return false
 	}
 	if len(q.Sources) > 0 && !eqAny(e.S, q.Sources) {
+		return false
+	}
+	if len(q.Categories) > 0 && !eqAny(e.C, q.Categories) {
 		return false
 	}
 	if len(q.Terms) == 0 && len(q.Exclude) == 0 {
@@ -198,6 +204,7 @@ type Result struct {
 	Total   int               `json:"total"`   // lignes correspondantes sur la période
 	Levels  map[string]int    `json:"levels"`  // crit, err, warn, info, debug
 	Hosts   []Count           `json:"hosts"`
+	Cats    map[string]int    `json:"categories"` // lignes par catégorie
 	Hist    []Bar             `json:"hist"`
 	More    bool              `json:"more"`             // d'autres lignes plus anciennes existent
 	Errors  map[string]string `json:"errors,omitempty"` // agents injoignables (hub)
@@ -205,7 +212,8 @@ type Result struct {
 
 // NewResult prépare une réponse vide alignée sur la période (fusion par le hub).
 func NewResult(q Query) *Result {
-	r := &Result{Levels: map[string]int{"crit": 0, "err": 0, "warn": 0, "info": 0, "debug": 0}, Entries: []Entry{}, Hosts: []Count{}}
+	r := &Result{Levels: map[string]int{"crit": 0, "err": 0, "warn": 0, "info": 0, "debug": 0}, Entries: []Entry{}, Hosts: []Count{},
+		Cats: map[string]int{}}
 	n := q.Buckets
 	if n <= 0 {
 		n = 48
@@ -220,6 +228,7 @@ func NewResult(q Query) *Result {
 func (r *Result) count(q Query, e *Entry, hosts map[string]int) {
 	r.Total++
 	r.Levels[Class(e.L)]++
+	r.Cats[e.C]++
 	hosts[e.H]++
 	span := q.Until.UnixMilli() - q.Since.UnixMilli()
 	if span > 0 && len(r.Hist) > 0 {
@@ -254,7 +263,11 @@ func (s *Store) Search(q Query) *Result {
 				return // filtre rapide avant décodage
 			}
 			var e Entry
-			if json.Unmarshal(line, &e) != nil || e.T < since || e.T >= until || !q.Match(&e) {
+			if json.Unmarshal(line, &e) != nil || e.T < since || e.T >= until {
+				return
+			}
+			e.C = s.opt.Classifier.Classify(&e)
+			if !q.Match(&e) {
 				return
 			}
 			res.count(q, &e, hosts)
@@ -339,13 +352,15 @@ func topCounts(m map[string]int, n int) []Count {
 
 // Pattern est un message fréquent, ses parties variables remplacées par « * ».
 type Pattern struct {
-	Host    string `json:"h"`
-	Source  string `json:"s"`
-	Text    string `json:"text"`
-	N       int    `json:"n"`
-	Level   int    `json:"l"`
-	Last    int64  `json:"last"`
-	Example string `json:"example"`
+	Host     string `json:"h"`
+	Source   string `json:"s"`
+	Text     string `json:"text"`
+	N        int    `json:"n"`
+	Level    int    `json:"l"`
+	Last     int64  `json:"last"`
+	First    int64  `json:"first,omitempty"`
+	Example  string `json:"example"`
+	Category string `json:"c,omitempty"`
 }
 
 var (
@@ -373,7 +388,10 @@ func Normalize(m string) string {
 }
 
 // Patterns renvoie les messages les plus fréquents de la période.
-func (s *Store) Patterns(q Query, n int) []Pattern {
+func (s *Store) Patterns(q Query, n int) []Pattern { return s.PatternsMin(q, n, 2) }
+
+// PatternsMin : idem, en gardant les messages vus au moins minN fois.
+func (s *Store) PatternsMin(q Query, n, minN int) []Pattern {
 	s.Flush()
 	acc := map[string]*Pattern{}
 	since, until := q.Since.UnixMilli(), q.Until.UnixMilli()
@@ -385,13 +403,18 @@ func (s *Store) Patterns(q Query, n int) []Pattern {
 		}
 		scan(f.path, func(line []byte) {
 			var e Entry
-			if json.Unmarshal(line, &e) != nil || e.T < since || e.T >= until || !q.Match(&e) {
+			if json.Unmarshal(line, &e) != nil || e.T < since || e.T >= until {
 				return
 			}
-			AddPattern(acc, Pattern{Host: e.H, Source: e.S, Text: Normalize(e.M), N: 1, Level: e.L, Last: e.T, Example: e.M})
+			e.C = s.opt.Classifier.Classify(&e)
+			if !q.Match(&e) {
+				return
+			}
+			AddPattern(acc, Pattern{Host: e.H, Source: e.S, Text: Normalize(e.M), N: 1, Level: e.L, Last: e.T, First: e.T,
+				Example: e.M, Category: e.C})
 		})
 	}
-	return TopPatterns(acc, n)
+	return TopPatternsMin(acc, n, minN)
 }
 
 // AddPattern cumule un motif (aussi pour la fusion par le hub).
@@ -403,6 +426,9 @@ func AddPattern(acc map[string]*Pattern, p Pattern) {
 		if p.Last > cur.Last {
 			cur.Last, cur.Example = p.Last, p.Example
 		}
+		if p.First > 0 && (cur.First == 0 || p.First < cur.First) {
+			cur.First = p.First
+		}
 		return
 	}
 	acc[key] = &p
@@ -410,10 +436,13 @@ func AddPattern(acc map[string]*Pattern, p Pattern) {
 
 // TopPatterns trie les motifs : les plus graves et les plus fréquents d'abord ;
 // un message vu une seule fois n'est pas un motif.
-func TopPatterns(acc map[string]*Pattern, n int) []Pattern {
+func TopPatterns(acc map[string]*Pattern, n int) []Pattern { return TopPatternsMin(acc, n, 2) }
+
+// TopPatternsMin : idem, en gardant les messages vus au moins minN fois (1 : résumé complet).
+func TopPatternsMin(acc map[string]*Pattern, n, minN int) []Pattern {
 	out := []Pattern{}
 	for _, p := range acc {
-		if p.N >= 2 {
+		if p.N >= minN {
 			out = append(out, *p)
 		}
 	}

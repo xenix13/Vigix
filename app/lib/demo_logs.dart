@@ -4,6 +4,46 @@ import 'dart:math';
 class DemoLogs {
   static List<Map<String, dynamic>>? _all;
 
+  /// Règles de classement de l'utilisateur (démo : en mémoire).
+  static List<Map<String, dynamic>> rules = [];
+
+  static const categories = [
+    'Sécurité',
+    'Système',
+    'Réseau',
+    'Sauvegardes',
+    'Matériel',
+    'Mises à jour',
+    'Applications',
+    'Autres',
+  ];
+
+  /// Classement simplifié (le vrai est fait par l'agent).
+  static String categorize(Map<String, dynamic> e) {
+    final hay = '${e['m']} ${e['s']}'.toLowerCase();
+    for (final r in rules) {
+      final words = [for (final w in r['keywords'] as List? ?? []) '$w'.toLowerCase()];
+      final ids = [for (final i in r['event_ids'] as List? ?? []) '$i'];
+      final srcs = [for (final i in r['sources'] as List? ?? []) '$i'.toLowerCase()];
+      if (words.isNotEmpty && !words.any(hay.contains)) continue;
+      if (ids.isNotEmpty && !ids.contains((e['f'] as Map?)?['événement'])) continue;
+      if (srcs.isNotEmpty && !srcs.contains('${e['s']}'.toLowerCase())) continue;
+      return r['category'] as String;
+    }
+    final s = '${e['s']}';
+    return switch (s) {
+      'sshd' || 'Microsoft-Windows-Security-Auditing' || 'firewall' => 'Sécurité',
+      'Hyper Backup' => 'Sauvegardes',
+      'smartd' => 'Matériel',
+      'dhcpd' => 'Réseau',
+      'dockerd' || 'jellyfin' => 'Applications',
+      'kernel' when hay.contains('ata') || hay.contains('secteur') => 'Matériel',
+      'kernel' when hay.contains('link') || hay.contains('lien') => 'Réseau',
+      _ when hay.contains('windows update') => 'Mises à jour',
+      _ => 'Système',
+    };
+  }
+
   static List<Map<String, dynamic>> _entries() {
     if (_all != null) return _all!;
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -99,7 +139,7 @@ class DemoLogs {
 
   /// Filtre minimal : niveau:, hôte:, mots libres.
   static bool Function(Map<String, dynamic>) _filter(String q) {
-    final levels = <int>{}, hosts = <String>{}, terms = <String>[];
+    final levels = <int>{}, hosts = <String>{}, cats = <String>{}, terms = <String>[];
     for (final tok in RegExp(r'\S*"[^"]*"\S*|\S+').allMatches(q).map((m) => m.group(0)!)) {
       final i = tok.indexOf(':');
       final key = i > 0 ? tok.substring(0, i).toLowerCase() : '';
@@ -118,6 +158,8 @@ class DemoLogs {
         }
       } else if (key == 'hôte' || key == 'hote' || key == 'host') {
         hosts.addAll(vals.map((v) => v.toLowerCase()));
+      } else if (key == 'cat') {
+        cats.addAll(vals);
       } else {
         terms.add(tok.replaceAll('"', '').toLowerCase());
       }
@@ -125,6 +167,7 @@ class DemoLogs {
     return (e) {
       if (levels.isNotEmpty && !levels.contains(_rank(e['l'] as int))) return false;
       if (hosts.isNotEmpty && !hosts.contains((e['h'] as String).toLowerCase())) return false;
+      if (cats.isNotEmpty && !cats.contains(categorize(e))) return false;
       final hay = '${e['m']} ${e['s']} ${e['h']}'.toLowerCase();
       return terms.every(hay.contains);
     };
@@ -139,12 +182,15 @@ class DemoLogs {
     final found = _entries().where((e) => (e['t'] as int) >= since && (e['t'] as int) < until && match(e)).toList();
     final levels = {for (final c in _classes) c: 0};
     final hosts = <String, int>{};
+    final cats = <String, int>{};
     final hist = [
       for (var i = 0; i < 48; i++) {'t': since + (until - since) * i ~/ 48, 'crit': 0, 'err': 0, 'warn': 0, 'info': 0},
     ];
     for (final e in found) {
       final c = _classes[_rank(e['l'] as int)];
       levels[c] = levels[c]! + 1;
+      final cat = categorize(e);
+      cats[cat] = (cats[cat] ?? 0) + 1;
       hosts[e['h'] as String] = (hosts[e['h']] ?? 0) + 1;
       final i = ((e['t'] as int) - since) * 48 ~/ max(1, until - since);
       if (i >= 0 && i < 48 && c != 'debug') hist[i][c] = (hist[i][c] as int) + 1;
@@ -158,7 +204,7 @@ class DemoLogs {
         continue;
       }
       if (grouped.length == limit) break;
-      grouped.add({...e, 'n': 1, 'first': e['t']});
+      grouped.add({...e, 'n': 1, 'first': e['t'], 'c': categorize(e)});
     }
     final shown = grouped.fold<int>(0, (a, e) => a + (e['n'] as int));
     final hostList = hosts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
@@ -172,7 +218,46 @@ class DemoLogs {
       'hist': hist,
       'more': found.length > shown,
       'errors': <String, String>{},
+      'categories': cats,
     };
+  }
+
+  /// Résumé (all=1) : messages regroupés par équipement, source et texte.
+  static Map<String, dynamic> summary(Map<String, String> p) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final until = int.tryParse(p['until'] ?? '') ?? now;
+    final since = int.tryParse(p['since'] ?? '') ?? until - 86400000;
+    final match = _filter(p['q'] ?? '');
+    final acc = <String, Map<String, dynamic>>{};
+    for (final e in _entries().where((e) => (e['t'] as int) >= since && (e['t'] as int) < until && match(e))) {
+      final key = '${e['h']}|${e['s']}|${e['m']}';
+      final cur = acc[key];
+      final t = e['t'] as int;
+      if (cur == null) {
+        acc[key] = {
+          'h': e['h'],
+          's': e['s'],
+          'text': e['m'],
+          'example': e['m'],
+          'n': 1,
+          'l': e['l'],
+          'first': t,
+          'last': t,
+          'c': categorize(e),
+        };
+      } else {
+        cur['n'] = (cur['n'] as int) + 1;
+        cur['first'] = min(cur['first'] as int, t);
+        cur['last'] = max(cur['last'] as int, t);
+        cur['l'] = min(cur['l'] as int, e['l'] as int);
+      }
+    }
+    final out = acc.values.toList()
+      ..sort((a, b) {
+        final l = (a['l'] as int).compareTo(b['l'] as int);
+        return l != 0 ? l : (b['n'] as int).compareTo(a['n'] as int);
+      });
+    return {'patterns': out.take(60).toList()};
   }
 
   static Map<String, dynamic> patterns(Map<String, String> p) => {

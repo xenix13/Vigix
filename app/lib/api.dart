@@ -247,14 +247,34 @@ class VigixApi {
   }
 
   /// Messages les plus fréquents de la période.
-  Future<List<LogPattern>> logPatterns({String query = '', DateTime? since, DateTime? until}) async {
+  /// Messages fréquents ; all : résumé complet (aussi les messages vus une seule fois).
+  Future<List<LogPattern>> logPatterns({String query = '', DateTime? since, DateTime? until, bool all = false}) async {
     final q = <String, String>{
       'q': query,
+      if (all) 'all': '1',
       if (since != null) 'since': '${since.millisecondsSinceEpoch}',
       if (until != null) 'until': '${until.millisecondsSinceEpoch}',
     };
     final j = await _call('GET', '/api/logs/patterns?${Uri(queryParameters: q).query}') as Map<String, dynamic>?;
     return [for (final p in j?['patterns'] as List<dynamic>? ?? []) LogPattern.fromJson(p as Map<String, dynamic>)];
+  }
+
+  /// Catégories des journaux et règles de classement de l'utilisateur.
+  Future<LogCategories> logCategories() async {
+    final j = await _call('GET', '/api/logs/categories') as Map<String, dynamic>?;
+    return j == null ? const LogCategories() : LogCategories.fromJson(j);
+  }
+
+  /// Enregistre les règles (transmises par le hub à tous les agents du site).
+  Future<LogCategories> setLogRules(List<LogRule> rules) async {
+    final j = await _call(
+      'PUT',
+      '/api/logs/categories',
+      payload: {
+        'rules': [for (final r in rules) r.toJson()],
+      },
+    );
+    return LogCategories.fromJson(j as Map<String, dynamic>);
   }
 
   Future<List<HistorySeries>> history({String? agent, String? check, int hours = 1, int points = 120}) async {

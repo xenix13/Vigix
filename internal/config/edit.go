@@ -302,3 +302,37 @@ func SetTargetSNMP(path, name string, s *SNMP) error {
 		return fmt.Errorf("aucune cible %q", name)
 	})
 }
+
+// SetLogCategories enregistre les règles de classement des journaux (vide : les retire).
+func SetLogCategories(path string, rules []LogCategory) error {
+	return editFile(path, func(root *yaml.Node) error {
+		logs, _ := mapValue(root, "logs")
+		if logs == nil {
+			if len(rules) == 0 {
+				return nil
+			}
+			logs = &yaml.Node{Kind: yaml.MappingNode}
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "logs"}, logs)
+		}
+		if logs.Kind != yaml.MappingNode {
+			logs.Kind, logs.Tag, logs.Value = yaml.MappingNode, "", ""
+		}
+		v, i := mapValue(logs, "categories")
+		if len(rules) == 0 {
+			if v != nil {
+				logs.Content = append(logs.Content[:i], logs.Content[i+2:]...)
+			}
+			return nil
+		}
+		var n yaml.Node
+		if err := n.Encode(rules); err != nil {
+			return err
+		}
+		if v != nil {
+			*v = n
+		} else {
+			logs.Content = append(logs.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "categories"}, &n)
+		}
+		return nil
+	})
+}

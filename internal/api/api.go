@@ -123,6 +123,8 @@ type Options struct {
 	// LogForward : copie des journaux vers Graylog ; SaveLogForward l'enregistre dans la config.
 	LogForward     *logs.Forwarder
 	SaveLogForward func(*config.LogForward) error
+	// SaveLogCategories enregistre les règles de classement des journaux dans la config.
+	SaveLogCategories func([]config.LogCategory) error
 	// Feature : l'offre en vigueur inclut-elle cette fonction (network, protect, stack) ?
 	Feature func(string) bool
 	// Addresses : adresses actuelles de l'API (calculées à chaque demande).
@@ -193,6 +195,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	reportRoutes(mux, auth, opt)
 	eventRoutes(mux, auth, opt)
 	snmpRoutes(mux, auth, opt)
+	categoryRoutes(mux, auth, opt)
 	forwardRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>

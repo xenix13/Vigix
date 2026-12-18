@@ -37,6 +37,7 @@ type Entry struct {
 	S     string            `json:"s"`               // source (programme, service, canal)
 	M     string            `json:"m"`               // message
 	F     map[string]string `json:"f,omitempty"`     // champs détaillés
+	C     string            `json:"c,omitempty"`     // catégorie (réponses seulement : calculée à la lecture)
 	N     int               `json:"n,omitempty"`     // lignes identiques regroupées (réponses seulement)
 	First int64             `json:"first,omitempty"` // plus ancienne des lignes regroupées
 }
@@ -64,7 +65,8 @@ type Options struct {
 	// du volume (défaut 5 %), plus rien n'est écrit tant que la place ne revient pas.
 	MinFree    uint64
 	MinFreePct float64
-	MinLevel   int // niveau le moins grave gardé (défaut Info : le débogage est ignoré)
+	MinLevel   int         // niveau le moins grave gardé (défaut Info : le débogage est ignoré)
+	Classifier *Classifier // classement des lignes (règles de l'utilisateur + automatique)
 }
 
 // Store garde les journaux d'un agent.
@@ -100,6 +102,9 @@ func Open(dir string, opt Options) (*Store, error) {
 	}
 	if opt.MinLevel == 0 {
 		opt.MinLevel = Info
+	}
+	if opt.Classifier == nil {
+		opt.Classifier = &Classifier{}
 	}
 	if opt.MinFree == 0 {
 		opt.MinFree = 1 << 30
@@ -174,7 +179,7 @@ func (s *Store) Add(e Entry) {
 	if len(e.M) > 4000 {
 		e.M = e.M[:4000] + "…"
 	}
-	e.N, e.First = 0, 0
+	e.N, e.First, e.C = 0, 0, ""
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false) // « -> » reste lisible et trouvable par le filtre rapide

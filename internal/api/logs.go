@@ -45,17 +45,30 @@ func logRoutes(mux *http.ServeMux, auth func(http.Handler) http.Handler, opt Opt
 	mux.Handle("GET /api/logs/patterns", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q, raw := logQuery(r)
 		acc := map[string]*logs.Pattern{}
-		for _, p := range st.Patterns(q, 50) {
+		n := 50
+		if r.URL.Query().Get("all") == "1" {
+			n = 200
+		}
+		for _, p := range st.PatternsMin(q, n, map[bool]int{true: 1, false: 2}[r.URL.Query().Get("all") == "1"]) {
 			logs.AddPattern(acc, p)
 		}
 		if r.URL.Query().Get("local") != "1" {
-			fanOut(r.Context(), opt, "/api/logs/patterns?"+raw, func() any { return &struct{ Patterns []logs.Pattern }{} }, func(_ string, v any, err error) {
+			path := "/api/logs/patterns?" + raw
+			if r.URL.Query().Get("all") == "1" {
+				path += "&all=1"
+			}
+			fanOut(r.Context(), opt, path, func() any { return &struct{ Patterns []logs.Pattern }{} }, func(_ string, v any, err error) {
 				if err == nil {
 					for _, p := range v.(*struct{ Patterns []logs.Pattern }).Patterns {
 						logs.AddPattern(acc, p)
 					}
 				}
 			})
+		}
+		// all=1 : résumé (aussi les messages vus une seule fois), jusqu'à 60 entrées.
+		if r.URL.Query().Get("all") == "1" {
+			writeJSON(w, map[string]any{"patterns": logs.TopPatternsMin(acc, 60, 1)})
+			return
 		}
 		writeJSON(w, map[string]any{"patterns": logs.TopPatterns(acc, 12)})
 	})))
@@ -127,6 +140,12 @@ func mergeLogs(dst, src *logs.Result, limit int) {
 	dst.Total += src.Total
 	for k, n := range src.Levels {
 		dst.Levels[k] += n
+	}
+	if dst.Cats == nil {
+		dst.Cats = map[string]int{}
+	}
+	for k, n := range src.Cats {
+		dst.Cats[k] += n
 	}
 	for i := range dst.Hist {
 		if i < len(src.Hist) {
