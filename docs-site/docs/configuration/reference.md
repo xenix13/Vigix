@@ -55,7 +55,7 @@ Une liste ; chaque entrée :
 | Clé | Défaut | Rôle |
 |---|---|---|
 | `url` | — | Adresse appelée en POST |
-| `format` | `json` | `json`, `discord` ou `slack` |
+| `format` | `json` | `json`, `teams`, `discord`, `slack` ou `googlechat` |
 
 ### `app_push`
 

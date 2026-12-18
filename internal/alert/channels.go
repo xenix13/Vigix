@@ -220,7 +220,8 @@ func (t *Telegram) Notify(ctx context.Context, n Notification) error {
 
 // ---------- Webhook ----------
 
-// Webhook appelle une URL : JSON Vigix, ou format Discord / Slack.
+// Webhook appelle une URL : JSON Vigix, ou format Discord, Slack (Mattermost, Rocket.Chat),
+// Microsoft Teams (flux « Workflows ») ou Google Chat.
 type Webhook struct {
 	URL    string
 	Format string
@@ -232,8 +233,10 @@ func (w *Webhook) Notify(ctx context.Context, n Notification) error {
 	switch w.Format {
 	case "discord":
 		payload = map[string]string{"content": text}
-	case "slack":
+	case "slack", "googlechat":
 		payload = map[string]string{"text": text}
+	case "teams":
+		payload = teamsCard(n)
 	default:
 		status := string(n.Status)
 		if n.Recovery {
@@ -246,6 +249,33 @@ func (w *Webhook) Notify(ctx context.Context, n Notification) error {
 	}
 	body, _ := json.Marshal(payload)
 	return postJSON(ctx, w.URL, body)
+}
+
+// teamsCard : message Teams sous forme de carte adaptative, le format qu'attend un flux
+// « Workflows » (Publier dans un canal quand une requête webhook est reçue).
+func teamsCard(n Notification) any {
+	color := "Attention"
+	switch {
+	case n.Recovery:
+		color = "Good"
+	case n.Status == check.Warning:
+		color = "Warning"
+	}
+	return map[string]any{
+		"type": "message",
+		"attachments": []any{map[string]any{
+			"contentType": "application/vnd.microsoft.card.adaptive",
+			"content": map[string]any{
+				"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+				"type":    "AdaptiveCard",
+				"version": "1.4",
+				"body": []any{
+					map[string]any{"type": "TextBlock", "text": n.Title, "weight": "Bolder", "size": "Medium", "wrap": true, "color": color},
+					map[string]any{"type": "TextBlock", "text": n.Message, "wrap": true},
+				},
+			},
+		}},
+	}
 }
 
 func postJSON(ctx context.Context, endpoint string, body []byte) error {

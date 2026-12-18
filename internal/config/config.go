@@ -204,7 +204,7 @@ type Telegram struct {
 // Webhook décrit un appel HTTP sortant.
 type Webhook struct {
 	URL    string `yaml:"url"`
-	Format string `yaml:"format"` // json (défaut), discord, slack
+	Format string `yaml:"format"` // json (défaut), discord, slack, teams, googlechat
 }
 
 // Ntfy décrit où envoyer les notifications.
@@ -356,9 +356,9 @@ func Load(path string) (*Config, error) {
 	}
 	for i, w := range c.Webhooks {
 		switch w.Format {
-		case "", "json", "discord", "slack":
+		case "", "json", "discord", "slack", "teams", "googlechat":
 		default:
-			return nil, fmt.Errorf(i18n.T("%s : webhook n°%d, format %q inconnu (json, discord, slack)"), path, i+1, w.Format)
+			return nil, fmt.Errorf(i18n.T("%s : webhook n°%d, format %q inconnu (json, discord, slack, teams, googlechat)"), path, i+1, w.Format)
 		}
 	}
 	for i, t := range c.Targets {

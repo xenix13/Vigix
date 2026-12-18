@@ -118,6 +118,7 @@ var en = map[string]string{
 	"%s : proxmox nécessite « token_id » et « token_secret »":                             "%s: proxmox needs “token_id” and “token_secret”",
 	"%s : telegram nécessite « token » et « chat_id »":                                    "%s: telegram needs “token” and “chat_id”",
 	"%s : webhook n°%d, format %q inconnu (json, discord, slack)":                         "%s: webhook #%d, unknown format %q (json, discord, slack)",
+	"%s : webhook n°%d, format %q inconnu (json, discord, slack, teams, googlechat)":      "%s: webhook #%d, unknown format %q (json, discord, slack, teams, googlechat)",
 	"%s Mo utilisés par l'agent":                                                          "%s MB used by the agent",
 	"%s en %s sur %s · dernière : %s":                                                     "%s in %s on %s · last: %s",
 	"%s est utilisée à tour de rôle par %s : deux appareils ont la même adresse IP (adresse fixe en double, ou usurpation).": "%s is used in turn by %s: two devices have the same IP address (duplicate static address, or spoofing).",

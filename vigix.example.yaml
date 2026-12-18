@@ -42,7 +42,7 @@ telegram:
 
 webhooks:
   - url: "https://discord.com/api/webhooks/xxx/yyy"
-    format: discord               # discord, slack ou json
+    format: discord               # teams, discord, slack, googlechat ou json
   - url: "http://homeassistant.local:8123/api/webhook/vigix"
     format: json
 

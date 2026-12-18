@@ -41,7 +41,7 @@ func TestTelegram(t *testing.T) {
 
 func TestWebhookFormats(t *testing.T) {
 	srv, _, got := capture(t, 204)
-	for format, key := range map[string]string{"discord": "content", "slack": "text", "": "site"} {
+	for format, key := range map[string]string{"discord": "content", "slack": "text", "googlechat": "text", "teams": "attachments", "": "site"} {
 		*got = map[string]any{}
 		if err := (&Webhook{URL: srv.URL, Format: format}).Notify(context.Background(), crit); err != nil {
 			t.Fatal(err)

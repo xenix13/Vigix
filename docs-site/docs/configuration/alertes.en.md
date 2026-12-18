@@ -80,6 +80,14 @@ webhooks:
     format: json
 ```
 
+| Format | For |
+|---|---|
+| `teams` | Microsoft Teams: in the channel, **Workflows** → “Post to a channel when a webhook request is received”, then paste the flow's address |
+| `discord` | Discord: channel settings → Integrations → Webhooks |
+| `slack` | Slack, and compatible tools: Mattermost, Rocket.Chat |
+| `googlechat` | Google Chat: Apps & integrations → Webhooks |
+| `json` | Anything else (see below) |
+
 The `json` format sends a POST with: `site`, `target`, `title`, `message`, `status` (`ok`, `warning`, `critical`), `recovery`, `time`. Useful for a ticketing tool, Home Assistant, n8n or Node-RED.
 
 ## Language of alerts
