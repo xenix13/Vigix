@@ -13,7 +13,8 @@ require (
 	github.com/pion/stun/v4 v4.0.1
 	github.com/pion/webrtc/v4 v4.2.29
 	github.com/ti-mo/conntrack v0.6.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 	gopkg.in/yaml.v3 v3.0.1
 	rsc.io/qr v0.2.0
 )

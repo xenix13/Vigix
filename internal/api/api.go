@@ -128,6 +128,8 @@ type Options struct {
 	SaveLogCategories func([]config.LogCategory) error
 	// SaveLanguage enregistre la langue de l'agent dans la config.
 	SaveLanguage func(string) error
+	// Center : jetons de Vigix Center, aux droits limités (nil : aucun Center admis).
+	Center *CenterAuth
 	// Feature : l'offre en vigueur inclut-elle cette fonction (network, protect, stack) ?
 	Feature func(string) bool
 	// Addresses : adresses actuelles de l'API (calculées à chaque demande).
@@ -167,7 +169,7 @@ type Stack interface {
 //	DELETE /api/agents/{id}         refuser une demande ou retirer un agent
 func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	mux := http.NewServeMux()
-	auth := func(next http.Handler) http.Handler { return authorize(token, opt.ExtraToken, store, next) }
+	auth := func(next http.Handler) http.Handler { return authorize(token, opt.ExtraToken, opt.Center, store, next) }
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "id": opt.ID, "hub": opt.Hub != nil})
 	})
@@ -201,6 +203,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 	categoryRoutes(mux, auth, opt)
 	forwardRoutes(mux, auth, opt)
 	languageRoutes(mux, auth, opt)
+	centerRoutes(mux, auth, opt)
 
 	// GET /api/history?agent=<machine|->&check=<module>&hours=<1..24>&points=<max>
 	if opt.History != nil {
@@ -304,7 +307,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 		mux.Handle("GET /api/stack", auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, st.View())
 		})))
-		mux.Handle("POST /api/stack/sync", authorize(token, nil, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("POST /api/stack/sync", authorize(token, nil, nil, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in stack.State
 			if err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&in); err != nil {
 				http.Error(w, i18n.T(`{"error":"état illisible"}`), http.StatusBadRequest)
@@ -359,7 +362,7 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 			}
 			writeJSON(w, up.View(r.Context()))
 		})))
-		mux.Handle("POST /api/update/self", authorize(token, nil, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("POST /api/update/self", authorize(token, nil, nil, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req struct {
 				Version string `json:"version"`
 			}
@@ -461,13 +464,21 @@ func Handler(token string, info Info, store *Store, opt Options) http.Handler {
 
 // authorize exige « Authorization: Bearer <jeton> » (comparaison à temps constant)
 // et note les interrogations du hub (en-tête X-Vigix-Hub).
-func authorize(token string, extra func() string, store *Store, next http.Handler) http.Handler {
+func authorize(token string, extra func() string, center *CenterAuth, store *Store, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del(headerCenter) // posé par le hub seulement
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		ok := token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1
 		if !ok && extra != nil {
 			if e := extra(); len(e) >= 24 {
 				ok = subtle.ConstantTimeCompare([]byte(got), []byte(e)) == 1
+			}
+		}
+		if !ok && center != nil {
+			// Jeton d'un Vigix Center : jamais pris pour le hub du site, droits limités.
+			r.Header.Del(federation.HeaderHub)
+			if center.serveCenter(got, w, r, next) {
+				return
 			}
 		}
 		if !ok {

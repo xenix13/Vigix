@@ -28,6 +28,7 @@ type Config struct {
 	Windows    Windows    `yaml:"windows"`
 	API        API        `yaml:"api"`
 	Hub        Hub        `yaml:"hub"`
+	Center     CenterOpts `yaml:"center"`
 	Federation Federation `yaml:"federation"`
 	Targets    []Target   `yaml:"targets"`
 	Map        Map        `yaml:"map"`
@@ -123,6 +124,12 @@ type Stack struct {
 // Hub : cet agent rassemble les autres agents du site et envoie les alertes pour tous.
 type Hub struct {
 	Enabled bool `yaml:"enabled"`
+}
+
+// CenterOpts : ce que ce site permet aux Vigix Center qui le suivent.
+type CenterOpts struct {
+	ReadOnly bool `yaml:"read_only"` // Center ne peut que lire
+	Disabled bool `yaml:"disabled"`  // aucun Center admis
 }
 
 // Map complète la carte du réseau dessinée par l'appli.

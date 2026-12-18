@@ -30,6 +30,15 @@ func runHubCmd(args []string) int {
 		fmt.Println("✘", err)
 		return 1
 	}
+	if args[0] == "revoke-center" {
+		n, err := api.OpenCenterAuth(filepath.Join(filepath.Dir(*path), "center.json"), nil).RevokeAll()
+		if err != nil {
+			fmt.Println("✘", err)
+			return 1
+		}
+		fmt.Printf(i18n.T("✔ Accès retiré à %d Vigix Center. Pour en suivre à nouveau ce site, un Center devra être réenrôlé.\n"), n)
+		return 0
+	}
 	if !cfg.Hub.Enabled || cfg.API.Token == "" {
 		fmt.Println(i18n.T("Cet agent n'est pas le hub du site (hub.enabled et api.token nécessaires)."))
 		return 1
@@ -98,7 +107,7 @@ func runHubCmd(args []string) int {
 		}
 		return 0
 	}
-	fmt.Println(i18n.T("usage : vigix hub [list | accept <agent> | remove <agent>]"))
+	fmt.Println(i18n.T("usage : vigix hub [list | accept <agent> | remove <agent> | revoke-center]"))
 	return 1
 }
 

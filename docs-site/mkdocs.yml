@@ -176,6 +176,8 @@ nav:
       - plusieurs-machines/index.md
       - Le hub: plusieurs-machines/hub.md
       - La pile et la relève: plusieurs-machines/pile.md
+  - Vigix Center:
+      - center.md
   - Référence:
       - Commandes: commandes.md
       - Réseau et ports: reseau.md

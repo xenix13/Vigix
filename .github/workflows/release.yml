@@ -87,7 +87,7 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Paquets
         run: make dist VERSION=${{ inputs.version }} VIGIX_PUBLIC_KEY=${{ vars.VIGIX_PUBLIC_KEY || secrets.VIGIX_PUBLIC_KEY }} \
-            VIGIX_LICENSE_PUBLIC_KEY=${{ vars.VIGIX_LICENSE_PUBLIC_KEY }}
+            VIGIX_LICENSE_PUBLIC_KEY=${{ vars.VIGIX_LICENSE_PUBLIC_KEY }} VIGIX_ACCOUNTS_URL=${{ vars.VIGIX_ACCOUNTS_URL }}
       - uses: actions/upload-artifact@v4
         with:
           name: agents

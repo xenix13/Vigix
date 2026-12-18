@@ -1,7 +1,8 @@
 VERSION ?= 0.0.0-dev
 VIGIX_PUBLIC_KEY ?=
 VIGIX_LICENSE_PUBLIC_KEY ?=
-LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/xenix13/vigix/internal/update.PublicKey=$(VIGIX_PUBLIC_KEY) -X github.com/xenix13/vigix/internal/license.PublicKey=$(VIGIX_LICENSE_PUBLIC_KEY)
+VIGIX_ACCOUNTS_URL ?=
+LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/xenix13/vigix/internal/update.PublicKey=$(VIGIX_PUBLIC_KEY) -X github.com/xenix13/vigix/internal/license.PublicKey=$(VIGIX_LICENSE_PUBLIC_KEY) -X github.com/xenix13/vigix/internal/center.AccountsURL=$(VIGIX_ACCOUNTS_URL)
 
 .PHONY: build run test clean release windows dist
 

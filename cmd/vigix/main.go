@@ -83,6 +83,8 @@ func main() {
 			return
 		case "pair":
 			os.Exit(runPair(os.Args[2:]))
+		case "center":
+			os.Exit(runCenterCmd(os.Args[2:]))
 		case "hub":
 			os.Exit(runHubCmd(os.Args[2:]))
 		case "service":
@@ -265,6 +267,10 @@ func runAgent(ctx context.Context, args []string) {
 			opts.Logs = logStore
 			opts.SaveLogCategories = func(r []config.LogCategory) error { return config.SetLogCategories(*cfgPath, r) }
 			opts.SaveLanguage = func(l string) error { return config.SetLanguage(*cfgPath, l) }
+			if !cfg.Center.Disabled {
+				readOnly := cfg.Center.ReadOnly
+				opts.Center = api.OpenCenterAuth(filepath.Join(filepath.Dir(*cfgPath), "center.json"), func() bool { return readOnly })
+			}
 			if logForward != nil {
 				opts.LogForward = logForward
 				opts.SaveLogForward = func(f *config.LogForward) error { return config.SetLogForward(*cfgPath, f) }
