@@ -149,8 +149,8 @@ targets:
 #       window: 30m
 #       warning: true
 
-# Copie des journaux vers Graylog (format GELF), aussi réglable depuis l'appli
-# (Journaux → Graylog), qui l'applique à tous les agents du site :
+# Copie des journaux vers un serveur syslog ou Graylog, aussi réglable depuis l'appli
+# (Journaux → Transfert), qui l'applique à tous les agents du site :
 #   forward:
 #     format: syslog         # syslog (RFC 5424 : NAS, rsyslog, syslog-ng, SIEM),
 #                            # syslog-bsd (RFC 3164, anciens serveurs) ou gelf (Graylog)
