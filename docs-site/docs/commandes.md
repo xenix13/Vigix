@@ -6,7 +6,7 @@
 
 | Commande | Effet |
 |---|---|
-| `vigix setup` | Configuration guidée : nom du site, scan du réseau, compte Proxmox, canal d'alerte. L'ancien fichier est gardé en `vigix.yaml.bak`. Options : `--yes` (sans question), `--site "Nom"`. |
+| `vigix setup` | Configuration guidée : nom du site, scan du réseau, compte Proxmox, canal d'alerte. L'ancien fichier est gardé en `vigix.yaml.bak`. Options : `--yes` (sans question), `--site "Nom"`, `--lang en` (langue des messages). |
 | `vigix check-config` | Vérifie le fichier et résume ce qu'il active. ✘ avec la ligne en cause en cas d'erreur. |
 | `vigix test-alert` | Envoie une alerte de test sur chaque canal : ✔ ou ✘ avec la raison. |
 

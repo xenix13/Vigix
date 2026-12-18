@@ -39,9 +39,10 @@ Les versions sont publiées sur [github.com/xenix13/vigix-releases](https://gith
 
 Le script pose quelques questions (Entrée = choix par défaut) :
 
-1. **Nom du site** : il apparaîtra au début de chaque alerte, par exemple « [Cabinet Durand] ».
-2. **Scan du réseau** : les appareils trouvés sont proposés à la surveillance.
-3. **Proxmox** : s'il est détecté, un compte en lecture seule est créé tout seul.
+1. **Langue** des messages, alertes et rapports : français ou anglais (ou directement `--lang fr`).
+2. **Nom du site** : il apparaîtra au début de chaque alerte, par exemple « [Cabinet Durand] ».
+3. **Scan du réseau** : les appareils trouvés sont proposés à la surveillance.
+4. **Proxmox** : s'il est détecté, un compte en lecture seule est créé tout seul.
 
 Le service démarre ensuite et l'agent devient le **hub** du site, puisqu'il est le premier.
 

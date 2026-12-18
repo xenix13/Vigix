@@ -21,9 +21,15 @@
 | Rapports | Rapports mensuels PDF (offre Entreprise) |
 | Classement des journaux | Catégories et règles de classement |
 | Agents et mises à jour | Agents du site, leur version, la pile, la mise à jour |
-| Gérer ce site | Renommer, adresses de connexion, tester l'accès distant, retirer le site |
+| Gérer ce site | Renommer, adresses de connexion, langue des alertes et des messages, tester l'accès distant, retirer le site |
 
-**Application** : Notifications, Mon compte, Mises à jour de l'appli, Ajouter un site.
+**Application** : Langue, Notifications, Mon compte, Mises à jour de l'appli, Ajouter un site.
+
+## Langue
+
+L'appli existe en français et en anglais. Par défaut, elle suit la langue du téléphone ; menu ☰ → **Langue** pour en imposer une.
+
+Les messages qui viennent des agents (état des éléments, notifications, e-mails, rapports) suivent la langue **du site**, réglée sur ses agents : **Gérer ce site → Langue des alertes et des messages**. Le hub transmet le réglage à tous les agents du site. Les noms des éléments restent les mêmes dans les données : changer de langue ne touche ni aux alertes coupées, ni aux épingles, ni à l'historique.
 
 ## Changer de site
 

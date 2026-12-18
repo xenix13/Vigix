@@ -23,3 +23,7 @@ Cloudflare → Workers & Pages → Créer → Pages → **Connecter à Git** →
 | Variable d'environnement | `PYTHON_VERSION` = `3.12` |
 
 Le dépôt reste privé : seul le site construit est public. Chaque push sur `main` republie la documentation. Pour un nom de domaine à toi : Pages → Domaines personnalisés.
+
+## Langues
+
+Français par défaut (`page.md`), anglais à côté (`page.en.md`), publié sous `/en/` avec un sélecteur de langue (extension mkdocs-static-i18n). Une page sans version anglaise s'affiche en français dans la partie anglaise. Les titres du menu se traduisent dans `nav_translations` de `mkdocs.yml`.

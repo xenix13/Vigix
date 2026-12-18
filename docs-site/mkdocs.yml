@@ -42,8 +42,79 @@ extra_css:
   - assets/vigix.css
 
 plugins:
-  - search:
-      lang: fr
+  - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      languages:
+        - locale: fr
+          default: true
+          name: Français
+          build: true
+        - locale: en
+          name: English
+          build: true
+          site_name: Vigix documentation
+          site_description: Install, configure and troubleshoot Vigix, simple monitoring from your phone.
+          copyright: Vigix · documentation for version 0.17
+          theme:
+            palette:
+              - media: "(prefers-color-scheme: dark)"
+                scheme: slate
+                primary: custom
+                accent: custom
+                toggle:
+                  icon: material/weather-sunny
+                  name: Light mode
+              - media: "(prefers-color-scheme: light)"
+                scheme: default
+                primary: custom
+                accent: custom
+                toggle:
+                  icon: material/weather-night
+                  name: Dark mode
+          nav_translations:
+            Accueil: Home
+            Démarrage rapide: Quick start
+            Fonctionnement: How it works
+            Installation: Installation
+            Linux et Proxmox: Linux and Proxmox
+            NAS Synology: Synology NAS
+            Mettre à jour: Updating
+            Désinstaller: Uninstalling
+            Appli: App
+            Appairer un site: Pairing a site
+            Accès à distance: Remote access
+            Se repérer dans l'appli: Finding your way
+            La carte du réseau: The network map
+            Référence complète: Full reference
+            Alertes: Alerts
+            Surveillance: Monitoring
+            Ressources: Resources
+            Disques et RAID: Disks and RAID
+            Virtualisation et conteneurs: Virtualization and containers
+            Mises à jour des systèmes: System updates
+            Équipements et cibles: Devices and targets
+            Sauvegardes: Backups
+            Sécurité du réseau: Network security
+            Flux réseau: Network flows
+            Consommation de l'agent: Agent usage
+            Journaux: Logs
+            Rechercher: Searching
+            Classer: Classifying
+            Alertes sur les journaux: Log alerts
+            Transférer: Forwarding
+            Plusieurs machines: Several machines
+            Le hub: The hub
+            La pile et la relève: The stack and failover
+            Référence: Reference
+            Commandes: Commands
+            Réseau et ports: Network and ports
+            Sécurité: Security
+            Offres et licences: Plans and licenses
+            Fichiers de l'agent: Agent files
+            Dépannage: Troubleshooting
 
 markdown_extensions:
   - admonition

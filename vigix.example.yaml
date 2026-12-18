@@ -16,6 +16,7 @@
 # --- Général -----------------------------------------------------------------
 
 site: "Maison"          # nom du site ou du client, au début de chaque alerte
+language: fr            # langue des messages, alertes et rapports : fr ou en (modifiable depuis l'appli)
 interval: 30s           # fréquence des vérifications (minimum 5s)
 alert_after: 3          # échecs consécutifs avant d'alerter (3 × 30s = 1 min 30)
 

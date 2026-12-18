@@ -7,6 +7,7 @@ Toutes les sections de `vigix.yaml`, dans l'ordre du fichier d'exemple. Toutes s
 | Clé | Défaut | Rôle |
 |---|---|---|
 | `site` | — | Nom du site ou du client, au début de chaque alerte : `[Cabinet Durand] 🔴 NAS…` |
+| `language` | `fr` | Langue des messages des éléments, des alertes, des e-mails, des rapports PDF, du journal et des commandes : `fr` ou `en`. Réglée à l'installation et modifiable depuis l'appli (**Gérer ce site → Langue des alertes et des messages**), pour tous les agents du site. |
 | `interval` | `30s` | Fréquence des vérifications. Minimum `5s`. |
 | `alert_after` | `3` | Échecs consécutifs avant d'alerter. Délai d'une alerte ≈ `interval × alert_after`, soit 1 min 30 par défaut. |
 | `muted` | — | Éléments qui n'alertent plus, remplis par l'appli (« Surveiller » désactivé). Format : voir l'exemple ci-dessous. |

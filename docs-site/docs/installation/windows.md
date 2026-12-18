@@ -23,6 +23,7 @@ Le script :
 
 | Option | Effet |
 |---|---|
+| `-Lang en` | Langue des messages, alertes et rapports : `fr` ou `en`. Sans cette option, le script la demande et propose celle de Windows. Modifiable ensuite depuis l'appli. |
 | `-Yes` | Aucune question. Une configuration existante est **gardée** : sert aussi à réinstaller ou mettre à jour à la main. |
 | `-Uninstall` | Désinstalle le service et le binaire |
 

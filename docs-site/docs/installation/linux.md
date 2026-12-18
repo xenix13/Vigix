@@ -21,6 +21,7 @@ Le script :
 
 | Option | Effet |
 |---|---|
+| `--lang en` | Langue des messages, alertes et rapports : `fr` ou `en`. Sans cette option, le script la demande et propose celle du système. Modifiable ensuite depuis l'appli. |
 | `--yes` | Aucune question, choix par défaut. Une configuration existante est **gardée**. |
 | `--no-service` | N'installe pas le service systemd |
 | `--uninstall` | Retire le binaire et le service (la configuration reste) |
