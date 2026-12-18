@@ -20,6 +20,8 @@ import 'backups.dart';
 import 'reports.dart';
 import 'security.dart';
 import 'about.dart';
+import 'history.dart';
+import 'log_rules.dart';
 import '../update/update_check.dart';
 import '../theme/palette.dart';
 import '../widgets/logo.dart';
@@ -262,24 +264,28 @@ class _HomeScreenState extends State<HomeScreen> {
         final ctrl = _controllerFor(site);
 
         return Scaffold(
-          appBar: AppBar(
-            leading: const Padding(
-              padding: EdgeInsets.only(left: 12),
-              child: Center(child: VigixMark(size: 30)),
-            ),
-            leadingWidth: 48,
-            titleSpacing: 4,
-            title: _SitePicker(
-              store: store,
-              current: site,
-              onAdd: _addSite,
-              onManage: _manageSite,
-              onAccount: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AccountScreen(account: _account, store: store),
-                ),
+          drawer: _MainDrawer(
+            site: site,
+            store: store,
+            onSwitch: () => showSiteSwitcher(context, store: store, onAdd: _addSite, onManage: _manageSite),
+            onAdd: _addSite,
+            onManage: () => _manageSite(site),
+            onAccount: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AccountScreen(account: _account, store: store),
               ),
             ),
+          ),
+          appBar: AppBar(
+            leading: Builder(
+              builder: (ctx) => IconButton(
+                tooltip: 'Menu',
+                icon: const Icon(Icons.menu),
+                onPressed: () => Scaffold.of(ctx).openDrawer(),
+              ),
+            ),
+            titleSpacing: 0,
+            title: _SitePicker(store: store, current: site, onAdd: _addSite, onManage: _manageSite),
             actions: [
               if (_tab == 0)
                 IconButton(
@@ -385,16 +391,181 @@ Site demoSite() => Site(
   demo: true,
 );
 
-/// Titre cliquable : bascule d'un site (client) à l'autre, comme une console cloud.
+/// Titre cliquable : ouvre le sélecteur de sites (avec recherche).
 class _SitePicker extends StatelessWidget {
   final SiteStore store;
   final Site current;
   final VoidCallback onAdd;
   final ValueChanged<Site> onManage;
+  const _SitePicker({required this.store, required this.current, required this.onAdd, required this.onManage});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: 'Site ${current.name}, changer de site',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => showSiteSwitcher(context, store: store, onAdd: onAdd, onManage: onManage),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(current.name, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge),
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.expand_more),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Texte de recherche : minuscules, sans accents.
+String fold(String s) {
+  const from = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ';
+  const to = 'aaaaaaceeeeiiiinooooouuuuyy';
+  final b = StringBuffer();
+  for (final ch in s.toLowerCase().split('')) {
+    final i = from.indexOf(ch);
+    b.write(i < 0 ? ch : (i < to.length ? to[i] : (ch == 'œ' ? 'oe' : 'ae')));
+  }
+  return b.toString();
+}
+
+/// Sites correspondant à [query] (nom ou adresse), le site courant en tête puis par nom.
+List<Site> filterSites(List<Site> sites, String query, String currentId) {
+  final q = fold(query.trim());
+  final out = sites.where((s) => q.isEmpty || fold(s.name).contains(q) || fold(s.url).contains(q)).toList()
+    ..sort((a, b) {
+      if (a.id == currentId) return -1;
+      if (b.id == currentId) return 1;
+      return fold(a.name).compareTo(fold(b.name));
+    });
+  return out;
+}
+
+/// Sélecteur de sites : recherche dès qu'il y en a plusieurs, gestion de chaque site.
+Future<void> showSiteSwitcher(
+  BuildContext context, {
+  required SiteStore store,
+  required VoidCallback onAdd,
+  required ValueChanged<Site> onManage,
+}) {
+  final query = ValueNotifier('');
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: store.sites.length > 5 ? 0.85 : 0.5,
+      maxChildSize: 0.95,
+      builder: (ctx, scroll) => ValueListenableBuilder(
+        valueListenable: query,
+        builder: (ctx, q, _) {
+          final current = store.current?.id ?? '';
+          final list = filterSites(store.sites, q, current);
+          final t = Theme.of(ctx).textTheme;
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: ListView(
+              controller: scroll,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Sites (${store.sites.length})',
+                          style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.add),
+                        label: const Text('Ajouter'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          onAdd();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                if (store.sites.length > 3)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: TextField(
+                      key: const Key('site-search'),
+                      autofocus: store.sites.length > 8,
+                      onChanged: (v) => query.value = v,
+                      textInputAction: TextInputAction.search,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Rechercher un site (nom ou adresse)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                if (list.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text('Aucun site ne correspond à « $q ».', textAlign: TextAlign.center),
+                  ),
+                for (final s in list)
+                  ListTile(
+                    leading: Icon(
+                      s.id == current ? Icons.radio_button_checked : Icons.radio_button_off,
+                      color: s.id == current ? Theme.of(ctx).colorScheme.primary : null,
+                    ),
+                    title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      s.demo ? 'Démonstration' : s.url.replaceFirst(RegExp(r'^https?://'), ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    selected: s.id == current,
+                    trailing: IconButton(
+                      tooltip: 'Gérer ${s.name}',
+                      icon: const Icon(Icons.more_vert),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        onManage(s);
+                      },
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      if (s.id != current) store.select(s);
+                    },
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  ).whenComplete(query.dispose);
+}
+
+/// Menu latéral : ce qui concerne le site affiché, puis l'appli.
+class _MainDrawer extends StatelessWidget {
+  final Site site;
+  final SiteStore store;
+  final VoidCallback onSwitch;
+  final VoidCallback onAdd;
+  final VoidCallback onManage;
   final VoidCallback onAccount;
-  const _SitePicker({
+  const _MainDrawer({
+    required this.site,
     required this.store,
-    required this.current,
+    required this.onSwitch,
     required this.onAdd,
     required this.onManage,
     required this.onAccount,
@@ -402,103 +573,89 @@ class _SitePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return PopupMenuButton<Object>(
-      tooltip: 'Changer de site',
-      position: PopupMenuPosition.under,
-      onSelected: (v) {
-        if (v == 'add') {
-          onAdd();
-        } else if (v == 'notifs') {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(store: store)));
-        } else if (v == 'about') {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AboutScreen(api: VigixApi(current))));
-        } else if (v == 'manage') {
-          onManage(current);
-        } else if (v == 'stack') {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('Pile d\'agents')),
-                body: AgentsView(site: current),
+    final t = Theme.of(context).textTheme;
+    void open(Widget screen) {
+      Navigator.pop(context); // ferme le menu
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    }
+
+    void run(VoidCallback f) {
+      Navigator.pop(context);
+      f();
+    }
+
+    Widget section(String title) => Padding(
+      padding: const EdgeInsets.fromLTRB(28, 16, 16, 6),
+      child: Text(title.toUpperCase(), style: t.labelSmall?.copyWith(color: Vx.muted, letterSpacing: 1.1)),
+    );
+    Widget item(IconData icon, String label, VoidCallback onTap, {String? hint}) => ListTile(
+      leading: Icon(icon),
+      title: Text(label),
+      subtitle: hint == null ? null : Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+    );
+    final api = VigixApi(site);
+
+    return Drawer(
+      child: SafeArea(
+        child: ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 16, 4),
+              child: Row(
+                children: [
+                  const VigixMark(size: 30),
+                  const SizedBox(width: 10),
+                  Text('Vigix', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                ],
               ),
             ),
-          );
-        } else if (v == 'reports') {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReportsScreen(api: VigixApi(current))));
-        } else if (v == 'backups') {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => BackupsScreen(api: VigixApi(current))));
-        } else if (v == 'account') {
-          onAccount();
-        } else if (v is Site) {
-          store.select(v);
-        }
-      },
-      itemBuilder: (_) => [
-        for (final s in store.sites)
-          PopupMenuItem(
-            value: s,
-            child: Row(
-              children: [
-                Icon(
-                  s.id == current.id ? Icons.radio_button_checked : Icons.radio_button_off,
-                  size: 18,
-                  color: s.id == current.id ? theme.colorScheme.primary : null,
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis)),
-              ],
+            ListTile(
+              key: const Key('drawer-site'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: const Icon(Icons.apartment_outlined),
+              title: Text(site.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(store.sites.length > 1 ? 'Changer de site (${store.sites.length})' : 'Changer de site'),
+              trailing: const Icon(Icons.swap_horiz),
+              onTap: () => run(onSwitch),
             ),
-          ),
-        const PopupMenuDivider(),
-        const PopupMenuItem(
-          value: 'add',
-          child: Row(children: [Icon(Icons.add, size: 18), SizedBox(width: 12), Text('Ajouter un site')]),
+            const Divider(),
+            section('Ce site'),
+            item(Icons.history, 'Historique des incidents', () => open(HistoryScreen(api: api))),
+            item(Icons.backup_outlined, 'Sauvegardes', () => open(BackupsScreen(api: api))),
+            item(
+              Icons.summarize_outlined,
+              'Rapports',
+              () => open(ReportsScreen(api: api)),
+              hint: 'Rapport mensuel PDF',
+            ),
+            item(
+              Icons.rule,
+              'Classement des journaux',
+              () => open(LogRulesScreen(api: api)),
+              hint: 'Catégories et règles',
+            ),
+            item(
+              Icons.layers_outlined,
+              'Agents et mises à jour',
+              () => open(
+                Scaffold(
+                  appBar: AppBar(title: const Text('Agents et mises à jour')),
+                  body: AgentsView(site: site),
+                ),
+              ),
+              hint: 'Pile d\'agents, versions',
+            ),
+            item(Icons.tune, 'Gérer ce site', () => run(onManage), hint: 'Nom, adresses, accès distant'),
+            const Divider(),
+            section('Application'),
+            item(Icons.notifications_outlined, 'Notifications', () => open(NotificationsScreen(store: store))),
+            item(Icons.account_circle_outlined, 'Mon compte', () => run(onAccount), hint: 'Abonnement, licences'),
+            item(Icons.system_update_outlined, 'Mises à jour de l\'appli', () => open(AboutScreen(api: api))),
+            item(Icons.add_business_outlined, 'Ajouter un site', () => run(onAdd)),
+          ],
         ),
-        const PopupMenuItem(
-          value: 'notifs',
-          child: Row(
-            children: [Icon(Icons.notifications_outlined, size: 18), SizedBox(width: 12), Text('Notifications')],
-          ),
-        ),
-        const PopupMenuItem(
-          value: 'about',
-          child: Row(
-            children: [Icon(Icons.system_update_outlined, size: 18), SizedBox(width: 12), Text('Mises à jour')],
-          ),
-        ),
-        const PopupMenuItem(
-          value: 'account',
-          child: Row(
-            children: [Icon(Icons.account_circle_outlined, size: 18), SizedBox(width: 12), Text('Mon compte')],
-          ),
-        ),
-        const PopupMenuItem(
-          value: 'reports',
-          child: Row(children: [Icon(Icons.summarize_outlined, size: 18), SizedBox(width: 12), Text('Rapports')]),
-        ),
-        const PopupMenuItem(
-          value: 'backups',
-          child: Row(children: [Icon(Icons.backup_outlined, size: 18), SizedBox(width: 12), Text('Sauvegardes')]),
-        ),
-        const PopupMenuItem(
-          value: 'stack',
-          child: Row(children: [Icon(Icons.layers_outlined, size: 18), SizedBox(width: 12), Text('Pile d\'agents')]),
-        ),
-        const PopupMenuItem(
-          value: 'manage',
-          child: Row(children: [Icon(Icons.tune, size: 18), SizedBox(width: 12), Text('Gérer ce site')]),
-        ),
-      ],
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(current.name, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge),
-          ),
-          const SizedBox(width: 4),
-          const Icon(Icons.expand_more),
-        ],
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vigix/screens/home.dart';
+import 'package:vigix/models.dart';
 import 'package:vigix/store.dart';
 
 /// L'accueil a des animations continues (points des flux, voyant « en direct ») :
@@ -55,12 +56,53 @@ void main() {
     await tester.tap(find.widgetWithText(SegmentedButton<int>, 'Appareils'));
     await settle(tester);
 
-    // Pile : depuis le menu du site.
+    // Pile : depuis le menu latéral.
+    await tester.tap(find.byTooltip('Menu'));
+    await settle(tester);
+    await tester.tap(find.text('Agents et mises à jour'));
+    await settle(tester);
+    expect(find.widgetWithText(AppBar, 'Agents et mises à jour'), findsOneWidget);
+  });
+
+  test('recherche de site : nom ou adresse, sans accents, site courant en tête', () {
+    Site site(String id, String name, String url) => Site(id: id, name: name, url: url, token: '', fingerprint: '');
+    final sites = [
+      site('1', 'Mairie de Gémenos', 'https://10.1.0.5:9100'),
+      site('2', 'Cabinet Durand', 'https://192.168.13.9:9100'),
+      site('3', 'GIP', 'https://192.168.13.10:9100'),
+      site('4', 'Écoles', 'https://10.2.0.5:9100'),
+    ];
+    expect(filterSites(sites, 'gemenos', '').map((s) => s.id), ['1']);
+    expect(filterSites(sites, 'ECOLE', '').map((s) => s.id), ['4']);
+    expect(filterSites(sites, '192.168.13', '').map((s) => s.id), ['2', '3']);
+    expect(filterSites(sites, '', '3').first.id, '3');
+    expect(filterSites(sites, 'zzz', ''), isEmpty);
+  });
+
+  testWidgets('changer de site : sélecteur avec recherche', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SiteStore();
+    await store.load();
+    for (final (i, n) in ['Maison (démo)', 'Cabinet Durand', 'Mairie de Gémenos', 'Écoles'].indexed) {
+      await store.add(Site(id: 'demo-$i', name: n, url: 'https://demo.vigix', token: '', fingerprint: '', demo: true));
+    }
+    await store.select(store.sites.first);
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
+    await settle(tester);
+
     await tester.tap(find.text('Maison (démo)'));
     await settle(tester);
-    await tester.tap(find.text('Pile d\'agents'));
+    expect(find.text('Sites (4)'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('site-search')), 'gemenos');
     await settle(tester);
-    expect(find.widgetWithText(AppBar, 'Pile d\'agents'), findsOneWidget);
+    expect(find.text('Cabinet Durand'), findsNothing);
+    await tester.tap(find.text('Mairie de Gémenos'));
+    await settle(tester);
+    expect(store.current!.name, 'Mairie de Gémenos');
+    expect(find.text('Mairie de Gémenos'), findsOneWidget, reason: 'titre de la barre');
   });
 
   testWidgets('sauvegardes : depuis le menu du site, anomalies et historique', (tester) async {
@@ -74,7 +116,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
     await settle(tester);
 
-    await tester.tap(find.text('Maison (démo)'));
+    await tester.tap(find.byTooltip('Menu'));
     await settle(tester);
     await tester.tap(find.text('Sauvegardes'));
     await settle(tester);
@@ -98,7 +140,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
     await settle(tester);
 
-    await tester.tap(find.text('Maison (démo)'));
+    await tester.tap(find.byTooltip('Menu'));
     await settle(tester);
     await tester.tap(find.text('Rapports'));
     await settle(tester);
