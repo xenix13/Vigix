@@ -7,6 +7,7 @@ import '../api.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme/palette.dart';
+import '../i18n.dart';
 
 String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
@@ -70,10 +71,10 @@ class _AccountScreenState extends State<AccountScreen> {
   Future<void> _openStripe(Future<String> Function() url, {bool payment = false}) => _run(() async {
     final u = Uri.parse(await url());
     if (!await launchUrl(u, mode: LaunchMode.externalApplication)) {
-      throw AccountException('Impossible d\'ouvrir le navigateur.');
+      throw AccountException(tr('Impossible d\'ouvrir le navigateur.'));
     }
     _paying = true;
-  }, done: payment ? 'Termine le paiement dans le navigateur, puis reviens ici.' : null);
+  }, done: payment ? tr('Termine le paiement dans le navigateur, puis reviens ici.') : null);
 
   /// Retour dans l'appli après la page Stripe.
   void _back() {
@@ -84,11 +85,13 @@ class _AccountScreenState extends State<AccountScreen> {
         final changed = await _acc.afterPayment();
         await _loadSites();
         if (!changed) {
-          throw AccountException('Aucun changement pour l\'instant. Si tu as payé, rouvre cet écran dans une minute.');
+          throw AccountException(
+            tr('Aucun changement pour l\'instant. Si tu as payé, rouvre cet écran dans une minute.'),
+          );
         }
       },
-      busy: 'Vérification du paiement…',
-      done: 'Offre ${planName(_acc.subscription.plan)} active, transmise à tes sites.',
+      busy: tr('Vérification du paiement…'),
+      done: tr('Offre {0} active, transmise à tes sites.', [planName(_acc.subscription.plan)]),
     );
   }
 
@@ -162,8 +165,8 @@ class _AccountScreenState extends State<AccountScreen> {
         await _acc.setAgents(r.$1);
         await _loadSites();
       },
-      busy: 'Mise à jour de l\'abonnement…',
-      done: 'Abonnement : ${r.$1} agents. Licences transmises.',
+      busy: tr('Mise à jour de l\'abonnement…'),
+      done: tr('Abonnement : {0} agents. Licences transmises.', [r.$1]),
     );
   }
 
@@ -176,7 +179,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final c = await _acc.cover(s, cover);
     await _loadSites();
     if (mounted) setState(() => _coverage = c);
-  }, done: cover ? '${s.name} profite de l\'abonnement.' : '${s.name} repasse en offre gratuite.');
+  }, done: cover ? tr('{0} profite de l\'abonnement.', [s.name]) : tr('{0} repasse en offre gratuite.', [s.name]));
 
   /// Entreprise : agents attribués à un site.
   Future<void> _allocate(Site s, SiteCoverage c) async {
@@ -190,30 +193,30 @@ class _AccountScreenState extends State<AccountScreen> {
       final next = await _acc.allocate(s, n);
       await _loadSites();
       if (mounted) setState(() => _coverage = next);
-    }, done: n == 0 ? '${s.name} repasse en offre gratuite.' : '${s.name} : $n agents.');
+    }, done: n == 0 ? tr('{0} repasse en offre gratuite.', [s.name]) : tr('{0} : {1} agents.', [s.name, n]));
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Mon compte')),
+      appBar: AppBar(title: Text(tr('Mon compte'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           if (!_acc.available)
             _Note(
               icon: Icons.info_outline,
-              text: 'Les comptes arrivent bientôt. En attendant, Vigix fonctionne sans compte, sans limite.',
+              text: tr('Les comptes arrivent bientôt. En attendant, Vigix fonctionne sans compte, sans limite.'),
             )
           else if (!_acc.signedIn)
             _SignIn(
               busy: _busy,
-              onLogin: (e, p) => _run(() => _acc.login(e, p), busy: 'Connexion et déchiffrement de tes sites…'),
+              onLogin: (e, p) => _run(() => _acc.login(e, p), busy: tr('Connexion et déchiffrement de tes sites…')),
               onRegister: (e, p) => _run(
                 () => _acc.register(e, p),
-                busy: 'Création du compte…',
-                done: 'Compte créé : ton essai de 15 jours commence.',
+                busy: tr('Création du compte…'),
+                done: tr('Compte créé : ton essai de 15 jours commence.'),
               ),
               onForgot: _forgot,
             )
@@ -239,21 +242,21 @@ class _AccountScreenState extends State<AccountScreen> {
     final sites = widget.store.sites.where((s) => !s.demo).toList();
     final end = sub.periodEnd;
     final (String line, Color color) = switch (sub.status) {
-      'trial' => ('Essai gratuit : encore ${sub.daysLeft()} jours (jusqu\'au ${_date(end!)}).', Vx.accent),
-      'active' => ('Renouvelé automatiquement le ${_date(end!)}.', Vx.ok),
-      'canceled' => ('Résilié : actif jusqu\'au ${_date(end!)}, puis offre gratuite.', Vx.warning),
-      _ => ('Offre gratuite : $freeAgents agents par site, avec leurs journaux et leurs alertes.', Vx.muted),
+      'trial' => (tr('Essai gratuit : encore {0} jours (jusqu\'au {1}).', [sub.daysLeft(), _date(end!)]), Vx.accent),
+      'active' => (tr('Renouvelé automatiquement le {0}.', [_date(end!)]), Vx.ok),
+      'canceled' => (tr('Résilié : actif jusqu\'au {0}, puis offre gratuite.', [_date(end!)]), Vx.warning),
+      _ => (tr('Offre gratuite : {0} agents par site, avec leurs journaux et leurs alertes.', [freeAgents]), Vx.muted),
     };
     return [
       Text(_acc.email ?? '', style: t.titleLarge),
       const SizedBox(height: 16),
       _Section(
-        title: 'Abonnement',
+        title: tr('Abonnement'),
         children: [
           Row(
             children: [
               Text(planName(sub.plan), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              if (sub.trial) ...[const SizedBox(width: 8), const _Chip('Essai')],
+              if (sub.trial) ...[const SizedBox(width: 8), _Chip(tr('Essai'))],
             ],
           ),
           const SizedBox(height: 4),
@@ -264,7 +267,7 @@ class _AccountScreenState extends State<AccountScreen> {
               children: [
                 Flexible(
                   child: Text(
-                    '${sub.agents} agents${sub.trial ? '' : ' · ${PlanOffer.euros(sub.monthlyEur)} / mois'}',
+                    '${sub.agents} agents${sub.trial ? '' : tr(' · {0} / mois', [PlanOffer.euros(sub.monthlyEur)])}',
                     style: t.bodyMedium,
                   ),
                 ),
@@ -273,7 +276,7 @@ class _AccountScreenState extends State<AccountScreen> {
                   TextButton(
                     key: const Key('agents-change'),
                     onPressed: _busy ? null : _changeAgents,
-                    child: const Text('Modifier'),
+                    child: Text(tr('Modifier')),
                   ),
                 ],
               ],
@@ -286,38 +289,37 @@ class _AccountScreenState extends State<AccountScreen> {
               runSpacing: 8,
               children: [
                 if (sub.status == 'active')
-                  OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Résilier l\'abonnement'))
+                  OutlinedButton(onPressed: _busy ? null : _cancel, child: Text(tr('Résilier l\'abonnement')))
                 else
                   FilledButton(
-                    onPressed: _busy ? null : () => _run(_acc.resume, done: 'Abonnement repris.'),
-                    child: const Text('Reprendre l\'abonnement'),
+                    onPressed: _busy ? null : () => _run(_acc.resume, done: tr('Abonnement repris.')),
+                    child: Text(tr('Reprendre l\'abonnement')),
                   ),
                 if (sub.billing)
                   TextButton.icon(
                     icon: const Icon(Icons.credit_card, size: 18),
-                    label: const Text('Gérer le paiement'),
+                    label: Text(tr('Gérer le paiement')),
                     onPressed: _busy ? null : () => _openStripe(_acc.portalUrl),
                   ),
               ],
             )
           else if (_plans.isEmpty)
             Text(
-              'Abonnement mensuel, renouvelé automatiquement jusqu\'à résiliation. Le paiement arrive bientôt.',
+              tr('Abonnement mensuel, renouvelé automatiquement jusqu\'à résiliation. Le paiement arrive bientôt.'),
               style: t.bodySmall?.copyWith(color: Vx.muted),
             )
           else ...[
             Text(
-              sub.trial ? 'Pour continuer après l\'essai :' : 'Choisis une offre :',
+              sub.trial ? tr('Pour continuer après l\'essai :') : tr('Choisis une offre :'),
               style: t.bodyMedium?.copyWith(color: Vx.muted),
             ),
             const SizedBox(height: 8),
             for (final o in _plans) _PlanTile(offer: o, onPick: _busy ? null : () => _pick(o)),
             const SizedBox(height: 4),
             Text(
-              'On compte les agents installés : les appareils surveillés sans agent (ping, carte, VM et '
-              'conteneurs vus par Proxmox) restent illimités. Paiement par carte avec Stripe, au mois ou à '
-              'l\'année (2 mois offerts), résiliable à tout moment depuis cet écran. Sans support garanti : '
-              'documentation et réponse par e-mail quand c\'est possible.',
+              tr(
+                'On compte les agents installés : les appareils surveillés sans agent (ping, carte, VM et conteneurs vus par Proxmox) restent illimités. Paiement par carte avec Stripe, au mois ou à l\'année (2 mois offerts), résiliable à tout moment depuis cet écran. Sans support garanti : documentation et réponse par e-mail quand c\'est possible.',
+              ),
               style: t.bodySmall?.copyWith(color: Vx.muted),
             ),
             if (sub.billing)
@@ -325,7 +327,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   icon: const Icon(Icons.receipt_outlined, size: 18),
-                  label: const Text('Factures et carte'),
+                  label: Text(tr('Factures et carte')),
                   onPressed: _busy ? null : () => _openStripe(_acc.portalUrl),
                 ),
               ),
@@ -333,18 +335,23 @@ class _AccountScreenState extends State<AccountScreen> {
         ],
       ),
       _Section(
-        title: 'Sites synchronisés',
+        title: tr('Sites synchronisés'),
         children: [
           Text(
-            '${sites.length} site${sites.length > 1 ? 's' : ''}, chiffrés avec ton mot de passe : '
-            'tu les retrouves dans chaque appli connectée à ce compte.',
+            tr(
+              '{0} site{1}, chiffrés avec ton mot de passe : tu les retrouves dans chaque appli connectée à ce compte.',
+              [sites.length, sites.length > 1 ? 's' : ''],
+            ),
             style: t.bodyMedium,
           ),
           if (_acc.lastSync != null) ...[
             const SizedBox(height: 4),
             Text(
-              'Dernière synchronisation : ${_date(_acc.lastSync!)} à '
-              '${_acc.lastSync!.hour.toString().padLeft(2, '0')}:${_acc.lastSync!.minute.toString().padLeft(2, '0')}',
+              tr('Dernière synchronisation : {0} à {1}:{2}', [
+                _date(_acc.lastSync!),
+                _acc.lastSync!.hour.toString().padLeft(2, '0'),
+                _acc.lastSync!.minute.toString().padLeft(2, '0'),
+              ]),
               style: t.bodySmall?.copyWith(color: Vx.muted),
             ),
           ],
@@ -352,25 +359,29 @@ class _AccountScreenState extends State<AccountScreen> {
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               icon: const Icon(Icons.sync, size: 18),
-              label: const Text('Synchroniser'),
-              onPressed: _busy ? null : () => _run(_acc.sync, done: 'Sites synchronisés.'),
+              label: Text(tr('Synchroniser')),
+              onPressed: _busy ? null : () => _run(_acc.sync, done: tr('Sites synchronisés.')),
             ),
           ),
         ],
       ),
       _Section(
-        title: 'Licence sur tes sites',
+        title: tr('Licence sur tes sites'),
         children: [
-          if (sites.isEmpty) Text('Aucun site pour l\'instant.', style: t.bodyMedium),
+          if (sites.isEmpty) Text(tr('Aucun site pour l\'instant.'), style: t.bodyMedium),
           if (_coverage case final c? when c.agents > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
                 c.multiSite
-                    ? 'Réserve : ${c.given} agents répartis sur ${c.agents}. Touche un site pour lui en attribuer ; '
-                          'un site sans agents reste en offre gratuite ($freeAgents agents).'
-                    : 'Ton abonnement couvre 1 site avec ${c.agents} agents ; les autres restent en offre '
-                          'gratuite ($freeAgents agents).',
+                    ? tr(
+                        'Réserve : {0} agents répartis sur {1}. Touche un site pour lui en attribuer ; un site sans agents reste en offre gratuite ({2} agents).',
+                        [c.given, c.agents, freeAgents],
+                      )
+                    : tr(
+                        'Ton abonnement couvre 1 site avec {0} agents ; les autres restent en offre gratuite ({1} agents).',
+                        [c.agents, freeAgents],
+                      ),
                 style: t.bodySmall?.copyWith(color: Vx.muted),
               ),
             ),
@@ -386,7 +397,7 @@ class _AccountScreenState extends State<AccountScreen> {
                         ? TextButton(
                             key: Key('allocate-${s.id}'),
                             onPressed: _busy ? null : () => _allocate(s, c),
-                            child: Text(c.covers(s.id) ? '${c.perSite[s.id]} agents' : 'Attribuer'),
+                            child: Text(c.covers(s.id) ? '${c.perSite[s.id]} agents' : tr('Attribuer')),
                           )
                         : c.covers(s.id)
                         ? const Padding(
@@ -394,7 +405,7 @@ class _AccountScreenState extends State<AccountScreen> {
                             child: Icon(Icons.verified, color: Vx.ok, size: 20),
                           )
                         : IconButton(
-                            tooltip: 'Couvrir ce site à la place',
+                            tooltip: tr('Couvrir ce site à la place'),
                             icon: const Icon(Icons.swap_horiz, size: 20),
                             onPressed: _busy ? null : () => _toggleCover(s, true),
                           ),
@@ -402,12 +413,15 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
             ),
           const SizedBox(height: 4),
-          Text('Chaque agent renouvelle seul sa licence chaque jour.', style: t.bodySmall?.copyWith(color: Vx.muted)),
+          Text(
+            tr('Chaque agent renouvelle seul sa licence chaque jour.'),
+            style: t.bodySmall?.copyWith(color: Vx.muted),
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               icon: const Icon(Icons.send_outlined, size: 18),
-              label: const Text('Transmettre maintenant'),
+              label: Text(tr('Transmettre maintenant')),
               onPressed: _busy || sites.isEmpty
                   ? null
                   : () => _run(() async {
@@ -416,10 +430,10 @@ class _AccountScreenState extends State<AccountScreen> {
                       await _loadSites();
                       if (errors.isNotEmpty) {
                         throw AccountException(
-                          'Non transmise à : ${errors.keys.join(', ')} (injoignable ou agent trop ancien).',
+                          tr('Non transmise à : {0} (injoignable ou agent trop ancien).', [errors.keys.join(', ')]),
                         );
                       }
-                    }, done: 'Licence transmise à tes sites.'),
+                    }, done: tr('Licence transmise à tes sites.')),
             ),
           ),
         ],
@@ -428,20 +442,20 @@ class _AccountScreenState extends State<AccountScreen> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.password),
-        title: const Text('Changer le mot de passe'),
+        title: Text(tr('Changer le mot de passe')),
         onTap: _busy ? null : _changePassword,
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.logout),
-        title: const Text('Se déconnecter'),
-        subtitle: const Text('Tes sites restent dans l\'appli et sur le compte.'),
+        title: Text(tr('Se déconnecter')),
+        subtitle: Text(tr('Tes sites restent dans l\'appli et sur le compte.')),
         onTap: _busy ? null : () => _run(_acc.signOut),
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.delete_outline, color: Vx.critical),
-        title: const Text('Supprimer mon compte', style: TextStyle(color: Vx.critical)),
+        title: Text(tr('Supprimer mon compte'), style: TextStyle(color: Vx.critical)),
         onTap: _busy ? null : _delete,
       ),
     ];
@@ -451,13 +465,13 @@ class _AccountScreenState extends State<AccountScreen> {
     final (String text, Color color) = !loaded
         ? ('…', Vx.muted)
         : l == null
-        ? ('injoignable ou agent ancien', Vx.muted)
+        ? (tr('injoignable ou agent ancien'), Vx.muted)
         : switch (l.state) {
             'valid' => ('${planName(l.plan)}${l.trial ? ' (essai)' : ''}', Vx.ok),
-            'grace' => ('${planName(l.plan)} · à renouveler', Vx.warning),
-            'expired' => ('licence échue · Gratuite', Vx.critical),
-            'dev' => ('version de développement · tout débloqué', Vx.accentSoft),
-            _ => ('sans licence · Gratuite', Vx.muted),
+            'grace' => (tr('{0} · à renouveler', [planName(l.plan)]), Vx.warning),
+            'expired' => (tr('licence échue · Gratuite'), Vx.critical),
+            'dev' => (tr('version de développement · tout débloqué'), Vx.accentSoft),
+            _ => (tr('sans licence · Gratuite'), Vx.muted),
           };
     return Text(text, style: t.bodySmall?.copyWith(color: color));
   }
@@ -467,18 +481,20 @@ class _AccountScreenState extends State<AccountScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Résilier l\'abonnement ?'),
+        title: Text(tr('Résilier l\'abonnement ?')),
         content: Text(
-          'Les prélèvements s\'arrêtent. Ton offre ${planName(_acc.subscription.plan)} reste active '
-          'jusqu\'au ${end == null ? '' : _date(end)}, puis tes sites passent en offre gratuite.',
+          tr(
+            'Les prélèvements s\'arrêtent. Ton offre {0} reste active jusqu\'au {1}, puis tes sites passent en offre gratuite.',
+            [planName(_acc.subscription.plan), end == null ? '' : _date(end)],
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Garder')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Résilier')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Garder'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Résilier'))),
         ],
       ),
     );
-    if (ok == true) await _run(_acc.cancel, done: 'Abonnement résilié.');
+    if (ok == true) await _run(_acc.cancel, done: tr('Abonnement résilié.'));
   }
 
   Future<void> _changePassword() async {
@@ -486,8 +502,8 @@ class _AccountScreenState extends State<AccountScreen> {
     if (r == null) return;
     await _run(
       () => _acc.changePassword(r.$1, r.$2),
-      busy: 'Rechiffrement de ton coffre…',
-      done: 'Mot de passe changé.',
+      busy: tr('Rechiffrement de ton coffre…'),
+      done: tr('Mot de passe changé.'),
     );
   }
 
@@ -496,33 +512,34 @@ class _AccountScreenState extends State<AccountScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Supprimer ton compte ?'),
+        title: Text(tr('Supprimer ton compte ?')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Ton abonnement, ta licence et tes sites synchronisés sont supprimés du serveur. '
-              'Les sites restent dans cette appli.',
+            Text(
+              tr(
+                'Ton abonnement, ta licence et tes sites synchronisés sont supprimés du serveur. Les sites restent dans cette appli.',
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: pw,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Mot de passe', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Mot de passe'), border: OutlineInputBorder()),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Annuler'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Vx.critical),
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('Supprimer'),
+            child: Text(tr('Supprimer')),
           ),
         ],
       ),
     );
-    if (ok == true) await _run(() => _acc.deleteAccount(pw.text), done: 'Compte supprimé.');
+    if (ok == true) await _run(() => _acc.deleteAccount(pw.text), done: tr('Compte supprimé.'));
   }
 
   Future<void> _forgot(String address) async {
@@ -627,7 +644,7 @@ class _SignInState extends State<_SignIn> {
     if (_create) {
       final bad = AccountService.checkPassword(_pw.text);
       if (bad != null || _pw.text != _pw2.text) {
-        setState(() => _local = bad ?? 'Les deux mots de passe ne correspondent pas.');
+        setState(() => _local = bad ?? tr('Les deux mots de passe ne correspondent pas.'));
         return;
       }
       widget.onRegister(_email.text, _pw.text);
@@ -645,9 +662,9 @@ class _SignInState extends State<_SignIn> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Se connecter')),
-              ButtonSegment(value: true, label: Text('Créer un compte')),
+            segments: [
+              ButtonSegment(value: false, label: Text(tr('Se connecter'))),
+              ButtonSegment(value: true, label: Text(tr('Créer un compte'))),
             ],
             selected: {_create},
             onSelectionChanged: busy ? null : (v) => setState(() => _create = v.first),
@@ -655,9 +672,10 @@ class _SignInState extends State<_SignIn> {
           const SizedBox(height: 16),
           Text(
             _create
-                ? '15 jours d\'essai gratuit de l\'offre Pro (5 agents), sans engagement. Tes sites sont chiffrés avec '
-                      'ton mot de passe : sans lui, personne ne peut les lire, pas même Vigix.'
-                : 'Retrouve tes sites et ton abonnement sur cet appareil.',
+                ? tr(
+                    '15 jours d\'essai gratuit de l\'offre Pro (5 agents), sans engagement. Tes sites sont chiffrés avec ton mot de passe : sans lui, personne ne peut les lire, pas même Vigix.',
+                  )
+                : tr('Retrouve tes sites et ton abonnement sur cet appareil.'),
             style: t.bodyMedium?.copyWith(color: Vx.muted),
           ),
           const SizedBox(height: 16),
@@ -667,7 +685,7 @@ class _SignInState extends State<_SignIn> {
             enabled: !busy,
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.email],
-            decoration: const InputDecoration(labelText: 'Adresse e-mail', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr('Adresse e-mail'), border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -677,11 +695,11 @@ class _SignInState extends State<_SignIn> {
             obscureText: !_show,
             autofillHints: [_create ? AutofillHints.newPassword : AutofillHints.password],
             decoration: InputDecoration(
-              labelText: 'Mot de passe',
+              labelText: tr('Mot de passe'),
               border: const OutlineInputBorder(),
-              helperText: _create ? 'Au moins $minPasswordLength caractères.' : null,
+              helperText: _create ? tr('Au moins {0} caractères.', [minPasswordLength]) : null,
               suffixIcon: IconButton(
-                tooltip: _show ? 'Masquer' : 'Afficher',
+                tooltip: _show ? tr('Masquer') : tr('Afficher'),
                 icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
                 onPressed: () => setState(() => _show = !_show),
               ),
@@ -696,7 +714,7 @@ class _SignInState extends State<_SignIn> {
               enabled: !busy,
               obscureText: !_show,
               autofillHints: const [AutofillHints.newPassword],
-              decoration: const InputDecoration(labelText: 'Confirme le mot de passe', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Confirme le mot de passe'), border: OutlineInputBorder()),
               onSubmitted: (_) => _submit(),
             ),
           ],
@@ -705,11 +723,14 @@ class _SignInState extends State<_SignIn> {
             Text(_local!, style: t.bodyMedium?.copyWith(color: Vx.critical)),
           ],
           const SizedBox(height: 16),
-          FilledButton(onPressed: busy ? null : _submit, child: Text(_create ? 'Créer mon compte' : 'Se connecter')),
+          FilledButton(
+            onPressed: busy ? null : _submit,
+            child: Text(_create ? tr('Créer mon compte') : tr('Se connecter')),
+          ),
           if (!_create)
             TextButton(
               onPressed: busy ? null : () => widget.onForgot(_email.text),
-              child: const Text('Mot de passe oublié'),
+              child: Text(tr('Mot de passe oublié')),
             ),
         ],
       ),
@@ -732,14 +753,14 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Changer le mot de passe'),
+    title: Text(tr('Changer le mot de passe')),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final (c, l) in [
-          (_old, 'Mot de passe actuel'),
-          (_new, 'Nouveau mot de passe'),
-          (_new2, 'Confirme le nouveau'),
+          (_old, tr('Mot de passe actuel')),
+          (_new, tr('Nouveau mot de passe')),
+          (_new2, tr('Confirme le nouveau')),
         ]) ...[
           TextField(
             controller: c,
@@ -752,17 +773,17 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       ],
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
       FilledButton(
         onPressed: () {
           final bad = AccountService.checkPassword(_new.text);
           if (bad != null || _new.text != _new2.text) {
-            setState(() => _err = bad ?? 'Les deux mots de passe ne correspondent pas.');
+            setState(() => _err = bad ?? tr('Les deux mots de passe ne correspondent pas.'));
             return;
           }
           Navigator.pop(context, (_old.text, _new.text));
         },
-        child: const Text('Changer'),
+        child: Text(tr('Changer')),
       ),
     ],
   );
@@ -807,7 +828,7 @@ class _ResetScreenState extends State<_ResetScreen> {
     final t = Theme.of(context).textTheme;
     final ticket = _ticket;
     return Scaffold(
-      appBar: AppBar(title: const Text('Mot de passe oublié')),
+      appBar: AppBar(title: Text(tr('Mot de passe oublié'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -815,7 +836,7 @@ class _ResetScreenState extends State<_ResetScreen> {
             controller: _email,
             enabled: !_asked && !_busy,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'Adresse e-mail', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr('Adresse e-mail'), border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           if (!_asked)
@@ -827,18 +848,18 @@ class _ResetScreenState extends State<_ResetScreen> {
                       _asked = true;
                       _testCode = r.testCode;
                     }),
-              child: const Text('Recevoir un code'),
+              child: Text(tr('Recevoir un code')),
             )
           else if (ticket == null) ...[
             if (_testCode != null)
               _Note(
                 icon: Icons.science_outlined,
                 color: Vx.warning,
-                text: 'Mode test : l\'envoi d\'e-mails n\'est pas encore en place. Ton code est $_testCode.',
+                text: tr('Mode test : l\'envoi d\'e-mails n\'est pas encore en place. Ton code est {0}.', [_testCode]),
               )
             else
               Text(
-                'Si un compte existe pour cette adresse, un code vient d\'y être envoyé (valable 15 minutes).',
+                tr('Si un compte existe pour cette adresse, un code vient d\'y être envoyé (valable 15 minutes).'),
                 style: t.bodyMedium,
               ),
             const SizedBox(height: 12),
@@ -848,7 +869,7 @@ class _ResetScreenState extends State<_ResetScreen> {
               keyboardType: TextInputType.number,
               maxLength: 6,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Code à 6 chiffres', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Code à 6 chiffres'), border: OutlineInputBorder()),
             ),
             FilledButton(
               onPressed: _busy
@@ -856,48 +877,51 @@ class _ResetScreenState extends State<_ResetScreen> {
                   : () => _go(() async {
                       _ticket = await widget.account.verifyReset(_email.text, _code.text);
                     }),
-              child: const Text('Valider le code'),
+              child: Text(tr('Valider le code')),
             ),
           ] else ...[
             if (ticket.keepsSites)
-              const _Note(
+              _Note(
                 icon: Icons.verified_outlined,
                 color: Vx.ok,
-                text: 'Adresse vérifiée. Tes sites et ton abonnement sont conservés : choisis un nouveau mot de passe.',
+                text: tr(
+                  'Adresse vérifiée. Tes sites et ton abonnement sont conservés : choisis un nouveau mot de passe.',
+                ),
               )
             else
-              const _Note(
+              _Note(
                 icon: Icons.warning_amber_rounded,
                 color: Vx.warning,
-                text:
-                    'Tes sites synchronisés ne peuvent pas être récupérés ici (mode test sans envoi d\'e-mails, '
-                    'ou compte sans copie de récupération). Ceux présents dans cette appli seront renvoyés sur '
-                    'le compte ; les autres seront à rajouter. Ton abonnement est conservé.',
+                text: tr(
+                  'Tes sites synchronisés ne peuvent pas être récupérés ici (mode test sans envoi d\'e-mails, ou compte sans copie de récupération). Ceux présents dans cette appli seront renvoyés sur le compte ; les autres seront à rajouter. Ton abonnement est conservé.',
+                ),
               ),
             const SizedBox(height: 12),
             TextField(
               key: const Key('reset-pw'),
               controller: _pw,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Nouveau mot de passe', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Nouveau mot de passe'), border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             TextField(
               key: const Key('reset-pw2'),
               controller: _pw2,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Confirme le mot de passe', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Confirme le mot de passe'), border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _busy
                   ? null
                   : () => _go(() async {
-                      if (_pw.text != _pw2.text) throw AccountException('Les deux mots de passe ne correspondent pas.');
+                      if (_pw.text != _pw2.text) {
+                        throw AccountException(tr('Les deux mots de passe ne correspondent pas.'));
+                      }
                       await widget.account.finishReset(_email.text, ticket, _pw.text);
                       if (context.mounted) Navigator.of(context).pop();
                     }),
-              child: const Text('Changer le mot de passe'),
+              child: Text(tr('Changer le mot de passe')),
             ),
           ],
           if (_busy) ...[const SizedBox(height: 16), const LinearProgressIndicator()],
@@ -949,8 +973,8 @@ class _PlanTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           best
-              ? FilledButton(onPressed: onPick, child: const Text('Choisir'))
-              : FilledButton.tonal(onPressed: onPick, child: const Text('Choisir')),
+              ? FilledButton(onPressed: onPick, child: Text(tr('Choisir')))
+              : FilledButton.tonal(onPressed: onPick, child: Text(tr('Choisir'))),
         ],
       ),
     );
@@ -980,7 +1004,7 @@ class _AgentsDialogState extends State<_AgentsDialog> {
     final t = Theme.of(context).textTheme;
     final total = o.total(_n, year: _year);
     return AlertDialog(
-      title: Text('${planName(o.plan)} : nombre d\'agents'),
+      title: Text(tr('{0} : nombre d\'agents', [planName(o.plan)])),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1021,9 +1045,9 @@ class _AgentsDialogState extends State<_AgentsDialog> {
           if (widget.choosePeriod && o.availableYear) ...[
             const SizedBox(height: 12),
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('Au mois')),
-                ButtonSegment(value: true, label: Text('À l\'année')),
+              segments: [
+                ButtonSegment(value: false, label: Text(tr('Au mois'))),
+                ButtonSegment(value: true, label: Text(tr('À l\'année'))),
               ],
               selected: {_year},
               onSelectionChanged: (v) => setState(() => _year = v.first),
@@ -1031,22 +1055,24 @@ class _AgentsDialogState extends State<_AgentsDialog> {
           ],
           const SizedBox(height: 12),
           Text(
-            _year ? '${PlanOffer.euros(total)} par an' : '${PlanOffer.euros(total)} par mois',
+            _year ? tr('{0} par an', [PlanOffer.euros(total)]) : tr('{0} par mois', [PlanOffer.euros(total)]),
             key: const Key('agents-total'),
             style: t.titleMedium?.copyWith(color: Vx.accentSoft),
           ),
           const SizedBox(height: 4),
           Text(
-            '${o.included} agents compris, puis ${PlanOffer.euros(o.extraEur)} par agent et par mois'
-            '${_year ? ' ; à l\'année, 2 mois offerts' : ''}. Un changement en cours de période est facturé au prorata.',
+            tr(
+              '{0} agents compris, puis {1} par agent et par mois{2}. Un changement en cours de période est facturé au prorata.',
+              [o.included, PlanOffer.euros(o.extraEur), _year ? tr(' ; à l\'année, 2 mois offerts') : ''],
+            ),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Vx.muted, fontSize: 12),
           ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-        FilledButton(onPressed: () => Navigator.pop(context, (_n, _year)), child: const Text('Valider')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+        FilledButton(onPressed: () => Navigator.pop(context, (_n, _year)), child: Text(tr('Valider'))),
       ],
     );
   }
@@ -1099,16 +1125,16 @@ class _AllocateDialogState extends State<_AllocateDialog> {
         const SizedBox(height: 8),
         Text(
           _n == 0
-              ? 'Ce site repasse en offre gratuite ($freeAgents agents).'
-              : '${widget.max - _n} agents resteront dans la réserve.',
+              ? tr('Ce site repasse en offre gratuite ({0} agents).', [freeAgents])
+              : tr('{0} agents resteront dans la réserve.', [widget.max - _n]),
           textAlign: TextAlign.center,
           style: const TextStyle(color: Vx.muted, fontSize: 12),
         ),
       ],
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-      FilledButton(onPressed: () => Navigator.pop(context, _n), child: const Text('Valider')),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+      FilledButton(onPressed: () => Navigator.pop(context, _n), child: Text(tr('Valider'))),
     ],
   );
 }

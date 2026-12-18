@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'account/sync.dart';
+import 'i18n.dart';
 import 'models.dart';
 
 /// Sites enregistrés (jetons compris), dans le stockage chiffré du système :
@@ -15,6 +16,7 @@ class SiteStore extends ChangeNotifier {
   static const _currentKey = 'vigix.current';
   static const _prefsKey = 'vigix.prefs';
   static const _syncKey = 'vigix.sync';
+  static const _langKey = 'vigix.lang';
   final FlutterSecureStorage _storage;
 
   SiteStore([FlutterSecureStorage? storage]) : _storage = storage ?? const FlutterSecureStorage();
@@ -34,6 +36,20 @@ class SiteStore extends ChangeNotifier {
   /// Augmente à chaque changement à synchroniser (ajout, renommage, suppression…).
   int syncRevision = 0;
 
+  /// Langue choisie dans l'appli ; vide = celle du téléphone.
+  String language = '';
+
+  Future<void> setLanguage(String code) async {
+    language = code;
+    appLang.value = appLanguages.containsKey(code) ? code : systemLanguage();
+    try {
+      await _storage.write(key: _langKey, value: code);
+    } catch (_) {
+      // stockage indisponible : la langue vaut pour cette session
+    }
+    notifyListeners();
+  }
+
   List<Site> get sites => List.unmodifiable(_sites);
 
   Site? get current {
@@ -48,6 +64,8 @@ class SiteStore extends ChangeNotifier {
         _sites = (jsonDecode(raw) as List<dynamic>).map((e) => Site.fromJson(e as Map<String, dynamic>)).toList();
       }
       _currentId = await _storage.read(key: _currentKey);
+      language = await _storage.read(key: _langKey) ?? '';
+      appLang.value = appLanguages.containsKey(language) ? language : systemLanguage();
       final p = await _storage.read(key: _prefsKey);
       if (p != null) _prefs = jsonDecode(p) as Map<String, dynamic>;
       final sy = await _storage.read(key: _syncKey);

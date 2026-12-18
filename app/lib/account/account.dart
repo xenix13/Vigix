@@ -10,6 +10,7 @@ import '../models.dart';
 import '../store.dart';
 import 'sync.dart';
 import 'vault_crypto.dart';
+import '../i18n.dart';
 
 /// Adresse du serveur de comptes, fixée à la compilation (--dart-define=VIGIX_ACCOUNTS_URL=…).
 /// Vide : les comptes ne sont pas encore disponibles dans cette version.
@@ -49,8 +50,8 @@ class AccountException implements Exception {
 /// Nom affiché d'une offre (anciens noms lus comme Pro).
 String planName(String plan) => switch (plan) {
   'pro' || 'network' || 'protect' || 'complete' => 'Pro',
-  'enterprise' => 'Entreprise',
-  _ => 'Gratuite',
+  'enterprise' => tr('Entreprise'),
+  _ => tr('Gratuite'),
 };
 
 /// Agents compris dans l'offre gratuite.
@@ -93,10 +94,10 @@ class PlanOffer {
     maxAgents: (j['max_agents'] as num?)?.toInt() ?? 5000,
   );
 
-  static String euros(num v) => '${v == v.roundToDouble() ? v.toInt() : v.toStringAsFixed(2).replaceAll('.', ',')} €';
+  static String euros(num v) => '${v == v.roundToDouble() ? v.toInt() : decimal(v, 2)} €';
 
   /// « 9 € / mois · 5 agents, puis 2,50 € par agent »
-  String get price => '${euros(priceEur)} / mois · $included agents, puis ${euros(extraEur)} par agent';
+  String get price => tr('{0} / mois · {1} agents, puis {2} par agent', [euros(priceEur), included, euros(extraEur)]);
 
   /// Prix pour n agents (par mois, ou par an).
   num total(int agents, {bool year = false}) {
@@ -106,10 +107,10 @@ class PlanOffer {
   }
 
   String get description => switch (plan) {
-    'enterprise' =>
-      'Pour les prestataires et les multi-sites : la réserve d\'agents se répartit entre tes sites clients. '
-          'Rapports mensuels en PDF, contrôle approfondi des sauvegardes. Tout Pro compris.',
-    _ => 'Un site : carte des flux et globe, sécurité du réseau (Protect), pile d\'agents, diagnostic des pannes.',
+    'enterprise' => tr(
+      'Pour les prestataires et les multi-sites : la réserve d\'agents se répartit entre tes sites clients. Rapports mensuels en PDF, contrôle approfondi des sauvegardes. Tout Pro compris.',
+    ),
+    _ => tr('Un site : carte des flux et globe, sécurité du réseau (Protect), pile d\'agents, diagnostic des pannes.'),
   };
 }
 
@@ -260,12 +261,12 @@ class AccountService extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> _call(String method, String path, {Object? body, bool auth = false}) async {
-    if (!available) throw AccountException('Les comptes ne sont pas encore disponibles dans cette version.');
+    if (!available) throw AccountException(tr('Les comptes ne sont pas encore disponibles dans cette version.'));
     final (int status, String text) resp;
     try {
       resp = await _send(method, '$baseUrl$path', token: auth ? _token : null, body: body);
     } catch (_) {
-      throw AccountException('Serveur de comptes injoignable. Vérifie ta connexion.');
+      throw AccountException(tr('Serveur de comptes injoignable. Vérifie ta connexion.'));
     }
     Map<String, dynamic> j;
     try {
@@ -277,12 +278,13 @@ class AccountService extends ChangeNotifier {
       _token = null;
       await _save();
     }
-    if (resp.$1 >= 400) throw AccountException(j['error'] as String? ?? 'Erreur ${resp.$1}.', resp.$1);
+    if (resp.$1 >= 400) throw AccountException(j['error'] as String? ?? tr('Erreur {0}.', [resp.$1]), resp.$1);
     return j;
   }
 
-  static String? checkPassword(String password) =>
-      password.length < minPasswordLength ? 'Le mot de passe doit faire au moins $minPasswordLength caractères.' : null;
+  static String? checkPassword(String password) => password.length < minPasswordLength
+      ? tr('Le mot de passe doit faire au moins {0} caractères.', [minPasswordLength])
+      : null;
 
   /// Crée le compte (essai de 15 jours) ; les sites déjà présents dans l'appli y sont envoyés.
   Future<void> register(String address, String password) async {
@@ -315,7 +317,7 @@ class AccountService extends ChangeNotifier {
     try {
       vaultKey = await openBytes(keys.encKey, j['wrapped_key'] as String);
     } catch (_) {
-      throw AccountException('Coffre illisible avec ce mot de passe.');
+      throw AccountException(tr('Coffre illisible avec ce mot de passe.'));
     }
     await _signedIn(j, base64.encode(vaultKey));
   }
@@ -428,7 +430,7 @@ class AccountService extends ChangeNotifier {
       try {
         remote = data.isEmpty ? SyncData() : SyncData.fromJson(await openJson(key, data));
       } catch (_) {
-        throw AccountException('Coffre illisible : reconnecte-toi.');
+        throw AccountException(tr('Coffre illisible : reconnecte-toi.'));
       }
       final merged = mergeSync(st.syncData(), remote);
       await st.applySync(merged);

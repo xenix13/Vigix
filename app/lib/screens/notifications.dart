@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../push/service.dart';
 import '../store.dart';
+import '../i18n.dart';
 
 /// Réglage des notifications de l'appli : un interrupteur, et l'état de chaque site.
 class NotificationsScreen extends StatefulWidget {
@@ -58,12 +59,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           if (!PushService.supported)
-            const Card(
+            Card(
               child: ListTile(
                 leading: Icon(Icons.info_outline),
-                title: Text('Disponible sur Android pour l\'instant'),
+                title: Text(tr('Disponible sur Android pour l\'instant')),
                 subtitle: Text(
-                  'Sur iPhone, les notifications passeront par le service d\'Apple (publication sur l\'App Store).',
+                  tr('Sur iPhone, les notifications passeront par le service d\'Apple (publication sur l\'App Store).'),
                 ),
               ),
             )
@@ -71,11 +72,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             Card(
               child: SwitchListTile(
                 secondary: Icon(_on ? Icons.notifications_active : Icons.notifications_off_outlined),
-                title: const Text('Recevoir les alertes sur ce téléphone'),
+                title: Text(tr('Recevoir les alertes sur ce téléphone')),
                 subtitle: Text(
                   _on
-                      ? 'Vigix veille en arrière-plan, même appli fermée, chez toi comme dehors.'
-                      : 'Les alertes de tes sites s\'afficheront ici, sans autre appli.',
+                      ? tr('Vigix veille en arrière-plan, même appli fermée, chez toi comme dehors.')
+                      : tr('Les alertes de tes sites s\'afficheront ici, sans autre appli.'),
                 ),
                 value: _on,
                 onChanged: _busy || _pushSites == 0 ? null : _toggle,
@@ -87,7 +88,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           Card(
             child: Column(
               children: [
-                if (sites.isEmpty) const ListTile(title: Text('Aucun site connecté.')),
+                if (sites.isEmpty) ListTile(title: Text(tr('Aucun site connecté.'))),
                 for (final s in sites)
                   ListTile(
                     leading: Icon(
@@ -97,8 +98,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     title: Text(s.name),
                     subtitle: Text(
                       s.hasPush
-                          ? 'Canal chiffré actif'
-                          : 'Appairé avant cette fonction : relance « vigix pair » sur le hub et rescanne le QR code.',
+                          ? tr('Canal chiffré actif')
+                          : tr(
+                              'Appairé avant cette fonction : relance « vigix pair » sur le hub et rescanne le QR code.',
+                            ),
                     ),
                   ),
               ],
@@ -106,10 +109,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
           const SizedBox(height: 20),
           Text(
-            'Comment ça marche : le hub publie chaque alerte chiffrée sur un canal secret ; '
-            'l\'appli l\'écoute et la déchiffre avec la clé reçue par le QR code. '
-            'Le serveur relais (ntfy.sh par défaut) ne voit que des données illisibles. '
-            'Android affiche une petite notification permanente tant que Vigix veille.',
+            tr(
+              'Comment ça marche : le hub publie chaque alerte chiffrée sur un canal secret ; l\'appli l\'écoute et la déchiffre avec la clé reçue par le QR code. Le serveur relais (ntfy.sh par défaut) ne voit que des données illisibles. Android affiche une petite notification permanente tant que Vigix veille.',
+            ),
             style: t.bodySmall,
           ),
         ],

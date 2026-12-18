@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/logo.dart';
+import '../i18n.dart';
 
 /// Premier lancement : aucun site enregistré.
 class WelcomeScreen extends StatelessWidget {
@@ -27,25 +28,27 @@ class WelcomeScreen extends StatelessWidget {
                   Text('Vigix', style: t.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   Text(
-                    'Ton infrastructure d\'un coup d\'œil : serveurs, VM, conteneurs, disques et appareils du réseau.',
+                    tr(
+                      'Ton infrastructure d\'un coup d\'œil : serveurs, VM, conteneurs, disques et appareils du réseau.',
+                    ),
                     style: t.bodyLarge,
                   ),
                   const SizedBox(height: 36),
                   FilledButton.icon(
                     onPressed: onAdd,
                     icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('Connecter mon Vigix'),
+                    label: Text(tr('Connecter mon Vigix')),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: onDemo,
                     style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                    child: const Text('Essayer avec des données de démonstration'),
+                    child: Text(tr('Essayer avec des données de démonstration')),
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Sur ton hub, lance « vigix pair » : un QR code s\'affiche, il suffit de le scanner.',
+                    tr('Sur ton hub, lance « vigix pair » : un QR code s\'affiche, il suffit de le scanner.'),
                     style: t.bodySmall,
                     textAlign: TextAlign.center,
                   ),

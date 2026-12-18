@@ -5,6 +5,7 @@ import '../site_controller.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
+import '../i18n.dart';
 
 /// Onglet Appareils : appareils du réseau surveillés (box, borne, NAS, imprimante...).
 class DevicesView extends StatefulWidget {
@@ -38,11 +39,11 @@ class _DevicesViewState extends State<DevicesView> {
       }).toList();
 
       if (all.isEmpty) {
-        return const Center(
+        return Center(
           child: Padding(
             padding: EdgeInsets.all(32),
             child: Text(
-              'Aucun appareil surveillé.\nSur le hub : « vigix discover » puis ajoute des cibles dans vigix.yaml.',
+              tr('Aucun appareil surveillé.\nSur le hub : « vigix discover » puis ajoute des cibles dans vigix.yaml.'),
               textAlign: TextAlign.center,
             ),
           ),
@@ -56,7 +57,7 @@ class _DevicesViewState extends State<DevicesView> {
           children: [
             TextField(
               decoration: InputDecoration(
-                hintText: 'Rechercher un appareil, une adresse, un type…',
+                hintText: tr('Rechercher un appareil, une adresse, un type…'),
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
@@ -69,12 +70,12 @@ class _DevicesViewState extends State<DevicesView> {
               spacing: 8,
               children: [
                 ChoiceChip(
-                  label: Text('Tous (${all.length})'),
+                  label: Text(tr('Tous ({0})', [all.length])),
                   selected: !_problemsOnly,
                   onSelected: (_) => setState(() => _problemsOnly = false),
                 ),
                 ChoiceChip(
-                  label: Text('Hors ligne ou dégradés ($down)'),
+                  label: Text(tr('Hors ligne ou dégradés ({0})', [down])),
                   selected: _problemsOnly,
                   onSelected: (_) => setState(() => _problemsOnly = true),
                 ),
@@ -82,9 +83,9 @@ class _DevicesViewState extends State<DevicesView> {
             ),
             const SizedBox(height: 12),
             if (shown.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(24),
-                child: Text('Aucun appareil ne correspond.', textAlign: TextAlign.center),
+                child: Text(tr('Aucun appareil ne correspond.'), textAlign: TextAlign.center),
               )
             else
               Card(

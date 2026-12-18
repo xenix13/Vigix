@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../widgets/common.dart';
+import '../i18n.dart';
 
 /// Contrôle approfondi des sauvegardes (offre Entreprise) : âge du dernier point
 /// valide, points gardés, anomalies et 90 jours d'historique par VM ou tâche.
@@ -24,7 +25,7 @@ class _BackupsScreenState extends State<BackupsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Sauvegardes')),
+    appBar: AppBar(title: Text(tr('Sauvegardes'))),
     body: FutureBuilder<BackupsView>(
       future: _future,
       builder: (context, snap) {
@@ -32,12 +33,13 @@ class _BackupsScreenState extends State<BackupsScreen> {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final v = snap.data!;
         if (v.items.isEmpty && v.errors.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
               padding: EdgeInsets.all(32),
               child: Text(
-                'Aucune sauvegarde trouvée.\n\nLe contrôle lit les sauvegardes Proxmox (jeton PVEAuditor) '
-                'et Hyper Backup sur un Synology où tourne un agent.',
+                tr(
+                  'Aucune sauvegarde trouvée.\n\nLe contrôle lit les sauvegardes Proxmox (jeton PVEAuditor) et Hyper Backup sur un Synology où tourne un agent.',
+                ),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -51,8 +53,8 @@ class _BackupsScreenState extends State<BackupsScreen> {
             children: [
               Text(
                 bad == 0
-                    ? 'Les ${v.items.length} sauvegardes sont à jour.'
-                    : '$bad sauvegarde${bad > 1 ? 's' : ''} sur ${v.items.length} à vérifier.',
+                    ? tr('Les {0} sauvegardes sont à jour.', [v.items.length])
+                    : tr('{0} sauvegarde{1} sur {2} à vérifier.', [bad, bad > 1 ? 's' : '', v.items.length]),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               for (final e in v.errors.entries)
@@ -110,16 +112,17 @@ class _BackupsScreenState extends State<BackupsScreen> {
 
 /// Âge du dernier point valide, en clair.
 String ageLabel(double h) {
-  if (h < 0) return 'aucun point';
-  if (h < 1) return 'il y a ${(h * 60).round()} min';
-  if (h < 48) return 'il y a ${h.floor()} h';
-  return 'il y a ${(h / 24).floor()} j';
+  if (h < 0) return tr('aucun point');
+  if (h < 1) return tr('il y a {0} min', [(h * 60).round()]);
+  if (h < 48) return tr('il y a {0} h', [h.floor()]);
+  return tr('il y a {0} j', [(h / 24).floor()]);
 }
 
 String sizeLabel(int b) {
   var f = b.toDouble();
-  for (final u in ['o', 'Ko', 'Mo', 'Go', 'To']) {
-    if (f < 1000 || u == 'To') return u == 'o' ? '$b o' : '${f.toStringAsFixed(1).replaceAll('.', ',')} $u';
+  final units = isEnglish ? ['B', 'kB', 'MB', 'GB', 'TB'] : ['o', tr('Ko'), 'Mo', tr('Go'), tr('To')];
+  for (final u in units) {
+    if (f < 1000 || u == units.last) return u == units.first ? '$b $u' : '${decimal(f, 1)} $u';
     f /= 1000;
   }
   return '';
@@ -127,7 +130,8 @@ String sizeLabel(int b) {
 
 String durationLabel(double s) {
   final m = (s / 60).round();
-  return m < 60 ? '$m min' : '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')}';
+  final mm = (m % 60).toString().padLeft(2, '0');
+  return m < 60 ? '$m min' : (isEnglish ? '${m ~/ 60}h$mm' : '${m ~/ 60} h $mm');
 }
 
 /// 90 jours en petites cases : vert, orange, rouge, gris (pas de relevé).
@@ -178,8 +182,12 @@ class _BackupSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final i = item;
     final t = Theme.of(context).textTheme;
-    String date(DateTime d) =>
-        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour.toString().padLeft(2, '0')} h ${d.minute.toString().padLeft(2, '0')}';
+    String date(DateTime d) => tr('{0}/{1} à {2} h {3}', [
+      d.day.toString().padLeft(2, '0'),
+      d.month.toString().padLeft(2, '0'),
+      d.hour.toString().padLeft(2, '0'),
+      d.minute.toString().padLeft(2, '0'),
+    ]);
     Widget row(String k, String v) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -206,19 +214,22 @@ class _BackupSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          row('Dernier point valide', i.last == null ? 'aucun' : '${date(i.last!)} (${ageLabel(i.ageH)})'),
-          row('Points gardés', i.oldest == null ? '${i.points}' : '${i.points}, depuis le ${date(i.oldest!)}'),
+          row(tr('Dernier point valide'), i.last == null ? tr('aucun') : '${date(i.last!)} (${ageLabel(i.ageH)})'),
+          row(
+            tr('Points gardés'),
+            i.oldest == null ? '${i.points}' : tr('{0}, depuis le {1}', [i.points, date(i.oldest!)]),
+          ),
           if (i.size > 0)
             row(
-              'Taille',
-              '${sizeLabel(i.size)}${i.medianSize > 0 ? ' (habituellement ${sizeLabel(i.medianSize)})' : ''}',
+              tr('Taille'),
+              '${sizeLabel(i.size)}${i.medianSize > 0 ? tr(' (habituellement {0})', [sizeLabel(i.medianSize)]) : ''}',
             ),
           if (i.duration > 0)
             row(
-              'Durée',
-              '${durationLabel(i.duration)}${i.medianDuration > 0 ? ' (habituellement ${durationLabel(i.medianDuration)})' : ''}',
+              tr('Durée'),
+              '${durationLabel(i.duration)}${i.medianDuration > 0 ? tr(' (habituellement {0})', [durationLabel(i.medianDuration)]) : ''}',
             ),
-          if (i.failures > 0) row('Échecs depuis', '${i.failures}'),
+          if (i.failures > 0) row(tr('Échecs depuis'), '${i.failures}'),
           row('Source', [i.source, if (i.host.isNotEmpty) i.host].join(' · ')),
           if (i.anomalies.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -235,7 +246,7 @@ class _BackupSheet extends StatelessWidget {
                 ),
               ),
           ],
-          const SectionTitle('90 derniers jours'),
+          SectionTitle(tr('90 derniers jours')),
           HistoryStrip(days: i.history),
           const SizedBox(height: 12),
           for (final d in recent)
@@ -248,8 +259,12 @@ class _BackupSheet extends StatelessWidget {
                   SizedBox(width: 90, child: Text(d.date.split('-').reversed.take(2).join('/'))),
                   Expanded(
                     child: Text(
-                      '${d.points} point${d.points > 1 ? 's' : ''} · ${ageLabel(d.ageH)}'
-                      '${d.size > 0 ? ' · ${sizeLabel(d.size)}' : ''}',
+                      tr('{0} point{1} · {2}{3}', [
+                        d.points,
+                        d.points > 1 ? 's' : '',
+                        ageLabel(d.ageH),
+                        d.size > 0 ? ' · ${sizeLabel(d.size)}' : '',
+                      ]),
                       style: t.bodySmall,
                     ),
                   ),

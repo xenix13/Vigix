@@ -10,6 +10,7 @@ import '../widgets/topology_graph.dart';
 import 'flows.dart';
 import 'globe.dart';
 import 'machines.dart';
+import '../i18n.dart';
 
 /// Onglet Carte : vue logique (qui fait quoi) et vue physique (qui est branché où).
 class MapView extends StatefulWidget {
@@ -101,10 +102,10 @@ class _MapViewState extends State<MapView> {
               children: [
                 Expanded(
                   child: SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('Logique')),
-                      ButtonSegment(value: 1, label: Text('Physique')),
-                      ButtonSegment(value: 2, label: Text('Monde')),
+                    segments: [
+                      ButtonSegment(value: 0, label: Text(tr('Logique'))),
+                      ButtonSegment(value: 1, label: Text(tr('Physique'))),
+                      ButtonSegment(value: 2, label: Text(tr('Monde'))),
                     ],
                     selected: {_world ? 2 : (_physical ? 1 : 0)},
                     showSelectedIcon: false,
@@ -117,7 +118,7 @@ class _MapViewState extends State<MapView> {
                 if (!_world) const SizedBox(width: 8),
                 if (!_world)
                   IconButton.outlined(
-                    tooltip: _list ? 'Afficher le dessin' : 'Afficher en liste',
+                    tooltip: _list ? tr('Afficher le dessin') : tr('Afficher en liste'),
                     icon: Icon(_list ? Icons.hub_outlined : Icons.format_list_bulleted),
                     onPressed: () => setState(() => _list = !_list),
                   ),
@@ -125,25 +126,33 @@ class _MapViewState extends State<MapView> {
             ),
             const SizedBox(height: 6),
             if (_world)
-              Text('Avec qui ton réseau échange sur Internet, et où.', style: t.bodySmall)
+              Text(tr('Avec qui ton réseau échange sur Internet, et où.'), style: t.bodySmall)
             else if (_physical && !_list)
               Text(
-                'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. '
-                'Les postes et le Wi-Fi sont regroupés : touche un groupe pour voir ses appareils, '
-                'l\'afficher sur la carte ou tous les rattacher d\'un coup.',
+                tr(
+                  'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. Les postes et le Wi-Fi sont regroupés : touche un groupe pour voir ses appareils, l\'afficher sur la carte ou tous les rattacher d\'un coup.',
+                ),
                 style: t.bodySmall,
               )
             else
               Text(
                 _physical
-                    ? 'Qui est branché où. Touche un équipement → « Branché sur », ou un groupe pour tous les rattacher d\'un coup. Pointillés roses : Wi-Fi.'
-                    : 'Tes hôtes et ce qui tourne dessus.',
+                    ? tr(
+                        'Qui est branché où. Touche un équipement → « Branché sur », ou un groupe pour tous les rattacher d\'un coup. Pointillés roses : Wi-Fi.',
+                      )
+                    : tr('Tes hôtes et ce qui tourne dessus.'),
                 style: t.bodySmall,
               ),
             if (_physical && !_world && !_uplinksLoaded)
-              Text('Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).', style: t.bodySmall),
+              Text(
+                tr('Liens enregistrés indisponibles (hub injoignable ou agent à mettre à jour).'),
+                style: t.bodySmall,
+              ),
             if (!_list && !_physical && !_world)
-              Text('Touche une VM pour voir ses conteneurs ; glisse et pince pour te déplacer.', style: t.bodySmall),
+              Text(
+                tr('Touche une VM pour voir ses conteneurs ; glisse et pince pour te déplacer.'),
+                style: t.bodySmall,
+              ),
           ],
         ),
       );
@@ -257,8 +266,8 @@ class _MapViewState extends State<MapView> {
     final w = n.worst;
     final subtitle = [
       n.subtitle,
-      if (collapsed && hasKids) '${n.size} élément(s)',
-      if (n.guessed) 'lien supposé',
+      if (collapsed && hasKids) tr('{0} élément(s)', [n.size]),
+      if (n.guessed) tr('lien supposé'),
     ].where((s) => s.isNotEmpty).join(' · ');
 
     return InkWell(
@@ -304,7 +313,7 @@ class _MapViewState extends State<MapView> {
             if (hasKids)
               IconButton(
                 visualDensity: VisualDensity.compact,
-                tooltip: collapsed ? 'Déplier' : 'Replier',
+                tooltip: collapsed ? tr('Déplier') : tr('Replier'),
                 icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more),
                 onPressed: () => _toggle(n),
               )
@@ -378,13 +387,16 @@ class _MapViewState extends State<MapView> {
                 ),
                 const SizedBox(height: 12),
                 line('Type', n.role),
-                line('Adresse IP', n.ip),
-                line('Adresse MAC', n.mac),
-                line('Fabricant', n.vendor),
-                line('Virtualisé', n.virt),
-                line('État', n.result?.message ?? n.machine?.link?.message ?? ''),
+                line(tr('Adresse IP'), n.ip),
+                line(tr('Adresse MAC'), n.mac),
+                line(tr('Fabricant'), n.vendor),
+                line(tr('Virtualisé'), n.virt),
+                line(tr('État'), n.result?.message ?? n.machine?.link?.message ?? ''),
                 if (n.physical)
-                  line('Branché sur', current ?? (n.guessed ? 'supposé : borne Wi-Fi' : 'box (par défaut)')),
+                  line(
+                    tr('Branché sur'),
+                    current ?? (n.guessed ? tr('supposé : borne Wi-Fi') : tr('box (par défaut)')),
+                  ),
                 if (extra != null) ...[const SizedBox(height: 12), extra],
                 const SizedBox(height: 12),
                 Wrap(
@@ -394,7 +406,7 @@ class _MapViewState extends State<MapView> {
                     if (n.machine != null)
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.insights_outlined),
-                        label: const Text('Ouvrir la machine'),
+                        label: Text(tr('Ouvrir la machine')),
                         onPressed: () {
                           Navigator.pop(ctx);
                           Navigator.of(context).push(
@@ -407,7 +419,7 @@ class _MapViewState extends State<MapView> {
                     if (n.result != null)
                       OutlinedButton.icon(
                         icon: const Icon(Icons.notifications_outlined),
-                        label: const Text('Alertes et épingle'),
+                        label: Text(tr('Alertes et épingle')),
                         onPressed: () {
                           Navigator.pop(ctx);
                           showItemSheet(context, ctrl, n.result!);
@@ -416,7 +428,7 @@ class _MapViewState extends State<MapView> {
                     if (n.children.isNotEmpty)
                       OutlinedButton.icon(
                         icon: Icon(_isCollapsed(n) ? Icons.unfold_more : Icons.unfold_less),
-                        label: Text(_isCollapsed(n) ? 'Déplier (${n.size})' : 'Replier'),
+                        label: Text(_isCollapsed(n) ? tr('Déplier ({0})', [n.size]) : tr('Replier')),
                         onPressed: () {
                           Navigator.pop(ctx);
                           _toggle(n);
@@ -425,7 +437,7 @@ class _MapViewState extends State<MapView> {
                     if (n.physical && n.kind != NodeKind.gateway)
                       OutlinedButton.icon(
                         icon: const Icon(Icons.cable),
-                        label: const Text('Branché sur…'),
+                        label: Text(tr('Branché sur…')),
                         onPressed: () {
                           Navigator.pop(ctx);
                           _pickUplink(context, n, topo);
@@ -443,7 +455,7 @@ class _MapViewState extends State<MapView> {
 
   Future<void> _pickUplink(BuildContext context, MapNode n, Topology topo) async {
     final current = _uplinks[n.id] ?? '';
-    final choice = await _chooseUplink(context, '« ${n.label} » est branché sur', {n.id}, current, topo);
+    final choice = await _chooseUplink(context, tr('« {0} » est branché sur', [n.label]), {n.id}, current, topo);
     if (choice != null && choice != current) await _setUplink(n, choice);
   }
 
@@ -458,7 +470,7 @@ class _MapViewState extends State<MapView> {
     final name = group.label.replaceAll(RegExp(r' \(\d+\)$'), '');
     final choice = await _chooseUplink(
       context,
-      'Les ${devices.length} appareils « $name » sont branchés sur',
+      tr('Les {0} appareils « {1} » sont branchés sur', [devices.length, name]),
       {for (final d in devices) d.id},
       null,
       topo,
@@ -468,9 +480,9 @@ class _MapViewState extends State<MapView> {
       await _setUplink(d, choice);
     }
     final target = choice.isEmpty
-        ? 'la box'
+        ? tr('la box')
         : (topo.equipment.where((e) => e.id == choice).firstOrNull?.label ?? choice);
-    messenger.showSnackBar(SnackBar(content: Text('${devices.length} appareils rattachés à $target.')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('{0} appareils rattachés à {1}.', [devices.length, target]))));
   }
 
   /// Choix de l'équipement de rattachement. [current] null : pas de choix en cours.
@@ -506,7 +518,7 @@ class _MapViewState extends State<MapView> {
               onChanged: (v) => Navigator.pop(ctx, v),
               child: Column(
                 children: [
-                  const RadioListTile(value: '', title: Text('Par défaut (la box)')),
+                  RadioListTile(value: '', title: Text(tr('Par défaut (la box)'))),
                   for (final o in options)
                     RadioListTile(
                       value: o.id,

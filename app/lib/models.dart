@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import 'theme/palette.dart';
+import 'i18n.dart';
 
 /// Un site = un hub (ou un agent seul) auquel l'appli se connecte.
 class Site {
@@ -159,9 +160,9 @@ enum Status {
 
   String get label => switch (this) {
     ok => 'OK',
-    warning => 'Attention',
-    critical => 'Critique',
-    unknown => 'Inconnu',
+    warning => tr('Attention'),
+    critical => tr('Critique'),
+    unknown => tr('Inconnu'),
   };
 
   Color get color => switch (this) {
@@ -703,9 +704,9 @@ class LogRule {
   };
 
   String get summary => [
-    if (keywords.isNotEmpty) 'mots : ${keywords.join(', ')}',
-    if (eventIds.isNotEmpty) 'événements : ${eventIds.join(', ')}',
-    if (sources.isNotEmpty) 'sources : ${sources.join(', ')}',
+    if (keywords.isNotEmpty) tr('mots : {0}', [keywords.join(', ')]),
+    if (eventIds.isNotEmpty) tr('événements : {0}', [eventIds.join(', ')]),
+    if (sources.isNotEmpty) tr('sources : {0}', [sources.join(', ')]),
   ].join(' · ');
 }
 
@@ -843,7 +844,7 @@ bool isPublicIp(String ip) {
 /// Débit lisible (octets par seconde → bits).
 String formatRate(double bytesPerSec) {
   final b = bytesPerSec * 8;
-  String n(double v) => (v < 10 ? v.toStringAsFixed(1) : v.round().toString()).replaceAll('.', ',');
+  String n(double v) => v < 10 ? decimal(v, 1) : v.round().toString();
   if (b >= 1e9) return '${n(b / 1e9)} Gb/s';
   if (b >= 1e6) return '${n(b / 1e6)} Mb/s';
   if (b >= 1e3) return '${(b / 1e3).round()} kb/s';

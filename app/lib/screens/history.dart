@@ -3,15 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../widgets/common.dart';
+import '../i18n.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
-String clockLabel(DateTime d) => '${_two(d.hour)} h ${_two(d.minute)}';
+String clockLabel(DateTime d) =>
+    isEnglish ? '${_two(d.hour)}:${_two(d.minute)}' : '${_two(d.hour)} h ${_two(d.minute)}';
 
 String durationLabel(Duration d) {
-  if (d.inMinutes < 1) return 'moins d\'une minute';
+  if (d.inMinutes < 1) return tr('moins d\'une minute');
   if (d.inHours < 1) return '${d.inMinutes} min';
-  if (d.inDays < 1) return '${d.inHours} h ${_two(d.inMinutes % 60)}';
-  return '${d.inDays} j ${d.inHours % 24} h';
+  if (d.inDays < 1) {
+    return isEnglish ? '${d.inHours}h${_two(d.inMinutes % 60)}' : '${d.inHours} h ${_two(d.inMinutes % 60)}';
+  }
+  return isEnglish ? '${d.inDays}d ${d.inHours % 24}h' : '${d.inDays} j ${d.inHours % 24} h';
 }
 
 String dayLabel(DateTime d) {
@@ -19,22 +23,27 @@ String dayLabel(DateTime d) {
   final day = DateTime(d.year, d.month, d.day);
   final today = DateTime(now.year, now.month, now.day);
   final diff = today.difference(day).inDays;
-  if (diff == 0) return 'Aujourd\'hui';
-  if (diff == 1) return 'Hier';
-  const months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  return '${d.day} ${months[d.month - 1]}${d.year == now.year ? '' : ' ${d.year}'}';
+  if (diff == 0) return tr('Aujourd\'hui');
+  if (diff == 1) return tr('Hier');
+  final y = d.year == now.year ? '' : ' ${d.year}';
+  return isEnglish ? '${shortMonth(d.month)} ${d.day}$y' : '${d.day} ${shortMonth(d.month)}$y';
 }
 
 /// « Coupure de 14 h 02 à 14 h 35 · 33 min », « En cours depuis 14 h 02 · 12 min ».
 String spanLabel(HistoryEvent e) {
   final what = e.status == Status.critical
-      ? (const {'cible', 'agent'}.contains(e.check) ? 'Coupure' : 'Panne')
-      : 'Alerte';
-  if (e.ongoing) return 'En cours depuis ${clockLabel(e.start)} · ${durationLabel(e.duration)}';
+      ? (const {'cible', 'agent'}.contains(e.check) ? tr('Coupure') : tr('Panne'))
+      : tr('Alerte');
+  if (e.ongoing) return tr('En cours depuis {0} · {1}', [clockLabel(e.start), durationLabel(e.duration)]);
   final end = e.end!;
   final sameDay = end.year == e.start.year && end.month == e.start.month && end.day == e.start.day;
-  return '$what de ${clockLabel(e.start)} à ${sameDay ? '' : '${dayLabel(end).toLowerCase()} '}${clockLabel(end)} · '
-      '${durationLabel(e.duration)}';
+  return tr('{0} de {1} à {2}{3} · {4}', [
+    what,
+    clockLabel(e.start),
+    sameDay ? '' : '${dayLabel(end).toLowerCase()} ',
+    clockLabel(end),
+    durationLabel(e.duration),
+  ]);
 }
 
 /// Une ligne d'historique.
@@ -101,7 +110,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title ?? 'Historique')),
+    appBar: AppBar(title: Text(widget.title ?? tr('Historique'))),
     body: Column(
       children: [
         Padding(
@@ -130,8 +139,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     padding: const EdgeInsets.all(32),
                     child: Text(
                       _days == 1
-                          ? 'Aucun incident ces dernières 24 heures.'
-                          : 'Aucun incident sur les $_days derniers jours.',
+                          ? tr('Aucun incident ces dernières 24 heures.')
+                          : tr('Aucun incident sur les {0} derniers jours.', [_days]),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -158,7 +167,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
                         '${list.length} incident${list.length > 1 ? 's' : ''}'
-                        '${cuts.isEmpty ? '' : ' · ${cuts.length} coupure${cuts.length > 1 ? 's' : ''} (${durationLabel(total)} au total)'}',
+                        '${cuts.isEmpty ? '' : tr(' · {0} coupure{1} ({2} au total)', [cuts.length, cuts.length > 1 ? 's' : '', durationLabel(total)])}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
@@ -219,12 +228,12 @@ class _HistoryPreviewState extends State<HistoryPreview> {
       children: [
         Row(
           children: [
-            const Expanded(child: SectionTitle('Historique')),
-            TextButton(key: const Key('history-all'), onPressed: open, child: const Text('Tout voir')),
+            Expanded(child: SectionTitle(tr('Historique'))),
+            TextButton(key: const Key('history-all'), onPressed: open, child: Text(tr('Tout voir'))),
           ],
         ),
         if (l.isEmpty)
-          Text('Aucun incident ces 7 derniers jours.', style: Theme.of(context).textTheme.bodySmall)
+          Text(tr('Aucun incident ces 7 derniers jours.'), style: Theme.of(context).textTheme.bodySmall)
         else
           for (final e in l.take(3))
             InkWell(

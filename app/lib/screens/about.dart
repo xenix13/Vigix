@@ -8,6 +8,7 @@ import '../models.dart';
 import '../theme/palette.dart';
 import '../update/releases.dart';
 import '../widgets/logo.dart';
+import '../i18n.dart';
 
 /// Mises à jour : l'appli (Android) et les agents du site, ensemble ou séparément.
 class AboutScreen extends StatefulWidget {
@@ -64,7 +65,7 @@ class _AboutScreenState extends State<AboutScreen> {
   Future<void> _install() async {
     setState(() {
       _error = null;
-      _step = 'Préparation…';
+      _step = tr('Préparation…');
     });
     try {
       await for (final (p, msg) in AppUpdater.install(_latest!)) {
@@ -94,7 +95,7 @@ class _AboutScreenState extends State<AboutScreen> {
     if (_agentsOutdated && api != null) {
       setState(() {
         _error = null;
-        _agentStep = 'Mise à jour des agents…';
+        _agentStep = tr('Mise à jour des agents…');
       });
       try {
         await api.startUpdate();
@@ -111,7 +112,7 @@ class _AboutScreenState extends State<AboutScreen> {
           final done = up.steps.where((x) => x.state == 'done').length;
           setState(() {
             _agents = up;
-            _agentStep = up!.running ? 'Agents : $done / ${up.steps.length} à jour…' : null;
+            _agentStep = up!.running ? tr('Agents : {0} / {1} à jour…', [done, up.steps.length]) : null;
           });
           if (!up.running) break;
         }
@@ -132,7 +133,7 @@ class _AboutScreenState extends State<AboutScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Agents du site', style: t.titleMedium),
+            Text(tr('Agents du site'), style: t.titleMedium),
             const SizedBox(height: 8),
             for (final x in a.agents)
               Padding(
@@ -141,7 +142,7 @@ class _AboutScreenState extends State<AboutScreen> {
                   children: [
                     Expanded(child: Text(x.host)),
                     Text(
-                      x.online ? x.version : 'hors ligne',
+                      x.online ? x.version : tr('hors ligne'),
                       style: t.bodySmall?.copyWith(
                         color: x.online && a.latest != null && compareVersions(x.version, a.latest!) < 0
                             ? Vx.warning
@@ -159,7 +160,7 @@ class _AboutScreenState extends State<AboutScreen> {
             ] else if (a.available && !a.canUpdate)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('La mise à jour des agents se lance quand le hub est maître.', style: t.bodySmall),
+                child: Text(tr('La mise à jour des agents se lance quand le hub est maître.'), style: t.bodySmall),
               ),
           ],
         ),
@@ -173,7 +174,7 @@ class _AboutScreenState extends State<AboutScreen> {
     final cur = _current, rel = _latest;
     final newer = cur != null && rel != null && compareVersions(cur, rel.version) < 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('Mises à jour')),
+      appBar: AppBar(title: Text(tr('Mises à jour'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -191,18 +192,18 @@ class _AboutScreenState extends State<AboutScreen> {
               icon: const Icon(Icons.system_update_alt),
               label: Text(
                 _agentsOutdated && _appOutdated
-                    ? 'Tout mettre à jour en ${_latest!.version}'
-                    : 'Mettre à jour en ${_latest!.version}',
+                    ? tr('Tout mettre à jour en {0}', [_latest!.version])
+                    : tr('Mettre à jour en {0}', [_latest!.version]),
               ),
               onPressed: _updateAll,
             ),
             const SizedBox(height: 6),
             Text(
               _agentsOutdated && _appOutdated
-                  ? 'Les agents d\'abord (secours puis maître), puis l\'appli : Android te demandera de confirmer.'
+                  ? tr('Les agents d\'abord (secours puis maître), puis l\'appli : Android te demandera de confirmer.')
                   : (_agentsOutdated
-                        ? 'Les agents de secours d\'abord, le maître en dernier.'
-                        : 'Android te demandera de confirmer.'),
+                        ? tr('Les agents de secours d\'abord, le maître en dernier.')
+                        : tr('Android te demandera de confirmer.')),
               style: t.bodySmall?.copyWith(color: Vx.muted),
               textAlign: TextAlign.center,
             ),
@@ -215,14 +216,14 @@ class _AboutScreenState extends State<AboutScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Mise à jour de l\'appli', style: t.titleMedium),
+                  Text(tr('Mise à jour de l\'appli'), style: t.titleMedium),
                   const SizedBox(height: 8),
                   if (_checking)
                     const LinearProgressIndicator()
                   else if (rel != null && !newer)
-                    Text('Tu as la dernière version (${rel.version}).', style: t.bodyMedium)
+                    Text(tr('Tu as la dernière version ({0}).', [rel.version]), style: t.bodyMedium)
                   else if (rel != null) ...[
-                    Text('Version ${rel.version} disponible.', style: t.bodyMedium),
+                    Text(tr('Version {0} disponible.', [rel.version]), style: t.bodyMedium),
                     const SizedBox(height: 12),
                     if (_step != null) ...[
                       LinearProgressIndicator(value: _progress == null ? null : _progress! / 100),
@@ -231,11 +232,11 @@ class _AboutScreenState extends State<AboutScreen> {
                     ] else if (AppUpdater.supported)
                       OutlinedButton.icon(
                         icon: const Icon(Icons.system_update),
-                        label: Text('Installer la version ${rel.version}'),
+                        label: Text(tr('Installer la version {0}', [rel.version])),
                         onPressed: _install,
                       )
                     else
-                      Text('Télécharge-la depuis la page des versions : ${rel.url}', style: t.bodySmall),
+                      Text(tr('Télécharge-la depuis la page des versions : {0}', [rel.url]), style: t.bodySmall),
                   ],
                   if (_error != null) ...[
                     const SizedBox(height: 10),
@@ -244,7 +245,7 @@ class _AboutScreenState extends State<AboutScreen> {
                   const SizedBox(height: 8),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: TextButton(onPressed: _checking ? null : _check, child: const Text('Vérifier')),
+                    child: TextButton(onPressed: _checking ? null : _check, child: Text(tr('Vérifier'))),
                   ),
                 ],
               ),
@@ -252,8 +253,9 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Chaque version est signée : l\'appli vérifie la signature et l\'empreinte du fichier avant de l\'installer. '
-            'Les agents se mettent à jour depuis le menu : Agents et mises à jour.',
+            tr(
+              'Chaque version est signée : l\'appli vérifie la signature et l\'empreinte du fichier avant de l\'installer. Les agents se mettent à jour depuis le menu : Agents et mises à jour.',
+            ),
             style: t.bodySmall?.copyWith(color: Vx.muted),
           ),
         ],

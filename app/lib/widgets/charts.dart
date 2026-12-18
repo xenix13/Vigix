@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
+import '../i18n.dart';
 
 /// Couleur d'une valeur selon les seuils de Vigix (pourcentages).
 Color levelColor(BuildContext context, double? v, String unit) {
@@ -13,12 +14,12 @@ Color levelColor(BuildContext context, double? v, String unit) {
 }
 
 String formatValue(double v, String unit) {
-  final n = (v >= 100 || v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1)).replaceAll('.', ',');
+  final n = v >= 100 || v == v.roundToDouble() ? v.toStringAsFixed(0) : decimal(v, 1);
   return switch (unit) {
     '%' => '$n %',
     'ms' => '$n ms',
     '°C' => '$n °C',
-    'Mo' => '$n Mo',
+    'Mo' => tr('{0} Mo', [n]),
     _ => n,
   };
 }
@@ -68,9 +69,11 @@ class ChartCard extends StatelessWidget {
             ),
             if (hasData)
               Text(
-                'min ${formatValue(values.reduce(math.min), series.unit)} · '
-                'moy. ${formatValue(values.reduce((a, b) => a + b) / series.points.length, series.unit)} · '
-                'max ${formatValue(values.reduce(math.max), series.unit)}',
+                tr('min {0} · moy. {1} · max {2}', [
+                  formatValue(values.reduce(math.min), series.unit),
+                  formatValue(values.reduce((a, b) => a + b) / series.points.length, series.unit),
+                  formatValue(values.reduce(math.max), series.unit),
+                ]),
                 style: theme.textTheme.bodySmall,
               ),
             const SizedBox(height: 12),
@@ -91,7 +94,7 @@ class ChartCard extends StatelessWidget {
                     )
                   : Center(
                       child: Text(
-                        'L\'historique se remplit au fil des minutes.',
+                        tr('L\'historique se remplit au fil des minutes.'),
                         style: theme.textTheme.bodySmall,
                         textAlign: TextAlign.center,
                       ),

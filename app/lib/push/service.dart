@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../store.dart';
 import 'listener.dart';
 import '../theme/palette.dart';
+import '../i18n.dart';
 
 /// Notifications de l'appli Vigix, sans appli tierce ni serveur à soi :
 /// un service Android de premier plan écoute les canaux chiffrés des sites
@@ -25,8 +26,8 @@ class PushService {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'vigix_veille',
-        channelName: 'Surveillance en arrière-plan',
-        channelDescription: 'Notification permanente pendant que Vigix écoute les alertes',
+        channelName: tr('Surveillance en arrière-plan'),
+        channelDescription: tr('Notification permanente pendant que Vigix écoute les alertes'),
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(showNotification: false),
@@ -46,16 +47,18 @@ class PushService {
 
   /// Active les notifications : autorisations, puis démarrage du service.
   static Future<String?> enable(int sites) async {
-    if (!supported) return 'Disponible sur Android pour l\'instant.';
+    if (!supported) return tr('Disponible sur Android pour l\'instant.');
     final perm = await FlutterForegroundTask.requestNotificationPermission();
-    if (perm != NotificationPermission.granted) return 'Autorise les notifications de Vigix dans les réglages Android.';
+    if (perm != NotificationPermission.granted) {
+      return tr('Autorise les notifications de Vigix dans les réglages Android.');
+    }
     // Sans cette exemption, Android peut couper l'écoute quand le téléphone dort.
     if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
       await FlutterForegroundTask.requestIgnoreBatteryOptimization();
     }
     await _storage.write(key: _enabledKey, value: 'true');
-    final title = 'Vigix veille';
-    final text = sites == 1 ? 'Alertes de 1 site' : 'Alertes de $sites sites';
+    final title = tr('Vigix veille');
+    final text = sites == 1 ? tr('Alertes de 1 site') : tr('Alertes de {0} sites', [sites]);
     final r = await FlutterForegroundTask.isRunningService
         ? await FlutterForegroundTask.updateService(notificationTitle: title, notificationText: text)
         : await FlutterForegroundTask.startService(
@@ -69,7 +72,7 @@ class PushService {
             ),
             callback: pushServiceCallback,
           );
-    return r is ServiceRequestSuccess ? null : 'Démarrage du service impossible.';
+    return r is ServiceRequestSuccess ? null : tr('Démarrage du service impossible.');
   }
 
   static Future<void> disable() async {
@@ -100,20 +103,20 @@ class _PushTaskHandler extends TaskHandler {
   PushListener? _listener;
   int _nextId = 1000;
 
-  static const _alerts = AndroidNotificationDetails(
+  static final _alerts = AndroidNotificationDetails(
     'vigix_alertes',
-    'Alertes',
-    channelDescription: 'Pannes et problèmes détectés par Vigix',
+    tr('Alertes'),
+    channelDescription: tr('Pannes et problèmes détectés par Vigix'),
     importance: Importance.max,
     priority: Priority.high,
     category: AndroidNotificationCategory.alarm,
     icon: 'ic_stat_vigix',
     color: Vx.accent,
   );
-  static const _recoveries = AndroidNotificationDetails(
+  static final _recoveries = AndroidNotificationDetails(
     'vigix_retours',
-    'Retours à la normale',
-    channelDescription: 'Éléments revenus à la normale',
+    tr('Retours à la normale'),
+    channelDescription: tr('Éléments revenus à la normale'),
     importance: Importance.low,
     priority: Priority.low,
     icon: 'ic_stat_vigix',

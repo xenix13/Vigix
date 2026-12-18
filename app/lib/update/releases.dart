@@ -8,6 +8,8 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../i18n.dart';
+
 /// Clé publique Ed25519 de l'éditeur (base64), fixée à la compilation :
 /// --dart-define=VIGIX_PUBLIC_KEY=…
 const publicKey = String.fromEnvironment('VIGIX_PUBLIC_KEY');
@@ -55,7 +57,7 @@ Future<String> _getText(String url, {int max = 8 << 20}) async {
     final resp = await req.close().timeout(const Duration(seconds: 20));
     if (resp.statusCode != 200) throw HttpException('HTTP ${resp.statusCode}');
     final body = await resp.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
-    if (body.length > max) throw const HttpException('réponse trop grosse');
+    if (body.length > max) throw HttpException(tr('réponse trop grosse'));
     return body;
   } finally {
     client.close();
@@ -81,13 +83,13 @@ Future<ReleaseInfo> latestRelease() async {
       },
     );
   }
-  if (best == null) throw StateError('aucune version publiée');
+  if (best == null) throw StateError(tr('aucune version publiée'));
   return best;
 }
 
 /// Vérifie la signature de SHA256SUMS et renvoie nom → empreinte.
 Future<Map<String, String>> verifySums(String sums, String sigB64, {String key = publicKey}) async {
-  if (key.isEmpty) throw StateError('cette version de l\'appli n\'a pas de clé de signature');
+  if (key.isEmpty) throw StateError(tr('cette version de l\'appli n\'a pas de clé de signature'));
   final ok = await Ed25519().verify(
     utf8.encode(sums),
     signature: Signature(
@@ -95,7 +97,7 @@ Future<Map<String, String>> verifySums(String sums, String sigB64, {String key =
       publicKey: SimplePublicKey(base64.decode(key), type: KeyPairType.ed25519),
     ),
   );
-  if (!ok) throw StateError('signature des mises à jour invalide : fichier refusé');
+  if (!ok) throw StateError(tr('signature des mises à jour invalide : fichier refusé'));
   return {
     for (final line in const LineSplitter().convert(sums))
       if (line.trim().split(RegExp(r'\s+')).length == 2)
@@ -125,28 +127,30 @@ class AppUpdater {
     final name = await _apkName();
     final url = rel.assets[name];
     final sumsUrl = rel.assets['SHA256SUMS'], sigUrl = rel.assets['SHA256SUMS.sig'];
-    if (url == null) throw StateError('la version ${rel.version} ne fournit pas $name');
-    if (sumsUrl == null || sigUrl == null) throw StateError('la version ${rel.version} n\'est pas signée');
-    yield (null, 'Vérification de la signature…');
+    if (url == null) throw StateError(tr('la version {0} ne fournit pas {1}', [rel.version, name]));
+    if (sumsUrl == null || sigUrl == null) throw StateError(tr('la version {0} n\'est pas signée', [rel.version]));
+    yield (null, tr('Vérification de la signature…'));
     final sums = await verifySums(await _getText(sumsUrl), await _getText(sigUrl, max: 4096));
     final want = sums[name];
-    if (want == null) throw StateError('$name absent de la liste signée');
+    if (want == null) throw StateError(tr('{0} absent de la liste signée', [name]));
     await for (final e in OtaUpdate().execute(url, destinationFilename: 'vigix.apk', sha256checksum: want)) {
       switch (e.status) {
         case OtaStatus.DOWNLOADING:
-          yield (int.tryParse(e.value ?? ''), 'Téléchargement…');
+          yield (int.tryParse(e.value ?? ''), tr('Téléchargement…'));
         case OtaStatus.INSTALLING:
-          yield (100, 'Installation : confirme dans la fenêtre d\'Android');
+          yield (100, tr('Installation : confirme dans la fenêtre d\'Android'));
         case OtaStatus.INSTALLATION_DONE:
-          yield (100, 'Installée');
+          yield (100, tr('Installée'));
         case OtaStatus.CHECKSUM_ERROR:
-          throw StateError('empreinte incorrecte : fichier refusé');
+          throw StateError(tr('empreinte incorrecte : fichier refusé'));
         case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
-          throw StateError('autorise Vigix à installer des applis (Paramètres → Applis → Vigix)');
+          throw StateError(tr('autorise Vigix à installer des applis (Paramètres → Applis → Vigix)'));
         case OtaStatus.ALREADY_RUNNING_ERROR:
-          throw StateError('une mise à jour est déjà en cours');
+          throw StateError(tr('une mise à jour est déjà en cours'));
         default:
-          throw StateError('mise à jour impossible (${e.status.name}${e.value == null ? '' : ' : ${e.value}'})');
+          throw StateError(
+            tr('mise à jour impossible ({0}{1})', [e.status.name, e.value == null ? '' : ' : ${e.value}']),
+          );
       }
     }
   }

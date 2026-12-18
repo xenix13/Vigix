@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'i18n.dart';
 
 /// Nature d'un élément de la carte (sert à choisir l'icône et le regroupement).
 enum NodeKind { site, gateway, network, machine, vm, lxc, container, service, device, group }
@@ -52,7 +53,7 @@ class MapNode {
   ].join(' · ');
 }
 
-bool _isGateway(String role) => role.startsWith('Passerelle') || role.startsWith('Routeur');
+bool _isGateway(String role) => role.startsWith(tr('Passerelle')) || role.startsWith('Routeur');
 bool _isNetwork(String role) => role.startsWith('Switch') || role.startsWith('Borne') || role.startsWith('Routeur');
 bool _isWireless(String role) => role.startsWith('Téléphone') || role.startsWith('Tablette');
 
@@ -91,7 +92,7 @@ class Topology {
         machineIps[n] = _split(id.labels['ips']);
         n.ip = machineIps[n]!.isEmpty ? '' : machineIps[n]!.first;
       }
-      n.role = m.isHub ? 'Hub Vigix' : 'Agent Vigix';
+      n.role = m.isHub ? tr('Hub Vigix') : tr('Agent Vigix');
       for (final r in m.results.where((r) => r.check == 'docker')) {
         n.children.add(
           MapNode(r.shortTarget, NodeKind.container, status: r.status)
@@ -108,8 +109,8 @@ class Topology {
             ..muted = r.muted
             ..role = switch (r.labels['kind']) {
               'sauvegarde' => 'Sauvegarde',
-              'paquet' => r.labels['state'] == 'stopped' ? 'Application (arrêtée)' : 'Application',
-              _ => 'Service Windows',
+              'paquet' => r.labels['state'] == 'stopped' ? tr('Application (arrêtée)') : tr('Application'),
+              _ => tr('Service Windows'),
             },
         );
       }
@@ -127,10 +128,10 @@ class Topology {
         ..result = r
         ..muted = r.muted
         ..role = kind == 'lxc'
-            ? 'Conteneur LXC'
+            ? tr('Conteneur LXC')
             : r.check == 'hyperv'
-            ? 'Machine virtuelle Hyper-V'
-            : 'Machine virtuelle';
+            ? tr('Machine virtuelle Hyper-V')
+            : tr('Machine virtuelle');
       guestMacs[g] = _split(r.labels['mac']);
       final owner = machineNodes[r.agentOr(s.host)];
       if (owner != null) guestOwner[g] = owner;
@@ -273,7 +274,7 @@ class Topology {
       }
       items[e.id] = c;
     }
-    final lan = gateway != null ? items[gateway!.id]! : MapNode('Box / routeur (non détecté)', NodeKind.group);
+    final lan = gateway != null ? items[gateway!.id]! : MapNode(tr('Box / routeur (non détecté)'), NodeKind.group);
     root.children.add(lan);
     final aps = items.values.where((n) => n.role.startsWith('Borne')).toList();
 

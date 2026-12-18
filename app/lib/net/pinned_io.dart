@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../models.dart';
+import '../i18n.dart';
 
 /// Requête HTTPS vers un agent Vigix.
 ///
@@ -34,13 +35,13 @@ Future<(int, String)> pinnedRequest(
     final body = await resp.transform(utf8.decoder).join();
     return (resp.statusCode, body);
   } on HandshakeException {
-    throw const VigixException('Certificat inattendu : ce n\'est pas l\'agent appairé (ou il a été réinstallé).');
+    throw VigixException(tr('Certificat inattendu : ce n\'est pas l\'agent appairé (ou il a été réinstallé).'));
   } on SocketException catch (e) {
-    throw VigixException('Agent injoignable (${e.osError?.message ?? e.message}).', unreachable: true);
+    throw VigixException(tr('Agent injoignable ({0}).', [e.osError?.message ?? e.message]), unreachable: true);
   } on TimeoutException {
-    throw const VigixException('Agent injoignable (pas de réponse).', unreachable: true);
+    throw VigixException(tr('Agent injoignable (pas de réponse).'), unreachable: true);
   } on HttpException catch (e) {
-    throw VigixException('Connexion interrompue (${e.message}).', unreachable: true);
+    throw VigixException(tr('Connexion interrompue ({0}).', [e.message]), unreachable: true);
   } finally {
     client.close(force: true);
   }

@@ -5,6 +5,7 @@ import '../api.dart';
 import '../models.dart';
 import '../theme/palette.dart';
 import '../widgets/common.dart';
+import '../i18n.dart';
 
 /// Écran Sécurité (Protect) : état du réseau, points à traiter, contrôles et appareils.
 class SecurityScreen extends StatefulWidget {
@@ -103,7 +104,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
       trailing: mac.isEmpty
           ? null
           : IconButton(
-              tooltip: 'C\'est à moi',
+              tooltip: tr('C\'est à moi'),
               onPressed: _busy.contains(mac) ? null : () => _approve(mac),
               icon: const Icon(Icons.check_circle_outline),
             ),
@@ -121,8 +122,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
       appBar: widget.visible != null
           ? null
           : AppBar(
-              title: const Text('Sécurité'),
-              actions: [IconButton(tooltip: 'Actualiser', icon: const Icon(Icons.refresh), onPressed: _load)],
+              title: Text(tr('Sécurité')),
+              actions: [IconButton(tooltip: tr('Actualiser'), icon: const Icon(Icons.refresh), onPressed: _load)],
             ),
       body: _body(context),
     );
@@ -136,19 +137,19 @@ class _SecurityScreenState extends State<SecurityScreen> {
     if (!view.enabled) {
       return _Notice(
         icon: Icons.shield_outlined,
-        title: 'Surveillance inactive',
-        text:
-            'La sécurité du réseau tourne sur le hub du site. Active le hub sur un agent '
-            '(hub.enabled dans sa configuration) pour surveiller le réseau.',
+        title: tr('Surveillance inactive'),
+        text: tr(
+          'La sécurité du réseau tourne sur le hub du site. Active le hub sur un agent (hub.enabled dans sa configuration) pour surveiller le réseau.',
+        ),
       );
     }
     if (locked) {
       return _Notice(
         icon: Icons.lock_outline,
-        title: 'Offre Protect',
-        text:
-            'Nouvel appareil, usurpation de la passerelle, DHCP pirate, DNS détourné : '
-            'cette surveillance est incluse dans les offres Pro et Entreprise.',
+        title: tr('Offre Protect'),
+        text: tr(
+          'Nouvel appareil, usurpation de la passerelle, DHCP pirate, DNS détourné : cette surveillance est incluse dans les offres Pro et Entreprise.',
+        ),
       );
     }
     return RefreshIndicator(
@@ -157,14 +158,15 @@ class _SecurityScreenState extends State<SecurityScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _Header(issues: _issues, summary: _summary, learningUntil: view.learningUntil, newDevices: _arrivals.length),
-          if (_issues.isNotEmpty) ...[const SectionTitle('À traiter'), for (final r in _issues) _issueCard(r)],
+          if (_issues.isNotEmpty) ...[SectionTitle(tr('À traiter')), for (final r in _issues) _issueCard(r)],
           if (_arrivals.isNotEmpty) ...[
-            SectionTitle('Nouveaux appareils', trailing: '${_arrivals.length}'),
-            const Padding(
+            SectionTitle(tr('Nouveaux appareils'), trailing: '${_arrivals.length}'),
+            Padding(
               padding: EdgeInsets.only(bottom: 8),
               child: Text(
-                'Pour information : arrivés sur le réseau ces dernières 24 h. Rien à faire, sauf si l\'un d\'eux '
-                'te paraît suspect.',
+                tr(
+                  'Pour information : arrivés sur le réseau ces dernières 24 h. Rien à faire, sauf si l\'un d\'eux te paraît suspect.',
+                ),
                 style: TextStyle(color: Vx.muted, height: 1.35),
               ),
             ),
@@ -179,9 +181,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
               ),
             ),
           ],
-          const SectionTitle('Contrôles'),
+          SectionTitle(tr('Contrôles')),
           Card(child: Column(children: [for (final c in _controls()) c])),
-          const SectionTitle('Appareils'),
+          SectionTitle(tr('Appareils')),
           _deviceFilter(view),
           const SizedBox(height: 8),
           ..._deviceList(view),
@@ -205,7 +207,10 @@ class _SecurityScreenState extends State<SecurityScreen> {
                 Icon(_kindIcon(r.labels['kind']), color: r.status.color, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(isNew ? 'Nouvel appareil' : r.shortTarget, style: Theme.of(context).textTheme.titleSmall),
+                  child: Text(
+                    isNew ? tr('Nouvel appareil') : r.shortTarget,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                 ),
                 if (isNew)
                   Text(
@@ -222,7 +227,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
                 child: TextButton.icon(
                   onPressed: _busy.contains(mac) ? null : () => _approve(mac),
                   icon: const Icon(Icons.check, size: 18),
-                  label: const Text('C\'est à moi'),
+                  label: Text(tr('C\'est à moi')),
                 ),
               ),
           ],
@@ -239,18 +244,18 @@ class _SecurityScreenState extends State<SecurityScreen> {
     final rows = [
       (
         Icons.router_outlined,
-        'Passerelle',
+        tr('Passerelle'),
         spoof?.status ?? Status.ok,
-        spoof == null ? 'Toujours le même appareil' : spoof.shortTarget,
+        spoof == null ? tr('Toujours le même appareil') : spoof.shortTarget,
       ),
       (
         Icons.compare_arrows,
-        'Adresses IP',
+        tr('Adresses IP'),
         conflict?.status ?? Status.ok,
-        conflict == null ? 'Aucun conflit' : conflict.shortTarget,
+        conflict == null ? tr('Aucun conflit') : conflict.shortTarget,
       ),
-      _row(kind('dhcp'), Icons.dns_outlined, 'Serveur DHCP'),
-      _row(kind('dns'), Icons.travel_explore, 'Résolution DNS'),
+      _row(kind('dhcp'), Icons.dns_outlined, tr('Serveur DHCP')),
+      _row(kind('dns'), Icons.travel_explore, tr('Résolution DNS')),
     ];
     return [
       for (final (i, (icon, title, status, text)) in rows.indexed) ...[
@@ -266,14 +271,14 @@ class _SecurityScreenState extends State<SecurityScreen> {
   }
 
   (IconData, String, Status, String) _row(Result? r, IconData icon, String title) =>
-      (icon, title, r?.status ?? Status.unknown, r?.message ?? 'Premier contrôle dans quelques minutes');
+      (icon, title, r?.status ?? Status.unknown, r?.message ?? tr('Premier contrôle dans quelques minutes'));
 
   Widget _deviceFilter(ProtectView view) {
     final recent = _recent(view).length;
     return SegmentedButton<_Filter>(
       segments: [
-        ButtonSegment(value: _Filter.recent, label: Text('Récents ($recent)')),
-        ButtonSegment(value: _Filter.all, label: Text('Tous (${view.devices.length})')),
+        ButtonSegment(value: _Filter.recent, label: Text(tr('Récents ({0})', [recent]))),
+        ButtonSegment(value: _Filter.all, label: Text(tr('Tous ({0})', [view.devices.length]))),
       ],
       selected: {_filter},
       showSelectedIcon: false,
@@ -292,10 +297,10 @@ class _SecurityScreenState extends State<SecurityScreen> {
     final list = _filter == _Filter.recent ? _recent(view) : view.devices;
     if (list.isEmpty) {
       return [
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Center(
-            child: Text('Aucun appareil arrivé cette semaine.', style: TextStyle(color: Vx.muted)),
+            child: Text(tr('Aucun appareil arrivé cette semaine.'), style: TextStyle(color: Vx.muted)),
           ),
         ),
       ];
@@ -357,18 +362,21 @@ class _Header extends StatelessWidget {
     final learning = learningUntil != null;
     final color = learning && issues.isEmpty ? Vx.accent : worst.color;
     final title = switch ((issues.length, learning)) {
-      (0, true) => 'Apprentissage du réseau',
-      (0, false) => 'Réseau sous surveillance',
-      (1, _) => '1 point à vérifier',
-      (final n, _) => '$n points à vérifier',
+      (0, true) => tr('Apprentissage du réseau'),
+      (0, false) => tr('Réseau sous surveillance'),
+      (1, _) => tr('1 point à vérifier'),
+      (final n, _) => tr('{0} points à vérifier', [n]),
     };
     final sub = learning
-        ? 'Vigix découvre les appareils habituels jusqu\'au ${_date(learningUntil!)}. '
-              'Les alertes commenceront ensuite.'
+        ? tr('Vigix découvre les appareils habituels jusqu\'au {0}. Les alertes commenceront ensuite.', [
+            _date(learningUntil!),
+          ])
         : [
             summary?.message ?? '',
             if (newDevices > 0)
-              newDevices == 1 ? '1 nouvel appareil aujourd\'hui' : '$newDevices nouveaux appareils aujourd\'hui',
+              newDevices == 1
+                  ? tr('1 nouvel appareil aujourd\'hui')
+                  : tr('{0} nouveaux appareils aujourd\'hui', [newDevices]),
           ].where((x) => x.isNotEmpty).join(' · ');
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -425,8 +433,8 @@ class _DeviceTile extends StatelessWidget {
     final name = d.vendor.isNotEmpty
         ? d.vendor
         : d.private
-        ? 'Adresse privée'
-        : 'Fabricant inconnu';
+        ? tr('Adresse privée')
+        : tr('Fabricant inconnu');
     return ListTile(
       leading: Icon(d.private ? Icons.smartphone : Icons.devices_other, color: isNew ? Vx.warning : Vx.muted),
       title: Row(
@@ -440,19 +448,19 @@ class _DeviceTile extends StatelessWidget {
                 color: Vx.warning.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Text('Nouveau', style: TextStyle(color: Vx.warning, fontSize: 11)),
+              child: Text(tr('Nouveau'), style: TextStyle(color: Vx.warning, fontSize: 11)),
             ),
           ],
         ],
       ),
       subtitle: Text(
-        '${d.ip}  ·  ${d.mac}\nArrivé ${_since(d.first)} · vu ${_since(d.last)}',
+        tr('{0}  ·  {1}\nArrivé {2} · vu {3}', [d.ip, d.mac, _since(d.first), _since(d.last)]),
         style: const TextStyle(height: 1.4),
       ),
       isThreeLine: true,
       trailing: isNew
           ? IconButton(
-              tooltip: 'C\'est à moi',
+              tooltip: tr('C\'est à moi'),
               onPressed: busy ? null : onApprove,
               icon: const Icon(Icons.check_circle_outline),
             )
@@ -488,16 +496,20 @@ class _Notice extends StatelessWidget {
   );
 }
 
-String _date(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour}h${d.minute.toString().padLeft(2, '0')}';
+String _date(DateTime d) => tr('{0}/{1} à {2}h{3}', [
+  d.day.toString().padLeft(2, '0'),
+  d.month.toString().padLeft(2, '0'),
+  d.hour,
+  d.minute.toString().padLeft(2, '0'),
+]);
 
 String _since(DateTime t) {
   final d = DateTime.now().difference(t);
-  if (d.inMinutes < 2) return 'à l\'instant';
-  if (d.inMinutes < 60) return 'il y a ${d.inMinutes} min';
-  if (d.inHours < 24) return 'il y a ${d.inHours} h';
-  if (d.inDays < 60) return 'il y a ${d.inDays} j';
-  return 'le ${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}/${t.year}';
+  if (d.inMinutes < 2) return tr('à l\'instant');
+  if (d.inMinutes < 60) return tr('il y a {0} min', [d.inMinutes]);
+  if (d.inHours < 24) return tr('il y a {0} h', [d.inHours]);
+  if (d.inDays < 60) return tr('il y a {0} j', [d.inDays]);
+  return tr('le {0}/{1}/{2}', [t.day.toString().padLeft(2, '0'), t.month.toString().padLeft(2, '0'), t.year]);
 }
 
 /// Alertes en cours sur les journaux (règles du module « journaux »).

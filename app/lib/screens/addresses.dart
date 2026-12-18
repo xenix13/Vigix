@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../store.dart';
+import '../i18n.dart';
 
 /// Adresses de connexion d'un site : la principale (réseau local) et des
 /// adresses de secours, par exemple celle du hub sur le VPN (NetBird, Tailscale).
@@ -27,12 +28,12 @@ class _AddressesScreenState extends State<AddressesScreen> {
     if (!url.startsWith('https://')) url = 'https://$url';
     final uri = Uri.tryParse(url);
     if (uri == null || uri.host.isEmpty) {
-      setState(() => _error = 'Adresse invalide.');
+      setState(() => _error = tr('Adresse invalide.'));
       return;
     }
     if (!uri.hasPort) url = '$url:9100';
     if (url == widget.site.url || _alts.contains(url)) {
-      setState(() => _error = 'Cette adresse est déjà enregistrée.');
+      setState(() => _error = tr('Cette adresse est déjà enregistrée.'));
       return;
     }
     // Vérifie que c'est bien le même hub (même certificat) avant d'enregistrer.
@@ -52,14 +53,14 @@ class _AddressesScreenState extends State<AddressesScreen> {
         });
         return;
       }
-      warning = 'Adresse enregistrée, mais injoignable pour l\'instant (VPN coupé ?).';
+      warning = tr('Adresse enregistrée, mais injoignable pour l\'instant (VPN coupé ?).');
     }
     _alts = [..._alts, url];
     await widget.store.setAltUrls(widget.site, _alts);
     _ctrl.clear();
     if (!mounted) return;
     setState(() => _testing = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(warning ?? 'Adresse ajoutée et vérifiée.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(warning ?? tr('Adresse ajoutée et vérifiée.'))));
   }
 
   Future<void> _remove(String url) async {
@@ -74,19 +75,22 @@ class _AddressesScreenState extends State<AddressesScreen> {
     Widget tile(String url, {required bool primary}) => ListTile(
       leading: Icon(primary ? Icons.home_outlined : Icons.vpn_lock_outlined),
       title: Text(Uri.parse(url).authority),
-      subtitle: Text([primary ? 'Principale' : 'Secours', if (url == active) 'utilisée en ce moment'].join(' · ')),
+      subtitle: Text(
+        [primary ? tr('Principale') : tr('Secours'), if (url == active) tr('utilisée en ce moment')].join(' · '),
+      ),
       trailing: primary
           ? null
-          : IconButton(tooltip: 'Retirer', icon: const Icon(Icons.delete_outline), onPressed: () => _remove(url)),
+          : IconButton(tooltip: tr('Retirer'), icon: const Icon(Icons.delete_outline), onPressed: () => _remove(url)),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Adresses de connexion')),
+      appBar: AppBar(title: Text(tr('Adresses de connexion'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'L\'appli essaie la dernière adresse qui a fonctionné, puis les autres. '
-            'Hors de chez toi, elle se relie directement au hub, sans VPN ni port ouvert.',
+            tr(
+              'L\'appli essaie la dernière adresse qui a fonctionné, puis les autres. Hors de chez toi, elle se relie directement au hub, sans VPN ni port ouvert.',
+            ),
             style: t.bodyMedium,
           ),
           const SizedBox(height: 16),
@@ -98,11 +102,11 @@ class _AddressesScreenState extends State<AddressesScreen> {
                 if (widget.site.hasPush)
                   ListTile(
                     leading: const Icon(Icons.public),
-                    title: const Text('Connexion directe à distance'),
+                    title: Text(tr('Connexion directe à distance')),
                     subtitle: Text(
                       [
-                        'Automatique hors du réseau local',
-                        if (active == VigixApi.p2p) 'utilisée en ce moment',
+                        tr('Automatique hors du réseau local'),
+                        if (active == VigixApi.p2p) tr('utilisée en ce moment'),
                       ].join(' · '),
                     ),
                   ),
@@ -110,13 +114,13 @@ class _AddressesScreenState extends State<AddressesScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          Text('Ajouter une adresse de secours', style: t.titleSmall),
+          Text(tr('Ajouter une adresse de secours'), style: t.titleSmall),
           const SizedBox(height: 8),
           TextField(
             controller: _ctrl,
             enabled: !_testing,
             decoration: InputDecoration(
-              labelText: 'Ex. 100.64.0.12:9100',
+              labelText: tr('Ex. 100.64.0.12:9100'),
               border: const OutlineInputBorder(),
               errorText: _error,
               errorMaxLines: 3,
@@ -128,13 +132,13 @@ class _AddressesScreenState extends State<AddressesScreen> {
             onPressed: _testing ? null : _add,
             child: _testing
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Vérifier et ajouter'),
+                : Text(tr('Vérifier et ajouter')),
           ),
           const SizedBox(height: 16),
           Text(
-            'Le certificat du hub est vérifié sur chaque adresse : une adresse qui mène à une autre machine est refusée. '
-            'La connexion directe est chiffrée de bout en bout ; si elle échoue (certains réseaux 4G/5G très fermés), '
-            'ajoute ici une adresse VPN.',
+            tr(
+              'Le certificat du hub est vérifié sur chaque adresse : une adresse qui mène à une autre machine est refusée. La connexion directe est chiffrée de bout en bout ; si elle échoue (certains réseaux 4G/5G très fermés), ajoute ici une adresse VPN.',
+            ),
             style: t.bodySmall,
           ),
         ],

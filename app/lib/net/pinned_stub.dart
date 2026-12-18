@@ -1,3 +1,5 @@
+import '../i18n.dart';
+
 /// Version web : un navigateur ne permet pas de vérifier l'empreinte d'un
 /// certificat auto-signé. Seul le mode démonstration fonctionne sur le web.
 Future<(int, String)> pinnedRequest(
@@ -7,7 +9,7 @@ Future<(int, String)> pinnedRequest(
   required List<String> fingerprints,
   String? payload,
 }) async =>
-    throw const VigixException('Connexion directe indisponible dans le navigateur : utilise l\'appli mobile ou PC.');
+    throw VigixException(tr('Connexion directe indisponible dans le navigateur : utilise l\'appli mobile ou PC.'));
 
 class VigixException implements Exception {
   final String message;

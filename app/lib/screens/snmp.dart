@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../widgets/common.dart';
+import '../i18n.dart';
 
 String bpsLabel(double v) {
-  if (v >= 1e9) return '${(v / 1e9).toStringAsFixed(1).replaceAll('.', ',')} Gb/s';
+  if (v >= 1e9) return '${decimal((v / 1e9), 1)} Gb/s';
   if (v >= 1e6) return '${(v / 1e6).toStringAsFixed(0)} Mb/s';
   if (v >= 1e3) return '${(v / 1e3).toStringAsFixed(0)} kb/s';
   return '${v.toStringAsFixed(0)} b/s';
@@ -48,10 +49,10 @@ class _SnmpScreenState extends State<SnmpScreen> {
         if (snap.hasError) return ErrorView(error: snap.error, onRetry: _reload);
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         if (snap.data!.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: Text('Première lecture SNMP en cours : reviens dans une minute.', textAlign: TextAlign.center),
+              child: Text(tr('Première lecture SNMP en cours : reviens dans une minute.'), textAlign: TextAlign.center),
             ),
           );
         }
@@ -67,14 +68,14 @@ class _SnmpScreenState extends State<SnmpScreen> {
               if (d.error.isNotEmpty) ErrorText(d.error),
               if (d.name.isNotEmpty) Text(d.name, style: t.titleMedium),
               if (d.descr.isNotEmpty) Text(d.descr, style: t.bodySmall),
-              if (d.uptimeS > 0) Text('En marche depuis ${_uptime(d.uptimeS)}', style: t.bodySmall),
+              if (d.uptimeS > 0) Text(tr('En marche depuis {0}', [_uptime(d.uptimeS)]), style: t.bodySmall),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: Text('$up ports actifs sur ${d.ports.length}', style: t.titleSmall)),
+                  Expanded(child: Text(tr('{0} ports actifs sur {1}', [up, d.ports.length]), style: t.titleSmall)),
                   FilterChip(
                     key: const Key('snmp-all'),
-                    label: const Text('Ports inactifs'),
+                    label: Text(tr('Ports inactifs')),
                     selected: _all,
                     onSelected: (v) => setState(() => _all = v),
                   ),
@@ -108,9 +109,9 @@ class _PortTile extends StatelessWidget {
     final who = p.devices.isNotEmpty
         ? p.devices.join(', ')
         : p.macs.length > 3
-        ? '${p.macs.length} appareils (switch ou borne derrière)'
+        ? tr('{0} appareils (switch ou borne derrière)', [p.macs.length])
         : p.macs.isNotEmpty
-        ? '${p.macs.length} appareil${p.macs.length > 1 ? 's' : ''} inconnu${p.macs.length > 1 ? 's' : ''}'
+        ? tr('{0} appareil{1} inconnu{2}', [p.macs.length, p.macs.length > 1 ? 's' : '', p.macs.length > 1 ? 's' : ''])
         : '';
     return Card(
       child: Padding(
@@ -129,7 +130,9 @@ class _PortTile extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  !p.admin ? 'désactivé' : (p.up ? (p.speedMbps > 0 ? _speed(p.speedMbps) : 'actif') : 'débranché'),
+                  !p.admin
+                      ? tr('désactivé')
+                      : (p.up ? (p.speedMbps > 0 ? _speed(p.speedMbps) : 'actif') : tr('débranché')),
                   style: t.bodySmall,
                 ),
               ],
@@ -145,7 +148,10 @@ class _PortTile extends StatelessWidget {
             ],
             if (p.errors > 0) ...[
               const SizedBox(height: 4),
-              Text('${p.errors} erreur(s) depuis la dernière lecture', style: TextStyle(color: Status.warning.color)),
+              Text(
+                tr('{0} erreur(s) depuis la dernière lecture', [p.errors]),
+                style: TextStyle(color: Status.warning.color),
+              ),
             ],
             if (who.isNotEmpty) ...[const SizedBox(height: 4), Text(who, style: t.bodySmall)],
           ],
@@ -219,15 +225,16 @@ class _SnmpDialogState extends State<_SnmpDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Activer le SNMP'),
+    title: Text(tr('Activer le SNMP')),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Lecture seule : état et débit de chaque port, erreurs, redémarrages, et appareils branchés sur chaque '
-            'port (placés tout seuls sur la carte). Active d\'abord le SNMP sur l\'équipement lui-même.',
+          Text(
+            tr(
+              'Lecture seule : état et débit de chaque port, erreurs, redémarrages, et appareils branchés sur chaque port (placés tout seuls sur la carte). Active d\'abord le SNMP sur l\'équipement lui-même.',
+            ),
             style: TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -244,17 +251,17 @@ class _SnmpDialogState extends State<_SnmpDialog> {
             TextField(
               key: const Key('snmp-community'),
               controller: _community,
-              decoration: const InputDecoration(labelText: 'Communauté (lecture seule)'),
+              decoration: InputDecoration(labelText: tr('Communauté (lecture seule)')),
             )
           else ...[
             TextField(
               key: const Key('snmp-user'),
               controller: _user,
-              decoration: const InputDecoration(labelText: 'Utilisateur'),
+              decoration: InputDecoration(labelText: tr('Utilisateur')),
             ),
             DropdownButtonFormField<String>(
               initialValue: _authProto,
-              decoration: const InputDecoration(labelText: 'Authentification'),
+              decoration: InputDecoration(labelText: tr('Authentification')),
               items: const [
                 DropdownMenuItem(value: 'SHA', child: Text('SHA')),
                 DropdownMenuItem(value: 'SHA256', child: Text('SHA-256')),
@@ -265,12 +272,12 @@ class _SnmpDialogState extends State<_SnmpDialog> {
             TextField(
               controller: _auth,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Mot de passe d\'authentification'),
+              decoration: InputDecoration(labelText: tr('Mot de passe d\'authentification')),
             ),
             TextField(
               controller: _priv,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Mot de passe de chiffrement (AES, facultatif)'),
+              decoration: InputDecoration(labelText: tr('Mot de passe de chiffrement (AES, facultatif)')),
             ),
           ],
           if (_error != null) ...[const SizedBox(height: 8), ErrorText(_error!)],
@@ -278,8 +285,8 @@ class _SnmpDialogState extends State<_SnmpDialog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Annuler')),
-      FilledButton(key: const Key('snmp-save'), onPressed: _busy ? null : _save, child: const Text('Activer')),
+      TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: Text(tr('Annuler'))),
+      FilledButton(key: const Key('snmp-save'), onPressed: _busy ? null : _save, child: Text(tr('Activer'))),
     ],
   );
 }

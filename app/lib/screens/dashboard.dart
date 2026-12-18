@@ -10,6 +10,7 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
 import 'machines.dart';
+import '../i18n.dart';
 
 /// Accueil : état global, problèmes à traiter, aperçu des machines et des appareils.
 class DashboardView extends StatelessWidget {
@@ -54,11 +55,11 @@ class DashboardView extends StatelessWidget {
                     Expanded(
                       child: _Kpi(
                         icon: Icons.dns_outlined,
-                        label: 'Hôtes',
+                        label: tr('Hôtes'),
                         value: '${machines.length}',
                         sub: machines.every((m) => m.worst == Status.ok)
-                            ? 'toutes OK'
-                            : '${machines.where((m) => m.worst != Status.ok).length} à surveiller',
+                            ? tr('toutes OK')
+                            : tr('{0} à surveiller', [machines.where((m) => m.worst != Status.ok).length]),
                         onTap: () => onOpenTab(1),
                       ),
                     ),
@@ -66,9 +67,9 @@ class DashboardView extends StatelessWidget {
                     Expanded(
                       child: _Kpi(
                         icon: Icons.router_outlined,
-                        label: 'Appareils',
+                        label: tr('Appareils'),
                         value: devices.isEmpty ? '–' : '$online/${devices.length}',
-                        sub: devices.isEmpty ? 'aucun surveillé' : 'en ligne',
+                        sub: devices.isEmpty ? tr('aucun surveillé') : tr('en ligne'),
                         onTap: () => onOpenTab(3),
                       ),
                     ),
@@ -85,19 +86,19 @@ class DashboardView extends StatelessWidget {
                           final kind = status.results.any((r) => r.check == 'protect');
                           return _Kpi(
                             icon: Icons.shield_outlined,
-                            label: 'Sécurité',
+                            label: tr('Sécurité'),
                             value: !kind ? '–' : (sec.isEmpty ? 'OK' : '${sec.length}'),
                             sub: !kind
-                                ? 'non surveillée'
+                                ? tr('non surveillée')
                                 : sec.isEmpty
                                 ? (arrivals == 0
-                                      ? 'rien à signaler'
+                                      ? tr('rien à signaler')
                                       : arrivals == 1
-                                      ? '1 nouvel appareil'
-                                      : '$arrivals nouveaux appareils')
+                                      ? tr('1 nouvel appareil')
+                                      : tr('{0} nouveaux appareils', [arrivals]))
                                 : sec.length == 1
-                                ? 'point à vérifier'
-                                : 'points à vérifier',
+                                ? tr('point à vérifier')
+                                : tr('points à vérifier'),
                             alert: sec.isEmpty ? null : sec.first.status,
                             onTap: () => onOpenTab(4),
                           );
@@ -111,11 +112,11 @@ class DashboardView extends StatelessWidget {
                           final logs = logIssues(status.results);
                           return _Kpi(
                             icon: Icons.receipt_long_outlined,
-                            label: 'Journaux',
+                            label: tr('Journaux'),
                             value: logs.isEmpty ? 'OK' : '${logs.length}',
                             sub: logs.isEmpty
-                                ? 'aucune alerte'
-                                : (logs.length == 1 ? 'alerte en cours' : 'alertes en cours'),
+                                ? tr('aucune alerte')
+                                : (logs.length == 1 ? tr('alerte en cours') : tr('alertes en cours')),
                             alert: logs.isEmpty ? null : logs.first.status,
                             onTap: () => onOpenTab(5),
                           );
@@ -126,7 +127,7 @@ class DashboardView extends StatelessWidget {
                 ),
               ],
               if (show('epingles') && pinned.isNotEmpty) ...[
-                const SectionTitle('Épinglés'),
+                SectionTitle(tr('Épinglés')),
                 LayoutBuilder(
                   builder: (context, c) {
                     final w = (c.maxWidth - 12) / 2;
@@ -145,7 +146,7 @@ class DashboardView extends StatelessWidget {
                 ),
               ],
               if (show('a_traiter') && (problems.isNotEmpty || silent > 0)) ...[
-                SectionTitle('À traiter', trailing: problems.isEmpty ? null : '${problems.length}'),
+                SectionTitle(tr('À traiter'), trailing: problems.isEmpty ? null : '${problems.length}'),
                 for (final r in problems)
                   ResultTile(
                     result: r,
@@ -157,22 +158,24 @@ class DashboardView extends StatelessWidget {
                 if (problems.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
-                    child: Text('Rien à traiter.', style: Theme.of(context).textTheme.bodyMedium),
+                    child: Text(tr('Rien à traiter.'), style: Theme.of(context).textTheme.bodyMedium),
                   ),
                 if (silent > 0)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
                     child: Text(
                       silent == 1
-                          ? '1 élément sans alerte est hors service (visible dans Machines ou Appareils).'
-                          : '$silent éléments sans alerte sont hors service (visibles dans Machines ou Appareils).',
+                          ? tr('1 élément sans alerte est hors service (visible dans Machines ou Appareils).')
+                          : tr('{0} éléments sans alerte sont hors service (visibles dans Machines ou Appareils).', [
+                              silent,
+                            ]),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
               ],
               if (show('historique')) HistoryPreview(api: ctrl.api, stamp: ctrl.fetchedAt),
               if (show('machines')) ...[
-                const SectionTitle('Hôtes', trailing: 'dernière heure'),
+                SectionTitle(tr('Hôtes'), trailing: tr('dernière heure')),
                 for (final m in machines) MachineCard(machine: m, ctrl: ctrl),
               ],
             ],
@@ -194,10 +197,10 @@ class _Summary extends StatelessWidget {
     final worst = status.worst;
     final crit = status.count(Status.critical), warn = status.count(Status.warning);
     final headline = switch (worst) {
-      Status.ok => 'Tout fonctionne',
-      Status.critical => crit == 1 ? '1 problème critique' : '$crit problèmes critiques',
-      Status.warning => warn == 1 ? '1 point d\'attention' : '$warn points d\'attention',
-      Status.unknown => 'État partiellement inconnu',
+      Status.ok => tr('Tout fonctionne'),
+      Status.critical => crit == 1 ? tr('1 problème critique') : tr('{0} problèmes critiques', [crit]),
+      Status.warning => warn == 1 ? tr('1 point d\'attention') : tr('{0} points d\'attention', [warn]),
+      Status.unknown => tr('État partiellement inconnu'),
     };
     return Card(
       color: Color.alphaBlend(worst.color.withValues(alpha: 0.12), Theme.of(context).colorScheme.surface),
@@ -259,9 +262,9 @@ class _Summary extends StatelessWidget {
   static String _ago(DateTime? d) {
     if (d == null) return '';
     final s = DateTime.now().difference(d).inSeconds;
-    if (s < 60) return 'Mis à jour à l\'instant';
-    if (s < 3600) return 'Mis à jour il y a ${s ~/ 60} min';
-    return 'Mis à jour à ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    if (s < 60) return tr('Mis à jour à l\'instant');
+    if (s < 3600) return tr('Mis à jour il y a {0} min', [s ~/ 60]);
+    return tr('Mis à jour à {0}:{1}', [d.hour.toString().padLeft(2, '0'), d.minute.toString().padLeft(2, '0')]);
   }
 }
 
@@ -278,7 +281,7 @@ class _PinCard extends StatelessWidget {
     final agentKey = r.labels['agent'] ?? '-';
     final series = ctrl.recentSeries(r.check == 'cible' ? '-' : agentKey, r.check, r.shortTarget);
     final color = r.value != null ? levelColor(context, r.value, r.unit) : r.status.color;
-    final origin = r.check == 'cible' ? 'Appareil' : r.agentOr(ctrl.status?.host ?? '');
+    final origin = r.check == 'cible' ? tr('Appareil') : r.agentOr(ctrl.status?.host ?? '');
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -441,7 +444,7 @@ class _DiagnosticState extends State<_Diagnostic> {
       return Padding(
         padding: const EdgeInsets.only(top: 12),
         child: Text(
-          '💡 Le diagnostic des pannes (cause probable en une phrase) est inclus dans les offres payantes.',
+          tr('💡 Le diagnostic des pannes (cause probable en une phrase) est inclus dans les offres payantes.'),
           style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
         ),
       );
@@ -464,7 +467,7 @@ class _DiagnosticState extends State<_Diagnostic> {
                   Icon(Icons.lightbulb_outline, color: scheme.onErrorContainer, size: 20),
                   const SizedBox(width: 8),
                   Text(
-                    'Diagnostic',
+                    tr('Diagnostic'),
                     style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onErrorContainer),
                   ),
                 ],

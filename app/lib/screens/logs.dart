@@ -10,15 +10,16 @@ import '../theme/palette.dart';
 import '../widgets/common.dart';
 import 'log_forward.dart';
 import 'log_rules.dart';
+import '../i18n.dart';
 
 const _mono = 'monospace';
 
 /// Couleurs et libellés des niveaux de journal.
 ({String label, Color fg, Color bg, Color bar}) logLevelStyle(String c) => switch (c) {
-  'crit' => (label: 'Critique', fg: const Color(0xFF1A0E0E), bg: const Color(0xFFFFB3B3), bar: Colors.white),
-  'err' => (label: 'Erreur', fg: Vx.critical, bg: const Color(0xFF2E1517), bar: Vx.critical),
-  'warn' => (label: 'Avert.', fg: Vx.warning, bg: const Color(0xFF2B2210), bar: Vx.warning),
-  'debug' => (label: 'Débogage', fg: Vx.dim, bg: Vx.raised, bar: Vx.track),
+  'crit' => (label: tr('Critique'), fg: const Color(0xFF1A0E0E), bg: const Color(0xFFFFB3B3), bar: Colors.white),
+  'err' => (label: tr('Erreur'), fg: Vx.critical, bg: const Color(0xFF2E1517), bar: Vx.critical),
+  'warn' => (label: tr('Avert.'), fg: Vx.warning, bg: const Color(0xFF2B2210), bar: Vx.warning),
+  'debug' => (label: tr('Débogage'), fg: Vx.dim, bg: Vx.raised, bar: Vx.track),
   _ => (label: 'Info', fg: Vx.accentSoft, bg: Vx.accentBg, bar: Vx.accentLine),
 };
 
@@ -242,7 +243,7 @@ class _LogsScreenState extends State<LogsScreen> {
     final t = Theme.of(context).textTheme;
     final live = FilterChip(
       avatar: _LiveDot(on: _live),
-      label: const Text('En direct'),
+      label: Text(tr('En direct')),
       selected: _live,
       showCheckmark: false,
       onSelected: (v) => setState(() => _live = v),
@@ -251,9 +252,9 @@ class _LogsScreenState extends State<LogsScreen> {
       padding: const EdgeInsets.only(right: 8),
       child: ActionChip(
         key: const Key('logs-forward'),
-        tooltip: 'Envoyer les journaux vers un serveur syslog ou Graylog',
+        tooltip: tr('Envoyer les journaux vers un serveur syslog ou Graylog'),
         avatar: const Icon(Icons.forward_to_inbox_outlined, size: 18),
-        label: const Text('Transfert'),
+        label: Text(tr('Transfert')),
         onPressed: () =>
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogForwardScreen(site: widget.site))),
       ),
@@ -262,9 +263,9 @@ class _LogsScreenState extends State<LogsScreen> {
       padding: const EdgeInsets.only(right: 8),
       child: ActionChip(
         key: const Key('logs-rules'),
-        tooltip: 'Règles de classement (mots clés, numéros d\'événement)',
+        tooltip: tr('Règles de classement (mots clés, numéros d\'événement)'),
         avatar: const Icon(Icons.rule, size: 18),
-        label: const Text('Classement'),
+        label: Text(tr('Classement')),
         onPressed: () async {
           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogRulesScreen(api: _api)));
           _load();
@@ -275,11 +276,11 @@ class _LogsScreenState extends State<LogsScreen> {
       appBar: widget.embedded
           ? null
           : AppBar(
-              title: const Text('Journaux'),
+              title: Text(tr('Journaux')),
               actions: [
                 IconButton(
                   key: const Key('logs-rules-icon'),
-                  tooltip: 'Classement des journaux (mots clés, numéros d\'événement)',
+                  tooltip: tr('Classement des journaux (mots clés, numéros d\'événement)'),
                   icon: const Icon(Icons.rule),
                   onPressed: () async {
                     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogRulesScreen(api: _api)));
@@ -310,12 +311,12 @@ class _LogsScreenState extends State<LogsScreen> {
               style: const TextStyle(fontFamily: _mono, fontSize: 14),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Rechercher (ex. sauvegarde -cron)',
+                hintText: tr('Rechercher (ex. sauvegarde -cron)'),
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: 'Effacer',
+                        tooltip: tr('Effacer'),
                         icon: const Icon(Icons.close),
                         onPressed: () {
                           _search.clear();
@@ -333,10 +334,14 @@ class _LogsScreenState extends State<LogsScreen> {
             if (_window == null) ...[
               SegmentedButton<LogView>(
                 key: const Key('logs-view'),
-                segments: const [
-                  ButtonSegment(value: LogView.summary, label: Text('Résumé'), icon: Icon(Icons.summarize_outlined)),
-                  ButtonSegment(value: LogView.hosts, label: Text('Équipements'), icon: Icon(Icons.dns_outlined)),
-                  ButtonSegment(value: LogView.all, label: Text('Tout'), icon: Icon(Icons.list)),
+                segments: [
+                  ButtonSegment(
+                    value: LogView.summary,
+                    label: Text(tr('Résumé')),
+                    icon: Icon(Icons.summarize_outlined),
+                  ),
+                  ButtonSegment(value: LogView.hosts, label: Text(tr('Équipements')), icon: Icon(Icons.dns_outlined)),
+                  ButtonSegment(value: LogView.all, label: Text(tr('Tout')), icon: Icon(Icons.list)),
                 ],
                 selected: {_view},
                 showSelectedIcon: false,
@@ -378,7 +383,7 @@ class _LogsScreenState extends State<LogsScreen> {
               if (res != null && res.errors.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Text(
-                  'Sans réponse : ${res.errors.keys.join(', ')}. Leurs journaux ne sont pas affichés.',
+                  tr('Sans réponse : {0}. Leurs journaux ne sont pas affichés.', [res.errors.keys.join(', ')]),
                   style: t.bodySmall?.copyWith(color: Vx.warning),
                 ),
               ],
@@ -392,7 +397,7 @@ class _LogsScreenState extends State<LogsScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 40),
                   child: Text(
-                    'Aucune ligne pour cette recherche.',
+                    tr('Aucune ligne pour cette recherche.'),
                     textAlign: TextAlign.center,
                     style: t.bodyMedium?.copyWith(color: Vx.muted),
                   ),
@@ -410,7 +415,7 @@ class _LogsScreenState extends State<LogsScreen> {
                   padding: const EdgeInsets.only(top: 12),
                   child: OutlinedButton(
                     onPressed: _loadingMore ? null : _older,
-                    child: Text(_loadingMore ? 'Chargement…' : 'Lignes plus anciennes'),
+                    child: Text(_loadingMore ? tr('Chargement…') : tr('Lignes plus anciennes')),
                   ),
                 ),
             ],
@@ -647,11 +652,11 @@ class _ContextBanner extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'Contexte de $host : ${_time(window.$1)} → ${_time(window.$2)}',
+            tr('Contexte de {0} : {1} → {2}', [host, _time(window.$1), _time(window.$2)]),
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ),
-        TextButton(onPressed: onClose, child: const Text('Revenir')),
+        TextButton(onPressed: onClose, child: Text(tr('Revenir'))),
       ],
     ),
   );
@@ -680,7 +685,7 @@ class _Histogram extends StatelessWidget {
           Text('${_fmt(total)} lignes', style: t.labelLarge),
           const SizedBox(height: 8),
           Semantics(
-            label: 'Volume des journaux sur la période',
+            label: tr('Volume des journaux sur la période'),
             child: SizedBox(
               height: 56,
               width: double.infinity,
@@ -751,8 +756,11 @@ class _Patterns extends StatelessWidget {
           border: Border.all(color: Vx.border),
         ),
         child: ExpansionTile(
-          title: Text('Messages fréquents', style: t.titleSmall),
-          subtitle: Text('${patterns.length} motifs qui se répètent', style: t.bodySmall?.copyWith(color: Vx.muted)),
+          title: Text(tr('Messages fréquents'), style: t.titleSmall),
+          subtitle: Text(
+            tr('{0} motifs qui se répètent', [patterns.length]),
+            style: t.bodySmall?.copyWith(color: Vx.muted),
+          ),
           shape: const Border(),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [
@@ -851,7 +859,7 @@ class _LogRow extends StatelessWidget {
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
                               child: Tooltip(
-                                message: e.category,
+                                message: tr(e.category),
                                 child: Icon(logCategoryIcon(e.category), size: 14, color: Vx.muted),
                               ),
                             ),
@@ -922,20 +930,20 @@ class _Details extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 10),
-        if (e.count > 1 && e.first != null) _Field('Répété', '${e.count} fois depuis ${_time(e.first!)}'),
+        if (e.count > 1 && e.first != null) _Field(tr('Répété'), tr('{0} fois depuis {1}', [e.count, _time(e.first!)])),
         for (final f in fields.entries) _Field(f.key[0].toUpperCase() + f.key.substring(1), f.value),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 4,
           children: [
-            FilledButton.tonal(onPressed: onContext, child: const Text('Voir le contexte (± 5 min)')),
+            FilledButton.tonal(onPressed: onContext, child: Text(tr('Voir le contexte (± 5 min)'))),
             TextButton.icon(
               icon: const Icon(Icons.copy, size: 16),
-              label: const Text('Copier'),
+              label: Text(tr('Copier')),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: '${_time(e.time)} ${e.host} ${e.source}: ${e.message}'));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ligne copiée.')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Ligne copiée.'))));
               },
             ),
           ],
@@ -959,7 +967,7 @@ class _Field extends StatelessWidget {
         children: [
           SizedBox(
             width: 96,
-            child: Text(k, style: t.bodySmall?.copyWith(color: Vx.muted)),
+            child: Text(tr(k), style: t.bodySmall?.copyWith(color: Vx.muted)),
           ),
           Expanded(
             child: Text(v, style: t.bodySmall?.copyWith(fontFamily: _mono)),
@@ -1024,9 +1032,9 @@ class _AlertCard extends StatelessWidget {
 String _clock(DateTime d) {
   String two(int v) => v.toString().padLeft(2, '0');
   final now = DateTime.now();
-  final hm = '${two(d.hour)} h ${two(d.minute)}';
+  final hm = isEnglish ? '${two(d.hour)}:${two(d.minute)}' : '${two(d.hour)} h ${two(d.minute)}';
   if (d.year == now.year && d.month == now.month && d.day == now.day) return hm;
-  return '${two(d.day)}/${two(d.month)} $hm';
+  return isEnglish ? '${two(d.month)}/${two(d.day)} $hm' : '${two(d.day)}/${two(d.month)} $hm';
 }
 
 /// Résumé : messages à lire, regroupés par catégorie, les plus graves en haut.
@@ -1042,7 +1050,7 @@ class _SummaryView extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
         child: Text(
-          'Rien à signaler : aucun avertissement ni erreur sur la période.',
+          tr('Rien à signaler : aucun avertissement ni erreur sur la période.'),
           textAlign: TextAlign.center,
           style: t.bodyMedium?.copyWith(color: Vx.muted),
         ),
@@ -1069,7 +1077,7 @@ class _SummaryView extends StatelessWidget {
               children: [
                 Icon(logCategoryIcon(c), size: 18, color: Vx.accentSoft),
                 const SizedBox(width: 8),
-                Text(c, style: t.titleSmall),
+                Text(tr(c), style: t.titleSmall),
                 const SizedBox(width: 6),
                 Text('${byCat[c]!.length}', style: t.labelMedium?.copyWith(color: Vx.muted)),
               ],
@@ -1107,7 +1115,7 @@ class _SummaryView extends StatelessWidget {
                             [
                               '${p.host} · ${p.source}',
                               if (p.count > 1 && p.first != null && p.last != null)
-                                'de ${_clock(p.first!)} à ${_clock(p.last!)}'
+                                tr('de {0} à {1}', [_clock(p.first!), _clock(p.last!)])
                               else if (p.last != null)
                                 _clock(p.last!),
                             ].join(' · '),
@@ -1156,7 +1164,7 @@ class _HostsView extends StatelessWidget {
     if (list.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
-        child: Text('Aucun journal reçu sur la période.', textAlign: TextAlign.center, style: t.bodyMedium),
+        child: Text(tr('Aucun journal reçu sur la période.'), textAlign: TextAlign.center, style: t.bodyMedium),
       );
     }
     return Column(

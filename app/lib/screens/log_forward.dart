@@ -4,6 +4,7 @@ import '../api.dart';
 import '../models.dart';
 import '../theme/palette.dart';
 import '../widgets/common.dart';
+import '../i18n.dart';
 
 /// Envoi des journaux vers un serveur syslog (NAS, rsyslog, SIEM…) ou Graylog, pour tout le site.
 class LogForwardScreen extends StatefulWidget {
@@ -73,7 +74,7 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
     if (_enabled) {
       final port = int.tryParse(_port.text.trim());
       if (_host.text.trim().isEmpty || port == null) {
-        messenger.showSnackBar(const SnackBar(content: Text('Indique l\'adresse et le port du serveur.')));
+        messenger.showSnackBar(SnackBar(content: Text(tr('Indique l\'adresse et le port du serveur.'))));
         return;
       }
       cfg = ForwardConfig(format: _format, host: _host.text.trim(), port: port, protocol: _protocol, minLevel: _level);
@@ -88,10 +89,14 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
         SnackBar(
           content: Text(
             cfg == null
-                ? 'Envoi des journaux arrêté.'
+                ? tr('Envoi des journaux arrêté.')
                 : failed == 0
-                ? 'Envoi des journaux réglé sur tous les agents du site.'
-                : 'Réglé, sauf sur $failed agent${failed > 1 ? 's' : ''} injoignable${failed > 1 ? 's' : ''}.',
+                ? tr('Envoi des journaux réglé sur tous les agents du site.')
+                : tr('Réglé, sauf sur {0} agent{1} injoignable{2}.', [
+                    failed,
+                    failed > 1 ? 's' : '',
+                    failed > 1 ? 's' : '',
+                  ]),
           ),
         ),
       );
@@ -116,18 +121,18 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
   String get _help {
     if (_format == 'gelf') {
       return switch (_protocol) {
-        'udp' => 'Dans Graylog : System → Inputs → « GELF UDP ».',
-        'tcp' => 'Dans Graylog : entrée « GELF TCP ». Aucune ligne perdue si le réseau sature.',
-        _ => 'Entrée « GELF TCP » avec TLS activé (certificat reconnu).',
+        'udp' => tr('Dans Graylog : System → Inputs → « GELF UDP ».'),
+        'tcp' => tr('Dans Graylog : entrée « GELF TCP ». Aucune ligne perdue si le réseau sature.'),
+        _ => tr('Entrée « GELF TCP » avec TLS activé (certificat reconnu).'),
       };
     }
     final kind = _format == 'syslog'
-        ? 'Format récent (RFC 5424, « IETF » sur un NAS Synology).'
-        : 'Ancien format (RFC 3164, « BSD ») : pour les serveurs qui n\'acceptent que lui.';
+        ? tr('Format récent (RFC 5424, « IETF » sur un NAS Synology).')
+        : tr('Ancien format (RFC 3164, « BSD ») : pour les serveurs qui n\'acceptent que lui.');
     return '$kind ${switch (_protocol) {
-      'udp' => 'UDP : le plus simple, accepté partout.',
-      'tcp' => 'TCP : aucune ligne perdue si le réseau sature.',
-      _ => 'TCP chiffré (TLS, port 6514) : certificat du serveur reconnu par l\'agent.',
+      'udp' => tr('UDP : le plus simple, accepté partout.'),
+      'tcp' => tr('TCP : aucune ligne perdue si le réseau sature.'),
+      _ => tr('TCP chiffré (TLS, port 6514) : certificat du serveur reconnu par l\'agent.'),
     }}';
   }
 
@@ -135,7 +140,7 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Envoi des journaux')),
+      appBar: AppBar(title: Text(tr('Envoi des journaux'))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -144,14 +149,15 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
                 Text(
-                  'Chaque agent du site envoie aussi ses journaux à ton serveur : NAS (Synology, QNAP), '
-                  'rsyslog, syslog-ng, SIEM ou Graylog. Vigix les garde quand même 7 jours de son côté.',
+                  tr(
+                    'Chaque agent du site envoie aussi ses journaux à ton serveur : NAS (Synology, QNAP), rsyslog, syslog-ng, SIEM ou Graylog. Vigix les garde quand même 7 jours de son côté.',
+                  ),
                   style: t.bodyMedium?.copyWith(color: Vx.muted, height: 1.4),
                 ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Envoyer les journaux vers un serveur'),
+                  title: Text(tr('Envoyer les journaux vers un serveur')),
                   value: _enabled,
                   onChanged: (v) => setState(() => _enabled = v),
                 ),
@@ -160,10 +166,10 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                     key: const Key('forward-format'),
                     initialValue: _format,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Type de serveur'),
-                    items: const [
-                      DropdownMenuItem(value: 'syslog', child: Text('Syslog (NAS, rsyslog, SIEM…)')),
-                      DropdownMenuItem(value: 'syslog-bsd', child: Text('Syslog, ancien format (BSD)')),
+                    decoration: InputDecoration(labelText: tr('Type de serveur')),
+                    items: [
+                      DropdownMenuItem(value: 'syslog', child: Text(tr('Syslog (NAS, rsyslog, SIEM…)'))),
+                      DropdownMenuItem(value: 'syslog-bsd', child: Text(tr('Syslog, ancien format (BSD)'))),
                       DropdownMenuItem(value: 'gelf', child: Text('Graylog (GELF)')),
                     ],
                     onChanged: (v) => _change(format: v),
@@ -172,9 +178,9 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                   TextField(
                     key: const Key('forward-host'),
                     controller: _host,
-                    decoration: const InputDecoration(
-                      labelText: 'Adresse du serveur',
-                      hintText: 'nas.entreprise.lan ou 192.168.1.50',
+                    decoration: InputDecoration(
+                      labelText: tr('Adresse du serveur'),
+                      hintText: tr('nas.entreprise.lan ou 192.168.1.50'),
                     ),
                     keyboardType: TextInputType.url,
                     autocorrect: false,
@@ -185,7 +191,7 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                     controller: _port,
                     decoration: InputDecoration(
                       labelText: 'Port',
-                      helperText: 'Par défaut ${ForwardConfig.defaultPort(_format, _protocol)}',
+                      helperText: tr('Par défaut {0}', [ForwardConfig.defaultPort(_format, _protocol)]),
                     ),
                     keyboardType: TextInputType.number,
                   ),
@@ -193,10 +199,10 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                   Text('Transport', style: t.labelLarge),
                   const SizedBox(height: 6),
                   SegmentedButton<String>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(value: 'udp', label: Text('UDP')),
                       ButtonSegment(value: 'tcp', label: Text('TCP')),
-                      ButtonSegment(value: 'tls', label: Text('TCP chiffré')),
+                      ButtonSegment(value: 'tls', label: Text(tr('TCP chiffré'))),
                     ],
                     selected: {_protocol},
                     showSelectedIcon: false,
@@ -208,12 +214,12 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                   DropdownButtonFormField<String>(
                     initialValue: _level,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Envoyer à partir de'),
-                    items: const [
-                      DropdownMenuItem(value: 'erreur', child: Text('Erreurs seulement')),
-                      DropdownMenuItem(value: 'avertissement', child: Text('Avertissements et erreurs')),
-                      DropdownMenuItem(value: 'info', child: Text('Informations et plus graves')),
-                      DropdownMenuItem(value: 'debug', child: Text('Tout (débogage compris)')),
+                    decoration: InputDecoration(labelText: tr('Envoyer à partir de')),
+                    items: [
+                      DropdownMenuItem(value: 'erreur', child: Text(tr('Erreurs seulement'))),
+                      DropdownMenuItem(value: 'avertissement', child: Text(tr('Avertissements et erreurs'))),
+                      DropdownMenuItem(value: 'info', child: Text(tr('Informations et plus graves'))),
+                      DropdownMenuItem(value: 'debug', child: Text(tr('Tout (débogage compris)'))),
                     ],
                     onChanged: (v) => setState(() => _level = v ?? 'info'),
                   ),
@@ -225,10 +231,10 @@ class _LogForwardScreenState extends State<LogForwardScreen> {
                   icon: _saving
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.check),
-                  label: const Text('Enregistrer pour tout le site'),
+                  label: Text(tr('Enregistrer pour tout le site')),
                 ),
                 if (_view != null && (_view!.hub.config != null || _view!.agents.isNotEmpty)) ...[
-                  const SectionTitle('Agents du site'),
+                  SectionTitle(tr('Agents du site')),
                   Card(
                     child: Column(
                       children: [
@@ -257,16 +263,20 @@ class _AgentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = status;
     final (icon, color, text) = switch (s) {
-      _ when error.isNotEmpty => (Icons.cloud_off, Vx.critical, 'Injoignable : $error'),
-      null => (Icons.help_outline, Vx.muted, 'État inconnu'),
-      _ when s.config == null => (Icons.pause_circle_outline, Vx.muted, 'Envoi arrêté'),
+      _ when error.isNotEmpty => (Icons.cloud_off, Vx.critical, tr('Injoignable : {0}', [error])),
+      null => (Icons.help_outline, Vx.muted, tr('État inconnu')),
+      _ when s.config == null => (Icons.pause_circle_outline, Vx.muted, tr('Envoi arrêté')),
       _ when s.error.isNotEmpty => (Icons.error_outline, Vx.critical, s.error),
       _ => (
         Icons.check_circle_outline,
         Vx.ok,
-        '${s.sent} ligne${s.sent > 1 ? 's' : ''} envoyée${s.sent > 1 ? 's' : ''}'
-            '${s.lastOk != null ? ' · dernière ${_ago(s.lastOk!)}' : ''}'
-            '${s.dropped > 0 ? ' · ${s.dropped} perdue${s.dropped > 1 ? 's' : ''}' : ''}',
+        tr('{0} ligne{1} envoyée{2}{3}{4}', [
+          s.sent,
+          s.sent > 1 ? 's' : '',
+          s.sent > 1 ? 's' : '',
+          s.lastOk != null ? tr(' · dernière {0}', [_ago(s.lastOk!)]) : '',
+          s.dropped > 0 ? tr(' · {0} perdue{1}', [s.dropped, s.dropped > 1 ? 's' : '']) : '',
+        ]),
       ),
     };
     return ListTile(
@@ -278,8 +288,8 @@ class _AgentTile extends StatelessWidget {
 
   static String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
-    if (d.inSeconds < 60) return 'il y a ${d.inSeconds} s';
-    if (d.inMinutes < 60) return 'il y a ${d.inMinutes} min';
-    return 'il y a ${d.inHours} h';
+    if (d.inSeconds < 60) return tr('il y a {0} s', [d.inSeconds]);
+    if (d.inMinutes < 60) return tr('il y a {0} min', [d.inMinutes]);
+    return tr('il y a {0} h', [d.inHours]);
   }
 }

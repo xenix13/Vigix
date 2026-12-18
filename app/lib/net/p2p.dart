@@ -7,6 +7,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../models.dart';
 import '../push/crypto.dart';
+import '../i18n.dart';
 
 /// Accès distant au hub sans VPN ni port ouvert.
 ///
@@ -40,7 +41,7 @@ class P2PTransport {
       lastError.remove(site.id);
       return r;
     } catch (e) {
-      lastError[site.id] = e is P2PFailure ? e.message : 'liaison coupée ($e)';
+      lastError[site.id] = e is P2PFailure ? e.message : tr('liaison coupée ({0})', [e]);
       _conns.remove(site.id);
       _open.remove(site.id)?.close();
       rethrow;
@@ -93,7 +94,7 @@ class _Conn {
   void _fail() {
     alive = false;
     for (final c in _pending.values) {
-      c.completeError(StateError('liaison directe coupée'));
+      c.completeError(StateError(tr('liaison directe coupée')));
     }
     _pending.clear();
   }
@@ -105,7 +106,7 @@ class _Conn {
   }
 
   Future<(int, String)> send(String method, String path, String token, String? payload) {
-    if (!alive) throw StateError('liaison directe coupée');
+    if (!alive) throw StateError(tr('liaison directe coupée'));
     final id = _next++;
     final c = Completer<(int, String)>();
     _pending[id] = c;
@@ -114,7 +115,7 @@ class _Conn {
       const Duration(seconds: 20),
       onTimeout: () {
         _pending.remove(id);
-        throw TimeoutException('le hub ne répond pas');
+        throw TimeoutException(tr('le hub ne répond pas'));
       },
     );
   }
@@ -134,7 +135,7 @@ class _Conn {
         ],
       });
     } catch (e) {
-      throw P2PFailure('WebRTC indisponible sur cet appareil ($e)');
+      throw P2PFailure(tr('WebRTC indisponible sur cet appareil ({0})', [e]));
     }
     try {
       final dc = await pc.createDataChannel('api', RTCDataChannelInit()..ordered = true);
@@ -150,15 +151,16 @@ class _Conn {
       // Toutes les adresses candidates dans une seule demande (le hub ne fait pas d'échange au fil de l'eau).
       await gathered.future.timeout(const Duration(seconds: 5), onTimeout: () {});
       final local = await pc.getLocalDescription();
-      if (local?.sdp == null) throw StateError('offre WebRTC vide');
+      if (local?.sdp == null) throw StateError(tr('offre WebRTC vide'));
 
       final sid = _sid();
       final since = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 5;
       final answer = _waitAnswer(server, '${site.pushTopic}-a', site.pushKey, sid, since).timeout(
         const Duration(seconds: 25),
         onTimeout: () => throw P2PFailure(
-          'le hub n\'a pas répondu à la demande : agent arrêté ou sans Internet, accès distant coupé '
-          '(api.no_remote), horloge décalée, ou appli appairée avec un ancien canal (refais l\'appairage)',
+          tr(
+            'le hub n\'a pas répondu à la demande : agent arrêté ou sans Internet, accès distant coupé (api.no_remote), horloge décalée, ou appli appairée avec un ancien canal (refais l\'appairage)',
+          ),
         ),
       );
       answer.ignore(); // l'erreur éventuelle est relevée plus bas, au moment d'attendre
@@ -176,11 +178,13 @@ class _Conn {
         final resp = await req.close();
         await resp.drain<void>();
         if (resp.statusCode == 429) {
-          throw P2PFailure('serveur de signalisation saturé (trop de demandes), réessaie dans une minute');
+          throw P2PFailure(tr('serveur de signalisation saturé (trop de demandes), réessaie dans une minute'));
         }
-        if (resp.statusCode >= 300) throw P2PFailure('serveur de signalisation : erreur HTTP ${resp.statusCode}');
+        if (resp.statusCode >= 300) {
+          throw P2PFailure(tr('serveur de signalisation : erreur HTTP {0}', [resp.statusCode]));
+        }
       } on SocketException catch (e) {
-        throw P2PFailure('serveur de signalisation injoignable ($server) : ${e.message}');
+        throw P2PFailure(tr('serveur de signalisation injoignable ({0}) : {1}', [server, e.message]));
       } finally {
         http.close();
       }
@@ -189,8 +193,9 @@ class _Conn {
       await opened.future.timeout(
         const Duration(seconds: 15),
         onTimeout: () => throw P2PFailure(
-          'le hub a répondu mais la liaison directe ne s\'établit pas : un des deux réseaux bloque le pair-à-pair '
-          '(4G avec NAT strict, Wi-Fi invité, pare-feu UDP)',
+          tr(
+            'le hub a répondu mais la liaison directe ne s\'établit pas : un des deux réseaux bloque le pair-à-pair (4G avec NAT strict, Wi-Fi invité, pare-feu UDP)',
+          ),
         ),
       );
       return _Conn(pc, dc);
@@ -208,12 +213,12 @@ class _Conn {
       try {
         resp = await (await client.getUrl(Uri.parse('$server/$topic/json?since=$since'))).close();
       } on SocketException catch (e) {
-        throw P2PFailure('serveur de signalisation injoignable ($server) : ${e.message}');
+        throw P2PFailure(tr('serveur de signalisation injoignable ({0}) : {1}', [server, e.message]));
       }
       if (resp.statusCode == 429) {
-        throw P2PFailure('serveur de signalisation saturé (trop de demandes), réessaie dans une minute');
+        throw P2PFailure(tr('serveur de signalisation saturé (trop de demandes), réessaie dans une minute'));
       }
-      if (resp.statusCode != 200) throw P2PFailure('serveur de signalisation : erreur HTTP ${resp.statusCode}');
+      if (resp.statusCode != 200) throw P2PFailure(tr('serveur de signalisation : erreur HTTP {0}', [resp.statusCode]));
       final lines = resp.transform(utf8.decoder).transform(const LineSplitter());
       await for (final line in lines.timeout(const Duration(seconds: 20))) {
         final ev = jsonDecode(line) as Map<String, dynamic>;
@@ -221,7 +226,7 @@ class _Conn {
         final env = await openSealed(key, ev['message'] as String? ?? '');
         if (env != null && env['type'] == 'answer' && env['sid'] == sid) return env['sdp'] as String;
       }
-      throw TimeoutException('le hub n\'a pas répondu');
+      throw TimeoutException(tr('le hub n\'a pas répondu'));
     } finally {
       client.close(force: true);
     }

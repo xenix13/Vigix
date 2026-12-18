@@ -29,6 +29,7 @@ import '../push/service.dart';
 import '../site_controller.dart';
 import '../widgets/item_sheet.dart';
 import 'welcome.dart';
+import '../i18n.dart';
 
 /// Écran principal : sélecteur de site en haut, vue d'ensemble et agents en bas.
 class HomeScreen extends StatefulWidget {
@@ -110,14 +111,14 @@ class _HomeScreenState extends State<HomeScreen> {
               messenger.hideCurrentMaterialBanner();
               widget.store.setGlobalPref('update.dismissed', n.release.version);
             },
-            child: const Text('Plus tard'),
+            child: Text(tr('Plus tard')),
           ),
           FilledButton(
             onPressed: () {
               messenger.hideCurrentMaterialBanner();
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => AboutScreen(api: ctrl.api)));
             },
-            child: const Text('Mettre à jour'),
+            child: Text(tr('Mettre à jour')),
           ),
         ],
       ),
@@ -147,14 +148,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Essaie l'accès distant pair-à-pair et dit ce qui coince.
   Future<void> _testRemote(Site site) async {
-    final result = ValueNotifier<(bool?, String)>((null, 'Connexion au hub par Internet…'));
+    final result = ValueNotifier<(bool?, String)>((null, tr('Connexion au hub par Internet…')));
     unawaited(
       VigixApi(site)
           .testRemote()
           .then(
             (d) => result.value = (
               true,
-              'Accès distant opérationnel : hub joint en ${(d.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} s.',
+              tr('Accès distant opérationnel : hub joint en {0} s.', [decimal((d.inMilliseconds / 1000), 1)]),
             ),
           )
           .catchError((Object e) => result.value = (false, '$e')),
@@ -167,9 +168,9 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: v.$1 == null
               ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3))
               : Icon(v.$1! ? Icons.check_circle : Icons.error_outline, color: v.$1! ? Vx.ok : Vx.critical),
-          title: const Text('Accès distant'),
+          title: Text(tr('Accès distant')),
           content: Text(v.$2),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fermer'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Fermer')))],
         ),
       ),
     );
@@ -185,30 +186,30 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             ListTile(
               title: Text(site.name, style: Theme.of(ctx).textTheme.titleMedium),
-              subtitle: Text(site.demo ? 'Démonstration' : site.url),
+              subtitle: Text(site.demo ? tr('Démonstration') : site.url),
             ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
-              title: const Text('Renommer'),
+              title: Text(tr('Renommer')),
               onTap: () => Navigator.pop(ctx, 'rename'),
             ),
             if (!site.demo)
               ListTile(
                 leading: const Icon(Icons.lan_outlined),
-                title: const Text('Adresses de connexion'),
-                subtitle: Text('${site.urls.length} adresse(s) · accès hors de chez toi via VPN'),
+                title: Text(tr('Adresses de connexion')),
+                subtitle: Text(tr('{0} adresse(s) · accès hors de chez toi via VPN', [site.urls.length])),
                 onTap: () => Navigator.pop(ctx, 'addresses'),
               ),
             if (!site.demo)
               ListTile(
                 leading: const Icon(Icons.public),
-                title: const Text('Tester l\'accès distant'),
-                subtitle: Text(site.hasPush ? 'Comme si tu étais hors de chez toi' : 'Non activé pour ce site'),
+                title: Text(tr('Tester l\'accès distant')),
+                subtitle: Text(site.hasPush ? tr('Comme si tu étais hors de chez toi') : tr('Non activé pour ce site')),
                 onTap: () => Navigator.pop(ctx, 'remote'),
               ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: Theme.of(ctx).colorScheme.error),
-              title: Text('Retirer ce site de l\'appli', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              title: Text(tr('Retirer ce site de l\'appli'), style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
               onTap: () => Navigator.pop(ctx, 'remove'),
             ),
           ],
@@ -233,15 +234,15 @@ class _HomeScreenState extends State<HomeScreen> {
       final name = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Renommer le site'),
+          title: Text(tr('Renommer le site')),
           content: TextField(
             controller: ctrl,
             autofocus: true,
-            decoration: const InputDecoration(labelText: 'Nom'),
+            decoration: InputDecoration(labelText: tr('Nom')),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Enregistrer')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: Text(tr('Enregistrer'))),
           ],
         ),
       );
@@ -289,13 +290,13 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: [
               if (_tab == 0)
                 IconButton(
-                  tooltip: 'Personnaliser l\'accueil',
+                  tooltip: tr('Personnaliser l\'accueil'),
                   icon: const Icon(Icons.tune),
                   onPressed: () => showCustomizeSheet(context, ctrl),
                 ),
               if (_tab == 3 || _tab == 4)
                 IconButton(
-                  tooltip: 'Actualiser',
+                  tooltip: tr('Actualiser'),
                   icon: const Icon(Icons.refresh),
                   onPressed: () {
                     ctrl.refresh();
@@ -347,30 +348,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedIndex: _tab,
                 onDestinationSelected: _openTab,
                 destinations: [
-                  const NavigationDestination(
+                  NavigationDestination(
                     icon: Icon(Icons.space_dashboard_outlined),
                     selectedIcon: Icon(Icons.space_dashboard),
-                    label: 'Accueil',
+                    label: tr('Accueil'),
                   ),
-                  const NavigationDestination(
+                  NavigationDestination(
                     icon: Icon(Icons.dns_outlined),
                     selectedIcon: Icon(Icons.dns),
-                    label: 'Hôtes',
+                    label: tr('Hôtes'),
                   ),
-                  const NavigationDestination(
+                  NavigationDestination(
                     icon: Icon(Icons.hub_outlined),
                     selectedIcon: Icon(Icons.hub),
-                    label: 'Carte',
+                    label: tr('Carte'),
                   ),
                   NavigationDestination(
                     icon: badge(Icons.shield_outlined, sec),
                     selectedIcon: badge(Icons.shield, sec),
-                    label: 'Sécurité',
+                    label: tr('Sécurité'),
                   ),
                   NavigationDestination(
                     icon: badge(Icons.receipt_long_outlined, logs),
                     selectedIcon: badge(Icons.receipt_long, logs),
-                    label: 'Journaux',
+                    label: tr('Journaux'),
                   ),
                 ],
               );
@@ -384,7 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
 Site demoSite() => Site(
   id: 'demo-${DateTime.now().millisecondsSinceEpoch}',
-  name: 'Maison (démo)',
+  name: tr('Maison (démo)'),
   url: 'https://demo.vigix',
   token: '',
   fingerprint: '',
@@ -404,7 +405,7 @@ class _SitePicker extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       button: true,
-      label: 'Site ${current.name}, changer de site',
+      label: tr('Site {0}, changer de site', [current.name]),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: () => showSiteSwitcher(context, store: store, onAdd: onAdd, onManage: onManage),
@@ -483,13 +484,13 @@ Future<void> showSiteSwitcher(
                     children: [
                       Expanded(
                         child: Text(
-                          'Sites (${store.sites.length})',
+                          tr('Sites ({0})', [store.sites.length]),
                           style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                         ),
                       ),
                       TextButton.icon(
                         icon: const Icon(Icons.add),
-                        label: const Text('Ajouter'),
+                        label: Text(tr('Ajouter')),
                         onPressed: () {
                           Navigator.pop(ctx);
                           onAdd();
@@ -506,9 +507,9 @@ Future<void> showSiteSwitcher(
                       autofocus: store.sites.length > 8,
                       onChanged: (v) => query.value = v,
                       textInputAction: TextInputAction.search,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         prefixIcon: Icon(Icons.search),
-                        hintText: 'Rechercher un site (nom ou adresse)',
+                        hintText: tr('Rechercher un site (nom ou adresse)'),
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -517,7 +518,7 @@ Future<void> showSiteSwitcher(
                 if (list.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text('Aucun site ne correspond à « $q ».', textAlign: TextAlign.center),
+                    child: Text(tr('Aucun site ne correspond à « {0} ».', [q]), textAlign: TextAlign.center),
                   ),
                 for (final s in list)
                   ListTile(
@@ -527,13 +528,13 @@ Future<void> showSiteSwitcher(
                     ),
                     title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
-                      s.demo ? 'Démonstration' : s.url.replaceFirst(RegExp(r'^https?://'), ''),
+                      s.demo ? tr('Démonstration') : s.url.replaceFirst(RegExp(r'^https?://'), ''),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     selected: s.id == current,
                     trailing: IconButton(
-                      tooltip: 'Gérer ${s.name}',
+                      tooltip: tr('Gérer {0}', [s.name]),
                       icon: const Icon(Icons.more_vert),
                       onPressed: () {
                         Navigator.pop(ctx);
@@ -616,44 +617,59 @@ class _MainDrawer extends StatelessWidget {
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               leading: const Icon(Icons.apartment_outlined),
               title: Text(site.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(store.sites.length > 1 ? 'Changer de site (${store.sites.length})' : 'Changer de site'),
+              subtitle: Text(
+                store.sites.length > 1 ? tr('Changer de site ({0})', [store.sites.length]) : tr('Changer de site'),
+              ),
               trailing: const Icon(Icons.swap_horiz),
               onTap: () => run(onSwitch),
             ),
             const Divider(),
-            section('Ce site'),
-            item(Icons.history, 'Historique des incidents', () => open(HistoryScreen(api: api))),
-            item(Icons.backup_outlined, 'Sauvegardes', () => open(BackupsScreen(api: api))),
+            section(tr('Ce site')),
+            item(Icons.history, tr('Historique des incidents'), () => open(HistoryScreen(api: api))),
+            item(Icons.backup_outlined, tr('Sauvegardes'), () => open(BackupsScreen(api: api))),
             item(
               Icons.summarize_outlined,
-              'Rapports',
+              tr('Rapports'),
               () => open(ReportsScreen(api: api)),
-              hint: 'Rapport mensuel PDF',
+              hint: tr('Rapport mensuel PDF'),
             ),
             item(
               Icons.rule,
-              'Classement des journaux',
+              tr('Classement des journaux'),
               () => open(LogRulesScreen(api: api)),
-              hint: 'Catégories et règles',
+              hint: tr('Catégories et règles'),
             ),
             item(
               Icons.layers_outlined,
-              'Agents et mises à jour',
+              tr('Agents et mises à jour'),
               () => open(
                 Scaffold(
-                  appBar: AppBar(title: const Text('Agents et mises à jour')),
+                  appBar: AppBar(title: Text(tr('Agents et mises à jour'))),
                   body: AgentsView(site: site),
                 ),
               ),
-              hint: 'Pile d\'agents, versions',
+              hint: tr('Pile d\'agents, versions'),
             ),
-            item(Icons.tune, 'Gérer ce site', () => run(onManage), hint: 'Nom, adresses, accès distant'),
+            item(Icons.tune, tr('Gérer ce site'), () => run(onManage), hint: tr('Nom, adresses, accès distant')),
             const Divider(),
-            section('Application'),
+            section(tr('Application')),
+            item(
+              Icons.translate,
+              tr('Langue'),
+              () => run(() => showLanguagePicker(context, store)),
+              hint: store.language.isEmpty
+                  ? tr('Automatique ({0})', [appLanguages[appLang.value]])
+                  : appLanguages[store.language],
+            ),
             item(Icons.notifications_outlined, 'Notifications', () => open(NotificationsScreen(store: store))),
-            item(Icons.account_circle_outlined, 'Mon compte', () => run(onAccount), hint: 'Abonnement, licences'),
-            item(Icons.system_update_outlined, 'Mises à jour de l\'appli', () => open(AboutScreen(api: api))),
-            item(Icons.add_business_outlined, 'Ajouter un site', () => run(onAdd)),
+            item(
+              Icons.account_circle_outlined,
+              tr('Mon compte'),
+              () => run(onAccount),
+              hint: tr('Abonnement, licences'),
+            ),
+            item(Icons.system_update_outlined, tr('Mises à jour de l\'appli'), () => open(AboutScreen(api: api))),
+            item(Icons.add_business_outlined, tr('Ajouter un site'), () => run(onAdd)),
           ],
         ),
       ),
@@ -677,9 +693,9 @@ class HostsTab extends StatelessWidget {
           child: SizedBox(
             width: double.infinity,
             child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, icon: Icon(Icons.dns_outlined), label: Text('Hôtes')),
-                ButtonSegment(value: 1, icon: Icon(Icons.router_outlined), label: Text('Appareils')),
+              segments: [
+                ButtonSegment(value: 0, icon: Icon(Icons.dns_outlined), label: Text(tr('Hôtes'))),
+                ButtonSegment(value: 1, icon: Icon(Icons.router_outlined), label: Text(tr('Appareils'))),
               ],
               selected: {i},
               showSelectedIcon: false,
@@ -699,4 +715,24 @@ class HostsTab extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Choix de la langue de l'appli : celle du téléphone, ou une langue fixe.
+Future<void> showLanguagePicker(BuildContext context, SiteStore store) async {
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: Text(tr('Langue')),
+      children: [
+        for (final e in {'': tr('Langue du téléphone'), ...appLanguages}.entries)
+          ListTile(
+            key: Key('lang-${e.key}'),
+            leading: Icon(store.language == e.key ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+            title: Text(e.value),
+            onTap: () => Navigator.pop(ctx, e.key),
+          ),
+      ],
+    ),
+  );
+  if (choice != null && choice != store.language) await store.setLanguage(choice);
 }

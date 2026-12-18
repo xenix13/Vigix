@@ -7,6 +7,7 @@ import '../site_controller.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
+import '../i18n.dart';
 
 /// Onglet Machines : le hub et chaque agent, avec CPU / RAM de la dernière heure.
 class MachinesView extends StatelessWidget {
@@ -73,8 +74,8 @@ class MachineCard extends StatelessWidget {
                             linkDown
                                 ? machine.link!.message
                                 : machine.issues == 0
-                                ? 'Tout est normal'
-                                : '${machine.issues} élément(s) à surveiller',
+                                ? tr('Tout est normal')
+                                : tr('{0} élément(s) à surveiller', [machine.issues]),
                             style: t.bodySmall?.copyWith(color: worst == Status.ok ? null : worst.color),
                           ),
                         ],
@@ -139,7 +140,7 @@ class MachineScreen extends StatelessWidget {
           title: Text(machine.host),
           actions: [
             IconButton(
-              tooltip: 'Journaux de ${machine.host}',
+              tooltip: tr('Journaux de {0}', [machine.host]),
               icon: const Icon(Icons.receipt_long_outlined),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
@@ -148,10 +149,10 @@ class MachineScreen extends StatelessWidget {
               ),
             ),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
             tabs: [
-              Tab(icon: Icon(Icons.show_chart), text: 'Graphiques'),
-              Tab(icon: Icon(Icons.fact_check_outlined), text: 'État'),
+              Tab(icon: Icon(Icons.show_chart), text: tr('Graphiques')),
+              Tab(icon: Icon(Icons.fact_check_outlined), text: tr('État')),
             ],
           ),
         ),
@@ -202,12 +203,12 @@ class _ChartsState extends State<_Charts> with AutomaticKeepAliveClientMixin {
   String _title(HistorySeries s) {
     final name = s.shortTarget;
     return switch ((s.check, name)) {
-      ('resources', 'cpu') => 'Processeur',
-      ('resources', 'ram') => 'Mémoire',
+      ('resources', 'cpu') => tr('Processeur'),
+      ('resources', 'ram') => tr('Mémoire'),
       ('resources', _) => name[0].toUpperCase() + name.substring(1),
-      ('smart', _) => 'Température · $name',
-      ('vigix', 'processeur') => 'Agent Vigix · processeur (% d\'un cœur)',
-      ('vigix', _) => 'Agent Vigix · mémoire (Mo)',
+      ('smart', _) => tr('Température · {0}', [name]),
+      ('vigix', 'processeur') => tr('Agent Vigix · processeur (% d\'un cœur)'),
+      ('vigix', _) => tr('Agent Vigix · mémoire (Mo)'),
       _ => name,
     };
   }
@@ -242,11 +243,11 @@ class _ChartsState extends State<_Charts> with AutomaticKeepAliveClientMixin {
               if (snap.hasError) return Center(child: Text('${snap.error}'));
               final series = snap.data ?? [];
               if (series.isEmpty) {
-                return const Center(
+                return Center(
                   child: Padding(
                     padding: EdgeInsets.all(32),
                     child: Text(
-                      'Pas encore d\'historique pour cette machine : il se remplit dès que l\'agent tourne.',
+                      tr('Pas encore d\'historique pour cette machine : il se remplit dès que l\'agent tourne.'),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -293,7 +294,7 @@ class _Details extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
-            'Appuie sur un élément pour couper ses alertes ou l\'épingler sur l\'accueil.',
+            tr('Appuie sur un élément pour couper ses alertes ou l\'épingler sur l\'accueil.'),
             style: t.bodySmall,
           ),
         ),

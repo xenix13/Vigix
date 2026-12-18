@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../i18n.dart';
 
 /// Ajout d'un site : scan du QR code de « vigix pair », ou saisie manuelle.
 /// La connexion est testée avant l'enregistrement.
@@ -51,7 +52,7 @@ class _AddSiteScreenState extends State<AddSiteScreen> {
   void _fromCode(String raw) {
     final site = Site.fromPairingCode(raw);
     if (site == null) {
-      setState(() => _error = 'Ce code n\'est pas un code d\'appairage Vigix.');
+      setState(() => _error = tr('Ce code n\'est pas un code d\'appairage Vigix.'));
       return;
     }
     _connect(site);
@@ -63,7 +64,9 @@ class _AddSiteScreenState extends State<AddSiteScreen> {
     if (!RegExp(r':\d+$').hasMatch(Uri.parse(url).authority)) url = '$url:9100';
     final fp = normalizeFingerprint(_fp.text);
     if (_token.text.trim().length < 24 || fp.length != 95) {
-      setState(() => _error = 'Vérifie le jeton (24 caractères minimum) et l\'empreinte (64 caractères hexadécimaux).');
+      setState(
+        () => _error = tr('Vérifie le jeton (24 caractères minimum) et l\'empreinte (64 caractères hexadécimaux).'),
+      );
       return;
     }
     _connect(
@@ -81,15 +84,15 @@ class _AddSiteScreenState extends State<AddSiteScreen> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Connecter un site')),
+      appBar: AppBar(title: Text(tr('Connecter un site'))),
       body: _busy
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   CircularProgressIndicator(),
                   SizedBox(height: 16),
-                  Text('Connexion et vérification du certificat…'),
+                  Text(tr('Connexion et vérification du certificat…')),
                 ],
               ),
             )
@@ -102,7 +105,7 @@ class _AddSiteScreenState extends State<AddSiteScreen> {
                     child: ListTile(leading: const Icon(Icons.error_outline), title: Text(_error!)),
                   ),
                 if (_scanning) ...[
-                  Text('Sur le hub, lance « vigix pair » et scanne le QR code affiché.', style: t.bodyLarge),
+                  Text(tr('Sur le hub, lance « vigix pair » et scanne le QR code affiché.'), style: t.bodyLarge),
                   const SizedBox(height: 12),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
@@ -118,51 +121,51 @@ class _AddSiteScreenState extends State<AddSiteScreen> {
                   ),
                   TextButton(
                     onPressed: () => setState(() => _scanning = false),
-                    child: const Text('Saisir les informations à la main'),
+                    child: Text(tr('Saisir les informations à la main')),
                   ),
                 ] else ...[
-                  Text('Sur le hub, « vigix pair » affiche un code d\'appairage. Colle-le ici :', style: t.bodyLarge),
+                  Text(
+                    tr('Sur le hub, « vigix pair » affiche un code d\'appairage. Colle-le ici :'),
+                    style: t.bodyLarge,
+                  ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _code,
-                    decoration: const InputDecoration(
-                      labelText: 'Code d\'appairage (vigix://pair?…)',
+                    decoration: InputDecoration(
+                      labelText: tr('Code d\'appairage (vigix://pair?…)'),
                       border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: FilledButton(onPressed: () => _fromCode(_code.text), child: const Text('Connecter')),
+                    child: FilledButton(onPressed: () => _fromCode(_code.text), child: Text(tr('Connecter'))),
                   ),
                   const Divider(height: 40),
-                  Text('Ou saisis chaque information (affichées par « vigix api ») :', style: t.bodyMedium),
+                  Text(tr('Ou saisis chaque information (affichées par « vigix api ») :'), style: t.bodyMedium),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _url,
-                    decoration: const InputDecoration(
-                      labelText: 'Adresse (ex. 192.168.1.10:9100)',
+                    decoration: InputDecoration(
+                      labelText: tr('Adresse (ex. 192.168.1.10:9100)'),
                       border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _token,
-                    decoration: const InputDecoration(labelText: 'Jeton', border: OutlineInputBorder()),
+                    decoration: InputDecoration(labelText: tr('Jeton'), border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _fp,
-                    decoration: const InputDecoration(
-                      labelText: 'Empreinte du certificat',
-                      border: OutlineInputBorder(),
-                    ),
+                    decoration: InputDecoration(labelText: tr('Empreinte du certificat'), border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _name,
-                    decoration: const InputDecoration(
-                      labelText: 'Nom du site (facultatif)',
+                    decoration: InputDecoration(
+                      labelText: tr('Nom du site (facultatif)'),
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -170,12 +173,12 @@ class _AddSiteScreenState extends State<AddSiteScreen> {
                   FilledButton(
                     onPressed: _manual,
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                    child: const Text('Connecter'),
+                    child: Text(tr('Connecter')),
                   ),
                   if (canScan)
                     TextButton(
                       onPressed: () => setState(() => _scanning = true),
-                      child: const Text('Scanner un QR code'),
+                      child: Text(tr('Scanner un QR code')),
                     ),
                 ],
               ],

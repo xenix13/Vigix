@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
+import 'i18n.dart';
 import 'push/service.dart';
 import 'screens/home.dart';
 import 'store.dart';
@@ -62,13 +63,20 @@ class VigixApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Vigix',
-      debugShowCheckedModeBanner: false,
-      theme: _theme(),
-      darkTheme: _theme(),
-      themeMode: ThemeMode.dark,
-      home: HomeScreen(store: store),
+    return ValueListenableBuilder(
+      valueListenable: appLang,
+      builder: (context, lang, _) => MaterialApp(
+        title: 'Vigix',
+        debugShowCheckedModeBanner: false,
+        theme: _theme(),
+        darkTheme: _theme(),
+        themeMode: ThemeMode.dark,
+        locale: Locale(lang),
+        supportedLocales: [for (final l in appLanguages.keys) Locale(l)],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // Changer de langue reconstruit tous les écrans : les textes sont traduits à l'affichage.
+        home: HomeScreen(key: ValueKey(lang), store: store),
+      ),
     );
   }
 }

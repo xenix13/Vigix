@@ -9,6 +9,7 @@ import '../models.dart';
 import '../site_controller.dart';
 import 'charts.dart';
 import 'common.dart';
+import '../i18n.dart';
 
 /// Fiche d'un élément : état, alertes on/off, épinglage sur l'accueil.
 Future<void> showItemSheet(BuildContext context, SiteController ctrl, Result r) {
@@ -53,7 +54,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     final r = widget.result;
     final t = Theme.of(context).textTheme;
     final hub = widget.ctrl.status?.host ?? '';
-    final origin = r.check == 'cible' ? 'Appareil du réseau' : r.agentOr(hub);
+    final origin = r.check == 'cible' ? tr('Appareil du réseau') : r.agentOr(hub);
     return ListenableBuilder(
       listenable: widget.ctrl,
       builder: (context, _) => SafeArea(
@@ -91,7 +92,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                   alignment: Alignment.centerLeft,
                   child: FilledButton.tonalIcon(
                     icon: const Icon(Icons.shield_outlined, size: 18),
-                    label: const Text('Ouvrir Sécurité'),
+                    label: Text(tr('Ouvrir Sécurité')),
                     onPressed: () =>
                         Navigator.of(context)
                             .push(MaterialPageRoute(builder: (_) => SecurityScreen(site: widget.ctrl.site))),
@@ -104,7 +105,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                   alignment: Alignment.centerLeft,
                   child: FilledButton.tonalIcon(
                     icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                    label: const Text('Voir les lignes'),
+                    label: Text(tr('Voir les lignes')),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => LogsScreen(
@@ -126,7 +127,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                       FilledButton.tonalIcon(
                         key: const Key('snmp-ports'),
                         icon: const Icon(Icons.settings_ethernet, size: 18),
-                        label: const Text('Ports (SNMP)'),
+                        label: Text(tr('Ports (SNMP)')),
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => SnmpScreen(api: widget.ctrl.api, target: r.shortTarget),
@@ -139,12 +140,12 @@ class _ItemSheetState extends State<_ItemSheet> {
                           try {
                             await widget.ctrl.api.disableSnmp(r.shortTarget);
                             await widget.ctrl.refresh();
-                            messenger.showSnackBar(const SnackBar(content: Text('SNMP désactivé.')));
+                            messenger.showSnackBar(SnackBar(content: Text(tr('SNMP désactivé.'))));
                           } catch (e) {
                             messenger.showSnackBar(SnackBar(content: Text('$e')));
                           }
                         },
-                        child: const Text('Désactiver le SNMP'),
+                        child: Text(tr('Désactiver le SNMP')),
                       ),
                     ],
                   )
@@ -154,7 +155,7 @@ class _ItemSheetState extends State<_ItemSheet> {
                     child: OutlinedButton.icon(
                       key: const Key('snmp-enable'),
                       icon: const Icon(Icons.settings_ethernet, size: 18),
-                      label: const Text('Activer le SNMP (switch, routeur, borne)'),
+                      label: Text(tr('Activer le SNMP (switch, routeur, borne)')),
                       onPressed: () async {
                         if (await showSnmpDialog(context, widget.ctrl.api, r.shortTarget)) {
                           await widget.ctrl.refresh();
@@ -168,9 +169,13 @@ class _ItemSheetState extends State<_ItemSheet> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: Icon(_alert ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
-                title: const Text('Surveiller : alertes et diagnostic'),
+                title: Text(tr('Surveiller : alertes et diagnostic')),
                 subtitle: Text(
-                  _alert ? 'Une panne t\'est envoyée, apparaît dans « À traiter », le Diagnostic et l\'Historique.' : 'Seulement affiché : ni alerte, ni diagnostic, ni historique (pratique pour un poste ou un téléphone).',
+                  _alert
+                      ? tr('Une panne t\'est envoyée, apparaît dans « À traiter », le Diagnostic et l\'Historique.')
+                      : tr(
+                          'Seulement affiché : ni alerte, ni diagnostic, ni historique (pratique pour un poste ou un téléphone).',
+                        ),
                 ),
                 value: _alert,
                 onChanged: _saving ? null : _setAlert,
@@ -179,8 +184,8 @@ class _ItemSheetState extends State<_ItemSheet> {
                 key: const Key('item-history'),
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.history),
-                title: const Text('Historique de cet élément'),
-                subtitle: const Text('Coupures et alertes des 90 derniers jours'),
+                title: Text(tr('Historique de cet élément')),
+                subtitle: Text(tr('Coupures et alertes des 90 derniers jours')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -191,8 +196,8 @@ class _ItemSheetState extends State<_ItemSheet> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.push_pin_outlined),
-                title: const Text('Épingler sur l\'accueil'),
-                subtitle: const Text('Affiché en tête de l\'accueil, avec sa valeur et sa courbe.'),
+                title: Text(tr('Épingler sur l\'accueil')),
+                subtitle: Text(tr('Affiché en tête de l\'accueil, avec sa valeur et sa courbe.')),
                 value: widget.ctrl.isPinned(r),
                 onChanged: (_) => widget.ctrl.togglePin(r),
               ),
@@ -206,12 +211,12 @@ class _ItemSheetState extends State<_ItemSheet> {
 
 /// Personnalisation de l'accueil : sections visibles.
 Future<void> showCustomizeSheet(BuildContext context, SiteController ctrl) {
-  const sections = {
-    'indicateurs': ('Indicateurs', 'Nombre de machines et d\'appareils en ligne'),
-    'epingles': ('Épinglés', 'Les éléments que tu as épinglés'),
-    'a_traiter': ('À traiter', 'Problèmes qui déclenchent des alertes'),
-    'historique': ('Historique', 'Derniers incidents : coupures et alertes, avec leurs heures'),
-    'machines': ('Hôtes', 'Cartes des hôtes avec CPU et RAM'),
+  final sections = {
+    'indicateurs': (tr('Indicateurs'), tr('Nombre de machines et d\'appareils en ligne')),
+    'epingles': (tr('Épinglés'), tr('Les éléments que tu as épinglés')),
+    'a_traiter': (tr('À traiter'), tr('Problèmes qui déclenchent des alertes')),
+    'historique': (tr('Historique'), tr('Derniers incidents : coupures et alertes, avec leurs heures')),
+    'machines': (tr('Hôtes'), tr('Cartes des hôtes avec CPU et RAM')),
   };
   return showModalBottomSheet(
     context: context,
@@ -223,10 +228,8 @@ Future<void> showCustomizeSheet(BuildContext context, SiteController ctrl) {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: Text('Personnaliser l\'accueil', style: Theme.of(context).textTheme.titleMedium),
-              subtitle: const Text(
-                'Astuce : appuie sur n\'importe quel élément pour l\'épingler ou couper ses alertes.',
-              ),
+              title: Text(tr('Personnaliser l\'accueil'), style: Theme.of(context).textTheme.titleMedium),
+              subtitle: Text(tr('Astuce : appuie sur n\'importe quel élément pour l\'épingler ou couper ses alertes.')),
             ),
             for (final e in sections.entries)
               SwitchListTile(

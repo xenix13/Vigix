@@ -4,6 +4,7 @@ import 'models.dart';
 import 'net/pinned_stub.dart' if (dart.library.io) 'net/pinned_io.dart';
 import 'net/p2p_stub.dart' if (dart.library.io) 'net/p2p.dart';
 import 'demo.dart';
+import 'i18n.dart';
 
 export 'net/pinned_stub.dart' if (dart.library.io) 'net/pinned_io.dart' show VigixException;
 
@@ -73,12 +74,12 @@ class VigixApi {
       // Hors du réseau local : connexion directe au hub par le canal chiffré.
       final r = await _viaP2P(method, path, body);
       if (r != null) return _decode(r);
-      final local = urls.length > 1 ? 'Aucune des ${urls.length} adresses du site ne répond.' : last.message;
+      final local = urls.length > 1 ? tr('Aucune des {0} adresses du site ne répond.', [urls.length]) : last.message;
       final remote = !site.hasPush
-          ? 'Pas d\'accès distant pour ce site (refais l\'appairage avec « vigix pair » pour l\'activer).'
+          ? tr('Pas d\'accès distant pour ce site (refais l\'appairage avec « vigix pair » pour l\'activer).')
           : P2PTransport.lastError[site.id] == null
           ? ''
-          : 'Accès distant : ${P2PTransport.lastError[site.id]}.';
+          : tr('Accès distant : {0}.', [P2PTransport.lastError[site.id]]);
       throw VigixException([local, remote].where((s) => s.isNotEmpty).join('\n'), unreachable: true);
     }
     if (preferred == p2p) P2PTransport.closeSite(site); // de retour sur le réseau local
@@ -88,9 +89,9 @@ class VigixApi {
   /// Essaie l'accès distant seul (comme hors du réseau local) ; renvoie la durée.
   Future<Duration> testRemote() async {
     if (!site.hasPush) {
-      throw const VigixException('Pas d\'accès distant pour ce site : refais l\'appairage avec « vigix pair ».');
+      throw VigixException(tr('Pas d\'accès distant pour ce site : refais l\'appairage avec « vigix pair ».'));
     }
-    if (!P2PTransport.supported) throw const VigixException('Accès distant indisponible sur cette plateforme.');
+    if (!P2PTransport.supported) throw VigixException(tr('Accès distant indisponible sur cette plateforme.'));
     P2PTransport.closeSite(site);
     final sw = Stopwatch()..start();
     try {
@@ -106,19 +107,19 @@ class VigixApi {
 
   dynamic _decode((int, String) resp) {
     final (code, body) = resp;
-    if (code == 401) throw const VigixException('Jeton refusé : refais l\'appairage avec « vigix pair ».');
+    if (code == 401) throw VigixException(tr('Jeton refusé : refais l\'appairage avec « vigix pair ».'));
     if (code == 404 || code == 405) {
-      throw const VigixException('Fonction indisponible : mets à jour l\'agent, ou ce n\'est pas le hub du site.');
+      throw VigixException(tr('Fonction indisponible : mets à jour l\'agent, ou ce n\'est pas le hub du site.'));
     }
     if (code == 402) {
       final j = jsonDecode(body) as Map?;
-      throw LockedFeature('${j?['error'] ?? 'Non inclus dans l\'offre du site.'}', '${j?['feature'] ?? ''}');
+      throw LockedFeature('${j?['error'] ?? tr('Non inclus dans l\'offre du site.')}', '${j?['feature'] ?? ''}');
     }
     if (code == 400) {
       final msg = (jsonDecode(body) as Map?)?['error'];
-      throw VigixException(msg is String ? msg : 'Requête refusée par l\'agent.');
+      throw VigixException(msg is String ? msg : tr('Requête refusée par l\'agent.'));
     }
-    if (code >= 300) throw VigixException('Erreur de l\'agent (HTTP $code).');
+    if (code >= 300) throw VigixException(tr('Erreur de l\'agent (HTTP {0}).', [code]));
     return body.isEmpty ? null : jsonDecode(body);
   }
 

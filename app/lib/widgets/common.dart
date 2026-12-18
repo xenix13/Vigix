@@ -3,21 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../theme/palette.dart';
+import '../i18n.dart';
 
 /// Nom lisible de chaque module de l'agent.
 String moduleName(String check) => switch (check) {
-  'resources' => 'Ressources',
-  'docker' => 'Conteneurs Docker',
+  'resources' => tr('Ressources'),
+  'docker' => tr('Conteneurs Docker'),
   'proxmox' => 'Proxmox',
   'hyperv' => 'Hyper-V',
   'snmp' => 'SNMP',
-  'smart' => 'Santé des disques',
-  'mises à jour' => 'Mises à jour',
-  'services' => 'Services Windows',
-  'cible' => 'Appareils',
-  'journaux' => 'Journaux',
-  'protect' => 'Sécurité du réseau',
-  'vigix' => 'Agent Vigix (sa propre consommation)',
+  'smart' => tr('Santé des disques'),
+  'mises à jour' => tr('Mises à jour'),
+  'services' => tr('Services Windows'),
+  'cible' => tr('Appareils'),
+  'journaux' => tr('Journaux'),
+  'protect' => tr('Sécurité du réseau'),
+  'vigix' => tr('Agent Vigix (sa propre consommation)'),
   _ => check,
 };
 
@@ -91,7 +92,7 @@ class ResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final origin = result.check == 'cible' ? 'Appareil du réseau' : result.agentOr(hubHost);
+    final origin = result.check == 'cible' ? tr('Appareil du réseau') : result.agentOr(hubHost);
     // Élément sans alerte : sa panne est affichée en gris, sans couleur d'alarme.
     final color = result.muted && result.status != Status.ok ? Status.unknown.color : result.status.color;
     final tile = ListTile(
@@ -104,7 +105,7 @@ class ResultTile extends StatelessWidget {
           trailing ??
           (result.muted
               ? Tooltip(
-                  message: 'Sans alerte',
+                  message: tr('Sans alerte'),
                   child: Icon(Icons.notifications_off_outlined, size: 18, color: Status.unknown.color),
                 )
               : null),
@@ -132,8 +133,8 @@ class LockedPanel extends StatelessWidget {
           const Icon(Icons.lock_outline, size: 44, color: Vx.accent),
           const SizedBox(height: 14),
           Text(switch (locked.feature) {
-            'reports' || 'backups' => 'Offre Entreprise',
-            _ => 'Offre Pro',
+            'reports' || 'backups' => tr('Offre Entreprise'),
+            _ => tr('Offre Pro'),
           }, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Text(
@@ -142,8 +143,8 @@ class LockedPanel extends StatelessWidget {
             style: const TextStyle(color: Vx.muted, height: 1.4),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Essai gratuit de 15 jours depuis Compte, puis l\'abonnement se choisit au même endroit.',
+          Text(
+            tr('Essai gratuit de 15 jours depuis Compte, puis l\'abonnement se choisit au même endroit.'),
             textAlign: TextAlign.center,
             style: TextStyle(color: Vx.dim, fontSize: 12),
           ),
@@ -180,13 +181,13 @@ class ErrorView extends StatelessWidget {
               children: [
                 Icon(Icons.cloud_off, size: 48, color: Theme.of(context).colorScheme.error),
                 const SizedBox(height: 16),
-                Text('Impossible de joindre le site', style: Theme.of(context).textTheme.titleMedium),
+                Text(tr('Impossible de joindre le site'), style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 Text('$error', textAlign: TextAlign.center),
                 const SizedBox(height: 8),
-                const Text('Hors du réseau local ? Connecte-toi d\'abord au VPN du site.', textAlign: TextAlign.center),
+                Text(tr('Hors du réseau local ? Connecte-toi d\'abord au VPN du site.'), textAlign: TextAlign.center),
                 const SizedBox(height: 20),
-                FilledButton.tonal(onPressed: onRetry, child: const Text('Réessayer')),
+                FilledButton.tonal(onPressed: onRetry, child: Text(tr('Réessayer'))),
               ],
             ),
           ),
@@ -204,7 +205,7 @@ class StaleBanner extends StatelessWidget {
       color: Theme.of(context).colorScheme.errorContainer,
       child: ListTile(
         leading: const Icon(Icons.sync_problem),
-        title: const Text('Dernières données connues'),
+        title: Text(tr('Dernières données connues')),
         subtitle: Text('$error'),
       ),
     ),

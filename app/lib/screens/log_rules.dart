@@ -4,6 +4,7 @@ import '../api.dart';
 import '../models.dart';
 import '../theme/palette.dart';
 import '../widgets/common.dart';
+import '../i18n.dart';
 
 /// Icône de chaque catégorie de journaux.
 IconData logCategoryIcon(String c) => switch (c) {
@@ -54,11 +55,11 @@ class _LogRulesScreenState extends State<LogRulesScreen> {
       final c = await widget.api.setLogRules(rules);
       if (mounted) setState(() => _cats = c);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Règles enregistrées, appliquées aussi aux journaux déjà reçus.')),
+        SnackBar(content: Text(tr('Règles enregistrées, appliquées aussi aux journaux déjà reçus.'))),
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Enregistrement impossible : ${e is VigixException ? e.message : e}')),
+        SnackBar(content: Text(tr('Enregistrement impossible : {0}', [e is VigixException ? e.message : e]))),
       );
     }
     if (mounted) setState(() => _saving = false);
@@ -81,14 +82,14 @@ class _LogRulesScreenState extends State<LogRulesScreen> {
     final c = _cats;
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Classement des journaux')),
+      appBar: AppBar(title: Text(tr('Classement des journaux'))),
       floatingActionButton: c == null
           ? null
           : FloatingActionButton.extended(
               key: const Key('rule-add'),
               onPressed: _saving ? null : () => _edit(),
               icon: const Icon(Icons.add),
-              label: const Text('Règle'),
+              label: Text(tr('Règle')),
             ),
       body: _error != null
           ? ErrorView(error: _error, onRetry: _load)
@@ -98,26 +99,26 @@ class _LogRulesScreenState extends State<LogRulesScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               children: [
                 Text(
-                  'Vigix classe chaque ligne tout seul (sécurité, système, réseau…). Tes règles passent avant : '
-                  'mots clés, numéros d\'événement Windows ou sources. Elles s\'appliquent à tous les agents du '
-                  'site, et aussi aux journaux déjà reçus.',
+                  tr(
+                    'Vigix classe chaque ligne tout seul (sécurité, système, réseau…). Tes règles passent avant : mots clés, numéros d\'événement Windows ou sources. Elles s\'appliquent à tous les agents du site, et aussi aux journaux déjà reçus.',
+                  ),
                   style: t.bodySmall,
                 ),
                 const SizedBox(height: 12),
                 if (c.rules.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('Aucune règle pour l\'instant : seul le classement automatique est utilisé.'),
+                    child: Text(tr('Aucune règle pour l\'instant : seul le classement automatique est utilisé.')),
                   ),
                 for (var i = 0; i < c.rules.length; i++)
                   Card(
                     child: ListTile(
                       leading: Icon(logCategoryIcon(c.rules[i].category)),
-                      title: Text(c.rules[i].category),
+                      title: Text(tr(c.rules[i].category)),
                       subtitle: Text(c.rules[i].summary),
                       onTap: _saving ? null : () => _edit(i),
                       trailing: IconButton(
-                        tooltip: 'Supprimer',
+                        tooltip: tr('Supprimer'),
                         icon: const Icon(Icons.delete_outline),
                         onPressed: _saving ? null : () => _save([...c.rules]..removeAt(i)),
                       ),
@@ -163,16 +164,16 @@ class _RuleDialogState extends State<_RuleDialog> {
   void _ok() {
     final cat = _own ? _custom.text.trim() : _cat;
     final r = LogRule(category: cat, keywords: _list(_words), eventIds: _list(_ids), sources: _list(_sources));
-    if (cat.isEmpty) return setState(() => _error = 'Donne un nom à la catégorie.');
+    if (cat.isEmpty) return setState(() => _error = tr('Donne un nom à la catégorie.'));
     if (r.keywords.isEmpty && r.eventIds.isEmpty && r.sources.isEmpty) {
-      return setState(() => _error = 'Indique au moins un mot clé, un numéro d\'événement ou une source.');
+      return setState(() => _error = tr('Indique au moins un mot clé, un numéro d\'événement ou une source.'));
     }
     Navigator.pop(context, r);
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.rule == null ? 'Nouvelle règle' : 'Modifier la règle'),
+    title: Text(widget.rule == null ? tr('Nouvelle règle') : tr('Modifier la règle')),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -182,10 +183,10 @@ class _RuleDialogState extends State<_RuleDialog> {
             key: const Key('rule-category'),
             initialValue: _own ? '' : _cat,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Ranger dans'),
+            decoration: InputDecoration(labelText: tr('Ranger dans')),
             items: [
-              for (final c in widget.categories) DropdownMenuItem(value: c, child: Text(c)),
-              const DropdownMenuItem(value: '', child: Text('Nouvelle catégorie…')),
+              for (final c in widget.categories) DropdownMenuItem(value: c, child: Text(tr(c))),
+              DropdownMenuItem(value: '', child: Text(tr('Nouvelle catégorie…'))),
             ],
             onChanged: (v) => setState(() {
               _own = v == '';
@@ -196,33 +197,36 @@ class _RuleDialogState extends State<_RuleDialog> {
             TextField(
               key: const Key('rule-custom'),
               controller: _custom,
-              decoration: const InputDecoration(labelText: 'Nom de la catégorie (ex. Imprimantes)'),
+              decoration: InputDecoration(labelText: tr('Nom de la catégorie (ex. Imprimantes)')),
             ),
           const SizedBox(height: 8),
           TextField(
             key: const Key('rule-words'),
             controller: _words,
-            decoration: const InputDecoration(
-              labelText: 'Mots clés',
-              helperText: 'Séparés par des virgules ; un seul suffit',
+            decoration: InputDecoration(
+              labelText: tr('Mots clés'),
+              helperText: tr('Séparés par des virgules ; un seul suffit'),
             ),
           ),
           TextField(
             key: const Key('rule-ids'),
             controller: _ids,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Numéros d\'événement Windows', helperText: 'Ex. 4625, 7036'),
+            decoration: InputDecoration(
+              labelText: tr('Numéros d\'événement Windows'),
+              helperText: tr('Ex. 4625, 7036'),
+            ),
           ),
           TextField(
             controller: _sources,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Sources',
-              helperText: 'Programme, service ou fournisseur (ex. Veeam MP)',
+              helperText: tr('Programme, service ou fournisseur (ex. Veeam MP)'),
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Si tu remplis plusieurs champs, la ligne doit correspondre à chacun.',
+          Text(
+            tr('Si tu remplis plusieurs champs, la ligne doit correspondre à chacun.'),
             style: TextStyle(fontSize: 12, color: Vx.muted),
           ),
           if (_error != null) ...[const SizedBox(height: 8), ErrorText(_error!)],
@@ -230,8 +234,8 @@ class _RuleDialogState extends State<_RuleDialog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-      FilledButton(key: const Key('rule-ok'), onPressed: _ok, child: const Text('Enregistrer')),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Annuler'))),
+      FilledButton(key: const Key('rule-ok'), onPressed: _ok, child: Text(tr('Enregistrer'))),
     ],
   );
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../theme/palette.dart';
+import '../i18n.dart';
 
 /// Agents rattachés au hub : validation des nouvelles demandes, retrait.
 class AgentsView extends StatefulWidget {
@@ -68,19 +69,22 @@ class _AgentsViewState extends State<AgentsView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(m.accepted ? 'Retirer ${m.host} ?' : 'Refuser ${m.host} ?'),
+        title: Text(m.accepted ? tr('Retirer {0} ?', [m.host]) : tr('Refuser {0} ?', [m.host])),
         content: Text(
           m.accepted
-              ? 'Le hub ne surveillera plus cette machine. Elle pourra redemander à rejoindre le hub.'
-              : 'La demande sera supprimée.',
+              ? tr('Le hub ne surveillera plus cette machine. Elle pourra redemander à rejoindre le hub.')
+              : tr('La demande sera supprimée.'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(m.accepted ? 'Retirer' : 'Refuser')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(m.accepted ? tr('Retirer') : tr('Refuser')),
+          ),
         ],
       ),
     );
-    if (ok == true) await _do(() => _api.remove(m.id), '${m.host} retiré');
+    if (ok == true) await _do(() => _api.remove(m.id), tr('{0} retiré', [m.host]));
   }
 
   @override
@@ -109,7 +113,7 @@ class _AgentsViewState extends State<AgentsView> {
           if (pending.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
-              child: Text('Demandes à valider', style: t.titleMedium),
+              child: Text(tr('Demandes à valider'), style: t.titleMedium),
             ),
             for (final m in pending)
               Padding(
@@ -130,16 +134,16 @@ class _AgentsViewState extends State<AgentsView> {
                         const SizedBox(height: 6),
                         Text('${m.url}\nIdentifiant ${m.id}', style: t.bodySmall),
                         const SizedBox(height: 6),
-                        const Text('Valide uniquement une machine que tu as installée toi-même.'),
+                        Text(tr('Valide uniquement une machine que tu as installée toi-même.')),
                         const SizedBox(height: 12),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            TextButton(onPressed: () => _confirmRemove(m), child: const Text('Refuser')),
+                            TextButton(onPressed: () => _confirmRemove(m), child: Text(tr('Refuser'))),
                             const SizedBox(width: 8),
                             FilledButton(
-                              onPressed: () => _do(() => _api.accept(m.id), '${m.host} validé'),
-                              child: const Text('Valider'),
+                              onPressed: () => _do(() => _api.accept(m.id), tr('{0} validé', [m.host])),
+                              child: Text(tr('Valider')),
                             ),
                           ],
                         ),
@@ -151,16 +155,16 @@ class _AgentsViewState extends State<AgentsView> {
           ],
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
-            child: Text('Agents du site', style: t.titleMedium),
+            child: Text(tr('Agents du site'), style: t.titleMedium),
           ),
           if (accepted.isEmpty && (_stack?.members.length ?? 0) > 1)
             const SizedBox.shrink()
           else if (accepted.isEmpty)
-            const Card(
+            Card(
               child: ListTile(
                 leading: Icon(Icons.info_outline),
-                title: Text('Aucun autre agent pour l\'instant'),
-                subtitle: Text('Installe Vigix sur une autre machine du réseau : elle se présentera ici.'),
+                title: Text(tr('Aucun autre agent pour l\'instant')),
+                subtitle: Text(tr('Installe Vigix sur une autre machine du réseau : elle se présentera ici.')),
               ),
             )
           else
@@ -176,7 +180,7 @@ class _AgentsViewState extends State<AgentsView> {
                       title: Text(m.host),
                       subtitle: Text(m.lastError.isNotEmpty ? m.lastError : m.url),
                       trailing: IconButton(
-                        tooltip: 'Retirer',
+                        tooltip: tr('Retirer'),
                         icon: const Icon(Icons.more_vert),
                         onPressed: () => _confirmRemove(m),
                       ),
@@ -197,15 +201,18 @@ class _AgentsViewState extends State<AgentsView> {
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-        child: Text('Pile', style: t.titleMedium),
+        child: Text(tr('Pile'), style: t.titleMedium),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
         child: Text(
           members.length > 1
-              ? 'Comme un stack de switchs : le maître surveille tout et copie son état sur les agents de secours. '
-                    'S\'il ne répond plus pendant 30 s, le mieux classé prend le relais.'
-              : 'Un seul agent : installe Vigix sur une deuxième machine pour qu\'elle prenne le relais si celle-ci tombe.',
+              ? tr(
+                  'Comme un stack de switchs : le maître surveille tout et copie son état sur les agents de secours. S\'il ne répond plus pendant 30 s, le mieux classé prend le relais.',
+                )
+              : tr(
+                  'Un seul agent : installe Vigix sur une deuxième machine pour qu\'elle prenne le relais si celle-ci tombe.',
+                ),
           style: t.bodySmall?.copyWith(color: Vx.muted),
         ),
       ),
@@ -214,10 +221,11 @@ class _AgentsViewState extends State<AgentsView> {
           color: const Color(0xFF231B0B),
           child: ListTile(
             leading: const Icon(Icons.swap_horiz, color: Vx.warning),
-            title: const Text('Relève en cours'),
+            title: Text(tr('Relève en cours')),
             subtitle: Text(
-              '${members.firstWhere((m) => m.self, orElse: () => members.first).host} remplace le maître. '
-              'Les réglages se modifient à son retour.',
+              tr('{0} remplace le maître. Les réglages se modifient à son retour.', [
+                members.firstWhere((m) => m.self, orElse: () => members.first).host,
+              ]),
             ),
           ),
         ),
@@ -227,11 +235,11 @@ class _AgentsViewState extends State<AgentsView> {
             for (final m in members)
               ListTile(
                 leading: _roleIcon(m),
-                title: Text(m.host + (m.self ? '  · répond à l\'appli' : '')),
-                subtitle: Text('${_roleLabel(m)} · priorité ${m.priority}'),
+                title: Text(m.host + (m.self ? tr('  · répond à l\'appli') : '')),
+                subtitle: Text(tr('{0} · priorité {1}', [_roleLabel(m), m.priority])),
                 trailing: st.editable
                     ? IconButton(
-                        tooltip: 'Changer la priorité',
+                        tooltip: tr('Changer la priorité'),
                         icon: const Icon(Icons.tune),
                         onPressed: () => _editPriority(m),
                       )
@@ -245,7 +253,7 @@ class _AgentsViewState extends State<AgentsView> {
           padding: const EdgeInsets.only(top: 10),
           child: OutlinedButton.icon(
             icon: const Icon(Icons.swap_horiz),
-            label: const Text('Basculer maintenant'),
+            label: Text(tr('Basculer maintenant')),
             onPressed: _confirmSwitchover,
           ),
         ),
@@ -259,27 +267,28 @@ class _AgentsViewState extends State<AgentsView> {
   };
 
   static String _roleLabel(StackMember m) => switch (m.role) {
-    'master' => 'Maître',
-    'offline' => 'Hors ligne',
-    _ => 'Secours',
+    'master' => tr('Maître'),
+    'offline' => tr('Hors ligne'),
+    _ => tr('Secours'),
   };
 
   Future<void> _confirmSwitchover() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Basculer sur un agent de secours ?'),
-        content: const Text(
-          'Le maître cède sa place pendant 10 minutes : le mieux classé des agents de secours prend la main '
-          '(alertes, appli, accès distant). Pratique pour vérifier que la relève fonctionne.',
+        title: Text(tr('Basculer sur un agent de secours ?')),
+        content: Text(
+          tr(
+            'Le maître cède sa place pendant 10 minutes : le mieux classé des agents de secours prend la main (alertes, appli, accès distant). Pratique pour vérifier que la relève fonctionne.',
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Basculer')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Basculer'))),
         ],
       ),
     );
-    if (ok == true) await _do(_api.switchover, 'Bascule demandée : le secours prend la main d\'ici 30 s');
+    if (ok == true) await _do(_api.switchover, tr('Bascule demandée : le secours prend la main d\'ici 30 s'));
   }
 
   Future<void> _editPriority(StackMember m) async {
@@ -288,23 +297,23 @@ class _AgentsViewState extends State<AgentsView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: Text('Priorité de ${m.host}'),
+          title: Text(tr('Priorité de {0}', [m.host])),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('${value.round()}', style: Theme.of(ctx).textTheme.headlineMedium),
               Slider(value: value, min: 1, max: 255, divisions: 254, onChanged: (v) => set(() => value = v)),
-              const Text('La plus haute priorité est maître ; à égalité, le plus ancien dans la pile.'),
+              Text(tr('La plus haute priorité est maître ; à égalité, le plus ancien dans la pile.')),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Enregistrer')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Enregistrer'))),
           ],
         ),
       ),
     );
-    if (ok == true) await _do(() => _api.setPriority(m.id, value.round()), 'Priorité enregistrée');
+    if (ok == true) await _do(() => _api.setPriority(m.id, value.round()), tr('Priorité enregistrée'));
   }
 
   @override
@@ -326,7 +335,7 @@ class _AgentsViewState extends State<AgentsView> {
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-        child: Text('Mises à jour', style: t.titleMedium),
+        child: Text(tr('Mises à jour'), style: t.titleMedium),
       ),
       Card(
         child: Padding(
@@ -336,8 +345,10 @@ class _AgentsViewState extends State<AgentsView> {
             children: [
               Text(
                 latest == null
-                    ? 'Impossible de vérifier les versions : ${u.checkError ?? 'pas de réponse'}'
-                    : (u.available ? 'Version $latest disponible' : 'Tous les agents sont à jour ($latest)'),
+                    ? tr('Impossible de vérifier les versions : {0}', [u.checkError ?? tr('pas de réponse')])
+                    : (u.available
+                          ? tr('Version {0} disponible', [latest])
+                          : tr('Tous les agents sont à jour ({0})', [latest])),
                 style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
@@ -372,7 +383,7 @@ class _AgentsViewState extends State<AgentsView> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(child: Text(a.host)),
-                        Text(a.online ? a.version : 'hors ligne', style: t.bodySmall?.copyWith(color: Vx.muted)),
+                        Text(a.online ? a.version : tr('hors ligne'), style: t.bodySmall?.copyWith(color: Vx.muted)),
                       ],
                     ),
                   ),
@@ -385,7 +396,7 @@ class _AgentsViewState extends State<AgentsView> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    'Les secours se mettent à jour un par un, le maître en dernier : la surveillance continue.',
+                    tr('Les secours se mettent à jour un par un, le maître en dernier : la surveillance continue.'),
                     style: t.bodySmall?.copyWith(color: Vx.muted),
                   ),
                 )
@@ -394,7 +405,7 @@ class _AgentsViewState extends State<AgentsView> {
                   padding: const EdgeInsets.only(top: 8),
                   child: FilledButton.icon(
                     icon: const Icon(Icons.system_update_alt),
-                    label: Text('Mettre à jour la pile en $latest'),
+                    label: Text(tr('Mettre à jour la pile en {0}', [latest])),
                     onPressed: _confirmUpdate,
                   ),
                 )
@@ -402,7 +413,7 @@ class _AgentsViewState extends State<AgentsView> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    'La mise à jour se lance quand le hub est maître.',
+                    tr('La mise à jour se lance quand le hub est maître.'),
                     style: t.bodySmall?.copyWith(color: Vx.muted),
                   ),
                 ),
@@ -418,19 +429,20 @@ class _AgentsViewState extends State<AgentsView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Mettre à jour en ${u.latest} ?'),
-        content: const Text(
-          'Chaque agent télécharge la nouvelle version, vérifie sa signature, puis redémarre. Les agents de secours '
-          'passent d\'abord, un par un ; le maître en dernier, pendant qu\'un secours à jour prend le relais.',
+        title: Text(tr('Mettre à jour en {0} ?', [u.latest])),
+        content: Text(
+          tr(
+            'Chaque agent télécharge la nouvelle version, vérifie sa signature, puis redémarre. Les agents de secours passent d\'abord, un par un ; le maître en dernier, pendant qu\'un secours à jour prend le relais.',
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mettre à jour')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Mettre à jour'))),
         ],
       ),
     );
     if (ok != true) return;
-    await _do(_api.startUpdate, 'Mise à jour lancée');
+    await _do(_api.startUpdate, tr('Mise à jour lancée'));
     _follow?.cancel();
     _follow = Timer.periodic(const Duration(seconds: 4), (timer) async {
       try {

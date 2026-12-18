@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../models.dart';
 import '../widgets/common.dart';
+import '../i18n.dart';
 
 /// Rapports mensuels (offre Entreprise) : le même contenu que le PDF envoyé le 1er.
 class ReportsScreen extends StatefulWidget {
@@ -29,10 +30,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await widget.api.sendReport(m.month);
-      messenger.showSnackBar(SnackBar(content: Text('Rapport de ${m.title.toLowerCase()} envoyé par e-mail.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Rapport de {0} envoyé par e-mail.', [m.title.toLowerCase()]))));
       setState(() => _list = widget.api.reports());
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Envoi impossible : ${e is VigixException ? e.message : e}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text(tr('Envoi impossible : {0}', [e is VigixException ? e.message : e]))),
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -40,7 +43,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Rapports mensuels')),
+    appBar: AppBar(title: Text(tr('Rapports mensuels'))),
     body: FutureBuilder<ReportsList>(
       future: _list,
       builder: (context, snap) {
@@ -50,10 +53,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final l = snap.data!;
         if (l.months.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: Text('Le premier rapport se remplit dès maintenant.', textAlign: TextAlign.center),
+              child: Text(tr('Le premier rapport se remplit dès maintenant.'), textAlign: TextAlign.center),
             ),
           );
         }
@@ -70,7 +73,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: Text(m.current ? '${m.title} (en cours)' : m.title),
+                        label: Text(m.current ? tr('{0} (en cours)', [m.title]) : m.title),
                         selected: m.month == cur.month,
                         onSelected: (_) => _open(m.month),
                       ),
@@ -84,12 +87,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 Expanded(
                   child: Text(
                     !l.email
-                        ? 'Envoi par e-mail : configure la section « email » de l\'agent.'
+                        ? tr('Envoi par e-mail : configure la section « email » de l\'agent.')
                         : cur.sent != null
-                        ? 'Envoyé par e-mail le ${_date(cur.sent!)}.'
+                        ? tr('Envoyé par e-mail le {0}.', [_date(cur.sent!)])
                         : cur.current
-                        ? 'Envoyé automatiquement le 1er du mois prochain.'
-                        : 'Pas encore envoyé.',
+                        ? tr('Envoyé automatiquement le 1er du mois prochain.')
+                        : tr('Pas encore envoyé.'),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
@@ -98,7 +101,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     key: const Key('report-send'),
                     onPressed: _sending ? null : () => _send(cur),
                     icon: const Icon(Icons.send_outlined, size: 18),
-                    label: const Text('Envoyer'),
+                    label: Text(tr('Envoyer')),
                   ),
               ],
             ),
@@ -124,10 +127,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   );
 }
 
-String _date(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} à ${d.hour.toString().padLeft(2, '0')} h ${d.minute.toString().padLeft(2, '0')}';
+String _date(DateTime d) => tr('{0}/{1} à {2} h {3}', [
+  d.day.toString().padLeft(2, '0'),
+  d.month.toString().padLeft(2, '0'),
+  d.hour.toString().padLeft(2, '0'),
+  d.minute.toString().padLeft(2, '0'),
+]);
 
-String _pct(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',')} %';
+String _pct(double v) => '${decimal(v, 2)} %';
 
 class _ReportView extends StatelessWidget {
   final ReportSummary r;
@@ -159,49 +166,51 @@ class _ReportView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
             child: Row(
               children: [
-                kpi(_pct(r.availability), 'disponibilité'),
+                kpi(_pct(r.availability), tr('disponibilité')),
                 kpi('${r.incidents.length}', 'incidents'),
-                kpi(r.downTotal, 'd\'arrêt'),
-                if (r.backups.isNotEmpty) kpi('${r.backupsOk}/${r.backups.length}', 'sauvegardes à jour'),
+                kpi(r.downTotal, tr('d\'arrêt')),
+                if (r.backups.isNotEmpty) kpi('${r.backupsOk}/${r.backups.length}', tr('sauvegardes à jour')),
               ],
             ),
           ),
         ),
-        const SectionTitle('Disponibilité'),
-        if (r.devices.isEmpty) none('Aucun appareil suivi.'),
+        SectionTitle(tr('Disponibilité')),
+        if (r.devices.isEmpty) none(tr('Aucun appareil suivi.')),
         for (final d in r.devices.take(30))
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: StatusDot(availStatus(d.percent)),
             title: Text(d.target),
-            subtitle: d.down == '0 min' ? null : Text('arrêt : ${d.down}'),
+            subtitle: d.down == '0 min' ? null : Text(tr('arrêt : {0}', [d.down])),
             trailing: Text(_pct(d.percent), style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
-        const SectionTitle('Incidents'),
-        if (r.incidents.isEmpty) none('Aucun incident.'),
+        SectionTitle(tr('Incidents')),
+        if (r.incidents.isEmpty) none(tr('Aucun incident.')),
         for (final i in r.incidents)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const StatusDot(Status.critical),
             title: Text(
-              '${i.start == null ? '' : '${_date(i.start!)} · '}${i.target} · ${i.duration}${i.ongoing ? ' (en cours)' : ''}',
+              '${i.start == null ? '' : '${_date(i.start!)} · '}${i.target} · ${i.duration}${i.ongoing ? tr(' (en cours)') : ''}',
             ),
             subtitle: i.text.isEmpty ? null : Text(i.text),
           ),
-        const SectionTitle('Sauvegardes'),
-        if (r.backups.isEmpty) none('Aucune sauvegarde suivie.'),
+        SectionTitle(tr('Sauvegardes')),
+        if (r.backups.isEmpty) none(tr('Aucune sauvegarde suivie.')),
         for (final b in r.backups)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: StatusDot(b.status),
             title: Text(b.target),
             subtitle: Text(
-              '${b.okDays} j OK${b.badDays > 0 ? ', ${b.badDays} j en défaut' : ''}${b.info.isEmpty ? '' : '\n${b.info}'}',
+              tr('{0} j OK', [b.okDays]) +
+                  (b.badDays > 0 ? tr(', {0} j en défaut', [b.badDays]) : '') +
+                  (b.info.isEmpty ? '' : '\n${b.info}'),
             ),
           ),
-        const SectionTitle('Nouveaux appareils'),
-        if (r.newDevices.isEmpty) none('Aucun nouvel appareil.'),
+        SectionTitle(tr('Nouveaux appareils')),
+        if (r.newDevices.isEmpty) none(tr('Aucun nouvel appareil.')),
         for (final d in r.newDevices)
           ListTile(
             dense: true,
@@ -210,8 +219,8 @@ class _ReportView extends StatelessWidget {
             title: Text(d.info),
             subtitle: d.first == null ? null : Text(_date(d.first!)),
           ),
-        const SectionTitle('Mises à jour en retard'),
-        if (r.updates.isEmpty) none('Tous les hôtes sont à jour.'),
+        SectionTitle(tr('Mises à jour en retard')),
+        if (r.updates.isEmpty) none(tr('Tous les hôtes sont à jour.')),
         for (final u in r.updates)
           ListTile(
             dense: true,

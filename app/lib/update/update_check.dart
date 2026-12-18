@@ -1,6 +1,7 @@
 import '../api.dart';
 import '../store.dart';
 import 'releases.dart';
+import '../i18n.dart';
 
 /// Nouvelle version disponible pour l'appli et/ou les agents du site.
 class UpdateNotice {
@@ -10,8 +11,8 @@ class UpdateNotice {
   const UpdateNotice(this.release, {required this.app, required this.agents});
 
   String get message {
-    final parts = [if (app) 'l\'appli', if (agents > 0) agents == 1 ? '1 agent' : '$agents agents'];
-    return 'Vigix ${release.version} est disponible (${parts.join(' et ')}).';
+    final parts = [if (app) tr('l\'appli'), if (agents > 0) agents == 1 ? '1 agent' : '$agents agents'];
+    return tr('Vigix {0} est disponible ({1}).', [release.version, parts.join(tr(' et '))]);
   }
 }
 

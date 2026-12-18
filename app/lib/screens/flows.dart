@@ -9,6 +9,7 @@ import '../site_controller.dart';
 import '../theme/palette.dart';
 import '../widgets/common.dart';
 import '../topology.dart';
+import '../i18n.dart';
 
 /// Couleurs des points : ce qui descend vers les appareils (entrant) et ce qui remonte (sortant).
 // Entrant en cyan : seule couleur absente des câbles (violet), du Wi‑Fi (rose) et du sortant (orange).
@@ -109,10 +110,10 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
             if (v != null) _Kpis(view: v, local: net!.localRate),
             const SizedBox(height: 10),
             SegmentedButton<FlowDir>(
-              segments: const [
-                ButtonSegment(value: FlowDir.both, label: Text('Les deux')),
-                ButtonSegment(value: FlowDir.inbound, label: Text('Entrant')),
-                ButtonSegment(value: FlowDir.outbound, label: Text('Sortant')),
+              segments: [
+                ButtonSegment(value: FlowDir.both, label: Text(tr('Les deux'))),
+                ButtonSegment(value: FlowDir.inbound, label: Text(tr('Entrant'))),
+                ButtonSegment(value: FlowDir.outbound, label: Text(tr('Sortant'))),
               ],
               selected: {_dir},
               showSelectedIcon: false,
@@ -161,16 +162,16 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Sans réponse : ${v.errors.keys.join(', ')}. Leurs échanges ne sont pas comptés.',
+                    tr('Sans réponse : {0}. Leurs échanges ne sont pas comptés.', [v.errors.keys.join(', ')]),
                     style: t.bodySmall?.copyWith(color: Vx.warning),
                   ),
                 ),
               const SizedBox(height: 16),
-              Text('Qui parle à qui', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              Text(tr('Qui parle à qui'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
-              Text('En ce moment, du plus gros au plus petit.', style: t.bodySmall?.copyWith(color: Vx.muted)),
+              Text(tr('En ce moment, du plus gros au plus petit.'), style: t.bodySmall?.copyWith(color: Vx.muted)),
               const SizedBox(height: 6),
-              if (v.pairs.isEmpty) Text('Aucun échange mesuré pour l\'instant.', style: t.bodyMedium),
+              if (v.pairs.isEmpty) Text(tr('Aucun échange mesuré pour l\'instant.'), style: t.bodyMedium),
               for (final p in v.pairs.take(8)) _PairTile(pair: p, net: net!),
               const SizedBox(height: 16),
               _Sources(view: v),
@@ -206,15 +207,15 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
           children: [
             Text(g.label, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
             Text(
-              alerts == 0 ? 'Tous en bon état' : '$alerts en alerte',
+              alerts == 0 ? tr('Tous en bon état') : tr('{0} en alerte', [alerts]),
               style: t.bodySmall?.copyWith(color: alerts == 0 ? Vx.muted : Vx.warning),
             ),
             const SizedBox(height: 8),
             Row(
               children: [
-                _Rate(label: 'Reçoivent', value: formatRate(n.rx), color: flowIn),
+                _Rate(label: tr('Reçoivent'), value: formatRate(n.rx), color: flowIn),
                 const SizedBox(width: 24),
-                _Rate(label: 'Envoient', value: formatRate(n.tx), color: flowOut),
+                _Rate(label: tr('Envoient'), value: formatRate(n.tx), color: flowOut),
               ],
             ),
             const SizedBox(height: 12),
@@ -225,7 +226,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                 if (foldable)
                   FilledButton.tonalIcon(
                     icon: Icon(open ? Icons.unfold_less : Icons.unfold_more),
-                    label: Text(open ? 'Regrouper sur la carte' : 'Afficher sur la carte'),
+                    label: Text(open ? tr('Regrouper sur la carte') : tr('Afficher sur la carte')),
                     onPressed: () {
                       Navigator.pop(ctx);
                       setState(() => open ? _open.remove(g.id) : _open.add(g.id));
@@ -234,7 +235,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                 if (widget.onGroupAssign != null)
                   OutlinedButton.icon(
                     icon: const Icon(Icons.cable),
-                    label: const Text('Tous branchés sur…'),
+                    label: Text(tr('Tous branchés sur…')),
                     onPressed: () {
                       Navigator.pop(ctx);
                       widget.onGroupAssign!(g);
@@ -286,13 +287,13 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
               const SizedBox(height: 12),
               Row(
                 children: [
-                  _Rate(label: 'Reçoit', value: formatRate(n.rx), color: flowIn),
+                  _Rate(label: tr('Reçoit'), value: formatRate(n.rx), color: flowIn),
                   const SizedBox(width: 24),
-                  _Rate(label: 'Envoie', value: formatRate(n.tx), color: flowOut),
+                  _Rate(label: tr('Envoie'), value: formatRate(n.tx), color: flowOut),
                 ],
               ),
               const SizedBox(height: 12),
-              if (pairs.isEmpty) Text('Pas d\'échange mesuré en ce moment.', style: t.bodyMedium),
+              if (pairs.isEmpty) Text(tr('Pas d\'échange mesuré en ce moment.'), style: t.bodyMedium),
               for (final p in pairs.take(6)) _PairTile(pair: p, net: net),
             ],
           ),
@@ -405,7 +406,7 @@ class FlowNetwork {
       ..addAll(branches);
     for (final k in by.keys.toList()..sort()) {
       final list = by[k]!..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
-      final g = MapNode('${m.id} · ${_groupNames[k]}', NodeKind.group, label: '${_groupNames[k]} (${list.length})');
+      final g = MapNode('${m.id} · ${_groupNames[k]}', NodeKind.group, label: '${tr(_groupNames[k])} (${list.length})');
       g.role = 'groupe';
       g.children.addAll(list);
       m.children.add(g);
@@ -416,7 +417,7 @@ class FlowNetwork {
   static const foldOver = 6;
 
   static bool foldable(MapNode g) =>
-      g.kind == NodeKind.group && !g.id.endsWith('Serveurs et infra') && g.children.length > foldOver;
+      g.kind == NodeKind.group && !g.id.endsWith(tr('Serveurs et infra')) && g.children.length > foldOver;
 
   static const margin = 14.0; // place du couloir à gauche d'une grille
 
@@ -901,7 +902,7 @@ class _NodeWidget extends StatelessWidget {
       width: 92,
       child: Semantics(
         button: true,
-        label: '${n.label}, reçoit ${formatRate(node.rx)}, envoie ${formatRate(node.tx)}',
+        label: tr('{0}, reçoit {1}, envoie {2}', [n.label, formatRate(node.rx), formatRate(node.tx)]),
         child: GestureDetector(
           onTap: onTap,
           behavior: HitTestBehavior.opaque,
@@ -972,7 +973,7 @@ IconData flowIcon(MapNode n) {
     NodeKind.gateway => Icons.router_outlined,
     NodeKind.machine => Icons.dns_outlined,
     NodeKind.group when n.id.endsWith('Wi-Fi') => Icons.wifi,
-    NodeKind.group when n.id.endsWith('Serveurs et infra') => Icons.dns_outlined,
+    NodeKind.group when n.id.endsWith(tr('Serveurs et infra')) => Icons.dns_outlined,
     NodeKind.group => Icons.devices_other,
     _ when r.contains('borne') => Icons.wifi,
     _ when r.contains('switch') => Icons.settings_ethernet,
@@ -1023,8 +1024,8 @@ class _Kpis extends StatelessWidget {
     return Row(
       spacing: 8,
       children: [
-        tile('Internet ↓', formatRate(view.wanIn), flowIn),
-        tile('Internet ↑', formatRate(view.wanOut), flowOut),
+        tile(tr('Internet ↓'), formatRate(view.wanIn), flowIn),
+        tile(tr('Internet ↑'), formatRate(view.wanOut), flowOut),
         tile('Local', formatRate(local), Vx.text),
       ],
     );
@@ -1052,7 +1053,7 @@ class _Legend extends StatelessWidget {
           spacing: 6,
           children: [
             dot(flowIn),
-            Text('Entrant', style: s),
+            Text(tr('Entrant'), style: s),
           ],
         ),
         Row(
@@ -1060,10 +1061,10 @@ class _Legend extends StatelessWidget {
           spacing: 6,
           children: [
             dot(flowOut),
-            Text('Sortant', style: s),
+            Text(tr('Sortant'), style: s),
           ],
         ),
-        Text('Plus de points = plus de débit · pointillés roses : Wi-Fi', style: s),
+        Text(tr('Plus de points = plus de débit · pointillés roses : Wi-Fi'), style: s),
       ],
     );
   }
@@ -1094,11 +1095,11 @@ String portName(int port) => switch (port) {
   22 => 'SSH',
   53 => 'DNS',
   80 => 'Web',
-  443 => 'Web sécurisé',
-  445 => 'Partage de fichiers',
-  3389 => 'Bureau à distance',
+  443 => tr('Web sécurisé'),
+  445 => tr('Partage de fichiers'),
+  3389 => tr('Bureau à distance'),
   8006 => 'Proxmox',
-  9100 => 'Impression',
+  9100 => tr('Impression'),
   32400 => 'Plex',
   8096 => 'Jellyfin',
   1194 || 51820 => 'VPN',
@@ -1168,9 +1169,9 @@ class _NoData extends StatelessWidget {
         border: Border.all(color: Vx.accentLine),
       ),
       child: Text(
-        'Aucun échange mesuré pour l\'instant. Les agents Linux mesurent leurs propres échanges ; '
-        'pour voir tout le réseau, fais envoyer NetFlow ou IPFIX par ta passerelle vers le hub '
-        '(UDP 2055, réglage flows → netflow dans sa configuration).',
+        tr(
+          'Aucun échange mesuré pour l\'instant. Les agents Linux mesurent leurs propres échanges ; pour voir tout le réseau, fais envoyer NetFlow ou IPFIX par ta passerelle vers le hub (UDP 2055, réglage flows → netflow dans sa configuration).',
+        ),
         style: t.bodySmall,
       ),
     );
@@ -1188,13 +1189,13 @@ class _Sources extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Mesuré par', style: t.labelLarge?.copyWith(color: Vx.muted)),
+        Text(tr('Mesuré par'), style: t.labelLarge?.copyWith(color: Vx.muted)),
         const SizedBox(height: 4),
         for (final s in view.sources)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Text(
-              '• ${s.name}${s.note.isNotEmpty ? ' — ${s.note}' : (s.last == null ? ' — rien reçu' : '')}',
+              '• ${s.name}${s.note.isNotEmpty ? ' — ${s.note}' : (s.last == null ? tr(' — rien reçu') : '')}',
               style: t.bodySmall?.copyWith(color: s.note.isNotEmpty ? Vx.warning : null),
             ),
           ),
@@ -1216,13 +1217,13 @@ class FlowNodeTraffic extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Trafic en ce moment', style: t.labelLarge?.copyWith(color: Vx.muted)),
+        Text(tr('Trafic en ce moment'), style: t.labelLarge?.copyWith(color: Vx.muted)),
         const SizedBox(height: 6),
         Row(
           children: [
-            _Rate(label: 'Reçoit', value: formatRate(node.rx), color: flowIn),
+            _Rate(label: tr('Reçoit'), value: formatRate(node.rx), color: flowIn),
             const SizedBox(width: 24),
-            _Rate(label: 'Envoie', value: formatRate(node.tx), color: flowOut),
+            _Rate(label: tr('Envoie'), value: formatRate(node.tx), color: flowOut),
           ],
         ),
         for (final p in pairs.take(4)) _PairTile(pair: p, net: net),

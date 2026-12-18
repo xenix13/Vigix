@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../theme/palette.dart';
 import '../topology.dart';
+import '../i18n.dart';
 
 /// Position d'un élément dans le dessin.
 class GraphNode {
@@ -381,7 +382,7 @@ class _NodeWidget extends StatelessWidget {
   }
 
   static String _caption(MapNode n) {
-    if (n.status == Status.critical && !n.muted) return 'en panne';
+    if (n.status == Status.critical && !n.muted) return tr('en panne');
     if (n.ip.isNotEmpty) return n.ip;
     return '';
   }

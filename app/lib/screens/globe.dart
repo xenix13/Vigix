@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../topology.dart';
 import '../widgets/land_mask.dart';
 import 'flows.dart' show flowIn, flowOut, FlowDir;
+import '../i18n.dart';
 
 const _newColor = Color(0xFFFFC46B);
 
@@ -69,7 +70,7 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Placer ton site ici ?'),
+        title: Text(tr('Placer ton site ici ?')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,19 +82,21 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
             const SizedBox(height: 12),
             TextField(
               controller: name,
-              decoration: const InputDecoration(labelText: 'Nom affiché (facultatif)', hintText: 'ex. Rennes'),
+              decoration: InputDecoration(labelText: tr('Nom affiché (facultatif)'), hintText: tr('ex. Rennes')),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Sinon, la position est déduite de ton adresse publique : souvent la ville de ton opérateur, pas la tienne.',
+            Text(
+              tr(
+                'Sinon, la position est déduite de ton adresse publique : souvent la ville de ton opérateur, pas la tienne.',
+              ),
               style: TextStyle(color: Vx.muted, fontSize: 12),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, 'auto'), child: const Text('Position automatique')),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, 'set'), child: const Text('Placer ici')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'auto'), child: Text(tr('Position automatique'))),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'set'), child: Text(tr('Placer ici'))),
         ],
       ),
     );
@@ -107,7 +110,9 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
       }
       await _load();
       messenger.showSnackBar(
-        SnackBar(content: Text(choice == 'auto' ? 'Position automatique rétablie.' : 'Ton site est placé ici.')),
+        SnackBar(
+          content: Text(choice == 'auto' ? tr('Position automatique rétablie.') : tr('Ton site est placé ici.')),
+        ),
       );
     } on VigixException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -172,17 +177,17 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
         Row(
           spacing: 8,
           children: [
-            _Kpi(label: 'Adresses publiques', value: '${v.points.length + v.unknown}'),
-            _Kpi(label: 'Pays', value: '$countries'),
-            _Kpi(label: 'Nouvelles', value: '$fresh', color: fresh > 0 ? _newColor : null),
+            _Kpi(label: tr('Adresses publiques'), value: '${v.points.length + v.unknown}'),
+            _Kpi(label: tr('Pays'), value: '$countries'),
+            _Kpi(label: tr('Nouvelles'), value: '$fresh', color: fresh > 0 ? _newColor : null),
           ],
         ),
         const SizedBox(height: 10),
         SegmentedButton<FlowDir>(
-          segments: const [
-            ButtonSegment(value: FlowDir.both, label: Text('Tous')),
-            ButtonSegment(value: FlowDir.inbound, label: Text('Entrants')),
-            ButtonSegment(value: FlowDir.outbound, label: Text('Sortants')),
+          segments: [
+            ButtonSegment(value: FlowDir.both, label: Text(tr('Tous'))),
+            ButtonSegment(value: FlowDir.inbound, label: Text(tr('Entrants'))),
+            ButtonSegment(value: FlowDir.outbound, label: Text(tr('Sortants'))),
           ],
           selected: {_dir},
           showSelectedIcon: false,
@@ -190,12 +195,13 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
         ),
         const SizedBox(height: 10),
         if (v.state == 'downloading')
-          const _Banner(
-            'Première ouverture : le hub télécharge la base de localisation (environ 125 Mo, '
-            'mise à jour une fois par mois). Les adresses apparaîtront dans quelques minutes.',
+          _Banner(
+            tr(
+              'Première ouverture : le hub télécharge la base de localisation (environ 125 Mo, mise à jour une fois par mois). Les adresses apparaîtront dans quelques minutes.',
+            ),
           )
         else if (v.state == 'error')
-          _Banner('Base de localisation indisponible : ${v.note}', color: Vx.warning),
+          _Banner(tr('Base de localisation indisponible : {0}', [v.note]), color: Vx.warning),
         AspectRatio(
           aspectRatio: 1,
           child: Container(
@@ -222,9 +228,10 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
                       onScaleEnd: (_) => _cam.dragging = false,
                       onLongPressStart: (d) => _placeHome(d.localPosition, box.biggest),
                       child: Semantics(
-                        label:
-                            'Globe : ${points.length} adresses publiques reliées au site'
-                            '${v.home?.city.isNotEmpty == true ? ' (${v.home!.city})' : ''}',
+                        label: tr('Globe : {0} adresses publiques reliées au site{1}', [
+                          points.length,
+                          v.home?.city.isNotEmpty == true ? ' (${v.home!.city})' : '',
+                        ]),
                         child: CustomPaint(
                           painter: GlobePainter(
                             cam: _cam,
@@ -245,14 +252,14 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
                   child: Column(
                     children: [
                       IconButton.filledTonal(
-                        tooltip: 'Zoomer',
+                        tooltip: tr('Zoomer'),
                         onPressed: _cam.zoom >= 4
                             ? null
                             : () => setState(() => _cam.zoom = math.min(4, _cam.zoom * 1.5)),
                         icon: const Icon(Icons.add),
                       ),
                       IconButton.filledTonal(
-                        tooltip: 'Dézoomer',
+                        tooltip: tr('Dézoomer'),
                         onPressed: _cam.zoom <= 1
                             ? null
                             : () => setState(() => _cam.zoom = math.max(1, _cam.zoom / 1.5)),
@@ -277,19 +284,19 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
           spacing: 14,
           runSpacing: 4,
           children: [
-            _dot(flowIn, 'Entrant', t),
-            _dot(flowOut, 'Sortant', t),
-            _dot(_newColor, 'Nouvelle adresse', t, ring: true),
+            _dot(flowIn, tr('Entrant'), t),
+            _dot(flowOut, tr('Sortant'), t),
+            _dot(_newColor, tr('Nouvelle adresse'), t, ring: true),
             Text(
-              'Glisse pour tourner, pince pour zoomer · appui long pour placer ton site',
+              tr('Glisse pour tourner, pince pour zoomer · appui long pour placer ton site'),
               style: t.bodySmall?.copyWith(color: Vx.muted),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        Text('Adresses publiques repérées', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+        Text(tr('Adresses publiques repérées'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
         Text(
-          'Par volume, en direct et sur l\'heure. Touche une adresse pour la voir sur le globe.',
+          tr('Par volume, en direct et sur l\'heure. Touche une adresse pour la voir sur le globe.'),
           style: t.bodySmall?.copyWith(color: Vx.muted),
         ),
         const SizedBox(height: 6),
@@ -297,7 +304,7 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
-              v.state == 'ready' ? 'Aucun échange avec Internet mesuré pour l\'instant.' : '…',
+              v.state == 'ready' ? tr('Aucun échange avec Internet mesuré pour l\'instant.') : '…',
               style: t.bodyMedium,
             ),
           ),
@@ -306,13 +313,15 @@ class _GlobeViewState extends State<GlobeView> with SingleTickerProviderStateMix
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              '${v.unknown} adresse(s) non situées par la base.',
+              tr('{0} adresse(s) non situées par la base.', [v.unknown]),
               style: t.bodySmall?.copyWith(color: Vx.muted),
             ),
           ),
         const SizedBox(height: 12),
         Text(
-          '${v.attribution.isEmpty ? 'IP Geolocation by DB-IP' : v.attribution} · position approximative (ville)',
+          tr('{0} · position approximative (ville)', [
+            v.attribution.isEmpty ? 'IP Geolocation by DB-IP' : v.attribution,
+          ]),
           style: t.bodySmall?.copyWith(color: Vx.dim),
         ),
       ],
@@ -584,7 +593,7 @@ class GlobePainter extends CustomPainter {
             ..strokeWidth = 2
             ..color = const Color(0xFF0F0E13),
         );
-        _label(canvas, h!.city.isEmpty ? 'Ton site' : 'Ton site · ${h.city}', Offset(q.x + 12, q.y - 18));
+        _label(canvas, h!.city.isEmpty ? tr('Ton site') : tr('Ton site · {0}', [h.city]), Offset(q.x + 12, q.y - 18));
       }
     }
   }
@@ -684,14 +693,14 @@ class _Card extends StatelessWidget {
               Expanded(
                 child: Text(p.label, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
               ),
-              if (p.isNew) Text('Nouvelle', style: t.labelSmall?.copyWith(color: _newColor)),
+              if (p.isNew) Text(tr('Nouvelle'), style: t.labelSmall?.copyWith(color: _newColor)),
             ],
           ),
           Text(
             [p.place, p.ip, if (p.asn > 0) 'AS${p.asn}'].where((s) => s.isNotEmpty).join(' · '),
             style: t.bodySmall?.copyWith(color: Vx.muted),
           ),
-          if (who.isNotEmpty) Text('Échange surtout avec $who', style: t.bodySmall),
+          if (who.isNotEmpty) Text(tr('Échange surtout avec {0}', [who]), style: t.bodySmall),
           Text(
             '↓ ${formatRate(p.inRate)}   ↑ ${formatRate(p.outRate)}',
             style: t.labelMedium?.copyWith(color: Vx.text),
@@ -761,7 +770,7 @@ class _Row extends StatelessWidget {
                     dominantIn ? '↓ ${formatRate(p.inRate)}' : '↑ ${formatRate(p.outRate)}',
                     style: t.labelMedium?.copyWith(color: dominantIn ? flowIn : flowOut),
                   ),
-                  if (p.isNew) Text('Nouvelle', style: t.labelSmall?.copyWith(color: _newColor)),
+                  if (p.isNew) Text(tr('Nouvelle'), style: t.labelSmall?.copyWith(color: _newColor)),
                 ],
               ),
             ],
