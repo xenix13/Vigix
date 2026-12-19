@@ -27,6 +27,18 @@ class PushService {
   static FlutterLocalNotificationsPlugin? _desktopNotifs;
   static int _desktopNextId = 1;
 
+  /// Une notification par élément surveillé d'un site : un rappel ou le retour à la
+  /// normale remplace la précédente au lieu de s'empiler. null : message sans élément.
+  static int? notificationId(String siteId, Map<String, dynamic> m) {
+    final target = m['target'] as String? ?? '';
+    if (target.isEmpty) return null;
+    var h = 0x811c9dc5; // FNV-1a 32 bits, stable d'un lancement à l'autre
+    for (final c in '$siteId\u0000$target'.codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    return 10000 + h % 0x7fff0000; // loin de l'identifiant du service (4242)
+  }
+
   static void init() {
     if (!supported) return;
     FlutterForegroundTask.initCommunicationPort();
@@ -78,7 +90,7 @@ class PushService {
       loadSince: loadSince,
       saveSince: saveSince,
       onMessage: (site, m) => _desktopNotifs?.show(
-        id: _desktopNextId++,
+        id: notificationId(site.id, m) ?? _desktopNextId++,
         title: m['title'] as String? ?? 'Vigix',
         body: m['message'] as String? ?? '',
         notificationDetails: const NotificationDetails(windows: WindowsNotificationDetails()),
@@ -192,7 +204,7 @@ class _PushTaskHandler extends TaskHandler {
       onMessage: (site, m) {
         final recovery = m['recovery'] == true;
         _notifs.show(
-          id: _nextId++,
+          id: PushService.notificationId(site.id, m) ?? _nextId++,
           title: m['title'] as String? ?? 'Vigix',
           body: m['message'] as String? ?? '',
           notificationDetails: NotificationDetails(android: recovery ? _recoveries : _alerts),

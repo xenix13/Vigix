@@ -25,6 +25,10 @@ const (
 	// comme la recherche Windows Update est comptée d'un coup quand elle se termine)
 	window  = 10 * time.Minute
 	warnMem = 512 // Mo
+	// startup : les premières minutes (premier inventaire du réseau, téléchargement des
+	// bases, premières collectes) coûtent beaucoup sans être un problème : la moyenne
+	// sur 10 min qui déclenche l'alerte ne commence qu'après.
+	startup = 5 * time.Minute
 )
 
 type sample struct {
@@ -33,16 +37,17 @@ type sample struct {
 }
 
 type Self struct {
-	mu   sync.Mutex
-	hist []sample
-	prev selfstat.Usage
-	at   time.Time
-	now  func() time.Time
-	read func() selfstat.Usage
+	mu      sync.Mutex
+	hist    []sample
+	prev    selfstat.Usage
+	at      time.Time
+	now     func() time.Time
+	read    func() selfstat.Usage
+	started time.Time
 }
 
 func New() *Self {
-	return &Self{now: time.Now, read: selfstat.Now, at: selfstat.Started}
+	return &Self{now: time.Now, read: selfstat.Now, at: selfstat.Started, started: selfstat.Started}
 }
 
 func (*Self) Name() string { return Name }
@@ -95,11 +100,14 @@ func (s *Self) Run(context.Context) ([]check.Result, error) {
 	}
 	cpu.Message += i18n.T(" · moyenne depuis le démarrage ") + fr(avg) + " %"
 	// Alerte sur la moyenne des 10 dernières minutes, pas sur un pic isolé.
-	s.hist = append(s.hist, sample{now, u.Own + u.Children})
+	if now.Sub(s.started) >= startup {
+		s.hist = append(s.hist, sample{now, u.Own + u.Children})
+	}
 	for len(s.hist) > 2 && now.Sub(s.hist[1].at) >= window {
 		s.hist = s.hist[1:]
 	}
-	if old := s.hist[0]; now.Sub(old.at) >= window {
+	if len(s.hist) > 0 && now.Sub(s.hist[0].at) >= window { // rien pendant le démarrage
+		old := s.hist[0]
 		if w := float64(u.Own+u.Children-old.cpu) / float64(now.Sub(old.at)) * 100; w >= warnCPU {
 			cpu.Status = check.Warning
 			cpu.Message = i18n.T("consomme beaucoup : ") + fr(w) + i18n.T(" % d'un cœur sur 10 min · ") + cpu.Message
