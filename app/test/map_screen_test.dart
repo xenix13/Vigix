@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vigix/demo.dart';
 import 'package:vigix/screens/home.dart' show demoSite;
 import 'package:vigix/screens/map.dart';
 import 'package:vigix/site_controller.dart';
@@ -74,5 +75,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Box internet'), findsOneWidget);
     expect(find.textContaining('lien supposé'), findsOneWidget); // téléphone → borne Wi-Fi
+  });
+
+  testWidgets('réorganiser : un appareil glissé sur un switch y est branché, « Annuler » le remet', (tester) async {
+    await _open(tester);
+    await tester.tap(find.text('Physique'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('map-edit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Maintiens un appareil'), findsOneWidget);
+
+    Future<void> drag(String from, String to) async {
+      final g = await tester.startGesture(tester.getCenter(find.text(from)));
+      await tester.pump(const Duration(milliseconds: 400)); // appui long
+      await g.moveTo(tester.getCenter(find.text(to)));
+      await tester.pump();
+      await tester.pump();
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    // Le switch voit l'imprimante (SNMP) : elle est dessus. On la rebranche sur la box.
+    await drag('Imprimante', 'Box internet');
+    expect(find.text('« Imprimante » branché sur Box internet.'), findsOneWidget);
+    expect(
+      ((Demo.call('GET', '/api/map') as Map)['uplinks'] as Map)['Imprimante'],
+      isNotNull,
+      reason: 'l\'emporte sur le lien SNMP',
+    );
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('map-edit-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('map-edit')), findsOneWidget);
   });
 }

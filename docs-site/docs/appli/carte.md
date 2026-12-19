@@ -15,6 +15,8 @@ Le schéma part de la box, puis descend vers les switchs, les bornes et les appa
 
 **Placer un appareil** : touche-le → **Branché sur…** → choisis le switch ou la borne. Le lien est enregistré sur le hub (section `map.uplinks` de la configuration).
 
+**Réorganiser au doigt** : sur le dessin, touche **Réorganiser**, puis maintiens un appareil, un switch ou un groupe et dépose-le sur l'équipement où il est branché. Pratique pour les interconnexions entre switchs. Le lien posé ainsi l'emporte sur celui lu par SNMP. **Annuler** remet le lien d'avant, **Terminé** quitte le mode.
+
 - Sans lien, un appareil est rattaché à la box.
 - Avec **SNMP** activé sur un switch, Vigix voit les appareils derrière chaque port et les place tout seul. Un lien posé à la main passe toujours avant.
 - **Plusieurs appareils d'un coup** : touche un groupe (par exemple Wi-Fi) → **Tous branchés sur…**.

@@ -914,4 +914,10 @@ const Map<String, String> enStrings = {
       'As seen from the Internet, reported by the hub and updated automatically (new ISP or router).',
   'S\'en servir comme adresse de secours': 'Use it as a backup address',
   'Seulement si le port du hub est redirigé sur la box. Inutile sinon : la connexion directe à distance ne dépend pas de l\'adresse publique.': 'Only if the hub\'s port is forwarded on the router. Not needed otherwise: direct remote connection does not depend on the public address.',
+  'Réorganiser': 'Rearrange',
+  'Terminé': 'Done',
+  'Maintiens un appareil, un switch ou un groupe, puis dépose-le sur l\'équipement où il est branché.':
+      'Hold a device, switch or group, then drop it on the equipment it is plugged into.',
+  '« {0} » branché sur {1}.': '“{0}” plugged into {1}.',
+  'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. Touche un groupe pour voir ses appareils ou l\'afficher sur la carte ; « Réorganiser » pour rebrancher au doigt.': 'What is plugged where, with live traffic: each dot is an exchange on the move. Tap a group to see its devices or show it on the map; “Rearrange” to re-plug by hand.',
 };

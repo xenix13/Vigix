@@ -15,6 +15,8 @@ The diagram starts at the router, then goes down to switches, access points and 
 
 **Placing a device**: tap it → **Plugged into…** → choose the switch or the access point. The link is saved on the hub (`map.uplinks` section of the configuration).
 
+**Rearranging by hand**: on the drawing, tap **Rearrange**, then hold a device, a switch or a group and drop it on the equipment it is plugged into. Handy for links between switches. A link set this way overrides the one read over SNMP. **Undo** restores the previous link, **Done** leaves the mode.
+
 - Without a link, a device is attached to the router.
 - With **SNMP** enabled on a switch, Vigix sees the devices behind each port and places them on its own. A link set by hand always wins.
 - **Several devices at once**: tap a group (for example Wi-Fi) → **All plugged into…**.

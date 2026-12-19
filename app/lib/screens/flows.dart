@@ -32,6 +32,9 @@ class FlowsView extends StatefulWidget {
   final void Function(MapNode device)? onDeviceTap;
   final void Function(MapNode group)? onGroupAssign;
 
+  /// Mode réorganiser : [devices] branchés sur l'équipement [parent].
+  final Future<void> Function(List<MapNode> devices, String parent, String parentLabel)? onPlug;
+
   /// Éléments repliés ou dépliés par l'utilisateur (par rapport à leur état par défaut),
   /// partagés avec l'écran Carte pour que sa fiche puisse replier un switch.
   final Set<String>? toggled;
@@ -44,6 +47,7 @@ class FlowsView extends StatefulWidget {
     this.onNodeTap,
     this.onDeviceTap,
     this.onGroupAssign,
+    this.onPlug,
     this.toggled,
     this.onToggle,
   });
@@ -57,6 +61,8 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
   Object? _error;
   Timer? _timer;
   FlowDir _dir = FlowDir.both;
+  bool _editing = false;
+  FlowNode? _dragging; // appareil saisi (mode réorganiser)
   final Set<String> _own = {}; // repliés ou dépliés par l'utilisateur, sans écran parent
   Set<String> get _open => widget.toggled ?? _own;
 
@@ -95,6 +101,7 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
   }
 
   Future<void> _load() async {
+    if (_dragging != null) return; // pas de nouveau dessin sous le doigt
     try {
       final v = await widget.ctrl.api.flows();
       if (mounted) {
@@ -106,6 +113,64 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  Widget _editBar(TextTheme t) {
+    if (!_editing) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          key: const Key('map-edit'),
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: Text(tr('Réorganiser')),
+          onPressed: () => setState(() => _editing = true),
+        ),
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2B2210),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Vx.warning.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.open_with, color: Vx.warning, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              tr('Maintiens un appareil, un switch ou un groupe, puis dépose-le sur l\'équipement où il est branché.'),
+              style: t.bodySmall,
+            ),
+          ),
+          TextButton(
+            key: const Key('map-edit-done'),
+            onPressed: () => setState(() {
+              _editing = false;
+              _dragging = null;
+            }),
+            child: Text(tr('Terminé')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _drop(FlowNode dragged, FlowNode target) async {
+    setState(() => _dragging = null);
+    final devices = dragged.node.role == 'groupe'
+        ? [
+            for (final c in dragged.node.children)
+              if (c.role != 'groupe') c,
+          ]
+        : [dragged.node];
+    if (devices.isEmpty) return;
+    // Lien explicite, même vers la box : il l'emporte sur celui deviné par le switch (SNMP).
+    final parent = target.node.id;
+    await widget.onPlug!(devices, parent, shortLabel(target.node.label));
+    unawaited(_load());
   }
 
   @override
@@ -145,7 +210,8 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                 child: Center(child: CircularProgressIndicator()),
               )
             else ...[
-              if (!v.measuring) _NoData(view: v),
+              if (!v.measuring && !_editing) _NoData(view: v),
+              if (widget.onPlug != null) _editBar(t),
               LayoutBuilder(
                 builder: (context, box) => Container(
                   // hauteur ajustée au dessin (réduit s'il est trop large), 720 au plus : au-delà, on fait glisser
@@ -165,6 +231,9 @@ class _FlowsViewState extends State<FlowsView> with SingleTickerProviderStateMix
                     dir: _dir,
                     clock: _clock,
                     still: still,
+                    dragging: _dragging,
+                    onDrag: (n) => setState(() => _dragging = n),
+                    onDrop: _editing ? _drop : null,
                     onTap: (n) => n.node.role == 'groupe'
                         ? _groupSheet(n, net)
                         : widget.onNodeTap != null
@@ -623,13 +692,48 @@ class _FlowCanvas extends StatelessWidget {
   final Animation<double> clock;
   final bool still;
   final ValueChanged<FlowNode> onTap;
+  // Mode réorganiser (null : lecture seule).
+  final FlowNode? dragging;
+  final ValueChanged<FlowNode?>? onDrag;
+  final void Function(FlowNode dragged, FlowNode target)? onDrop;
   const _FlowCanvas({
     required this.net,
     required this.dir,
     required this.clock,
     required this.still,
     required this.onTap,
+    this.dragging,
+    this.onDrag,
+    this.onDrop,
   });
+
+  bool get editing => onDrop != null;
+
+  /// Peut être déplacé : tout sauf Internet et la box (un groupe déplace tous ses appareils).
+  static bool canDrag(FlowNode n) =>
+      n.parent != null && n.node.kind != NodeKind.site && n.node.kind != NodeKind.gateway && n.parent!.parent != null;
+
+  /// Peut recevoir [d] : un équipement (box, switch, borne, serveur, appareil), ni lui-même,
+  /// ni ce qui est branché derrière lui, ni son équipement actuel.
+  static bool canAccept(FlowNode target, FlowNode d) {
+    final k = target.node.kind;
+    if (k == NodeKind.site || k == NodeKind.group || target.node.role == 'groupe') return false;
+    if (target.node.id == d.node.id) return false;
+    final here = d.parent;
+    if (here != null && here.node.id == target.node.id) return false;
+    // ce qui est sous le groupe d'un équipement est déjà sur lui
+    if (here != null && here.node.role == 'groupe' && here.parent?.node.id == target.node.id) return false;
+    final below = <String>{};
+    void walk(MapNode m) {
+      for (final c in m.children) {
+        below.add(c.id);
+        walk(c);
+      }
+    }
+
+    walk(d.node);
+    return !below.contains(target.node.id);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -658,9 +762,25 @@ class _FlowCanvas extends StatelessWidget {
                       clipBehavior: Clip.none,
                       children: [
                         Positioned.fill(
-                          child: RepaintBoundary(child: CustomPaint(painter: _LinksPainter(net, dir, clock, still))),
+                          child: RepaintBoundary(
+                            child: CustomPaint(painter: _CablesPainter(net, highlight: dragging)),
+                          ),
                         ),
-                        for (final n in net.nodes) _NodeWidget(node: n, onTap: () => onTap(n)),
+                        Positioned.fill(
+                          child: RepaintBoundary(
+                            child: CustomPaint(painter: _LinksPainter(net, dir, clock, still || editing)),
+                          ),
+                        ),
+                        for (final n in net.nodes)
+                          _NodeWidget(
+                            key: ValueKey(n.node.id),
+                            node: n,
+                            onTap: () => onTap(n),
+                            draggable: editing && canDrag(n),
+                            accepts: editing ? (d) => canAccept(n, d) : null,
+                            onDrop: editing ? (d) => onDrop!(d, n) : null,
+                            onDrag: onDrag,
+                          ),
                       ],
                     ),
                   ),
@@ -674,79 +794,98 @@ class _FlowCanvas extends StatelessWidget {
   }
 }
 
+/// Câble d'un appareil vers son parent : une courbe souple qui part vers le bas et
+/// arrive par le haut. Sur un écran étroit, les rangées du dessous passent par le
+/// couloir de gauche avant de rejoindre leur appareil.
 Path _link(FlowNode n) {
   final p = n.parent!;
-  final x1 = p.pos.dx, y1 = p.pos.dy + p.radius + FlowNetwork.label; // sous le nom du parent
-  final x2 = n.pos.dx, y2 = n.pos.dy - n.radius - 3;
-  final path = Path()..moveTo(x1, y1);
-  final bus = n.bus, gutter = n.gutter;
-  if (bus != null && gutter != null) {
-    // Grille : chemin à angles droits, le long du peigne commun (dessiné une fois par _comb).
-    if (_rail(n) == bus) {
-      return path
-        ..lineTo(x1, bus)
-        ..lineTo(x2, bus)
-        ..lineTo(x2, y2);
-    }
-    final yr = _rail(n);
-    return path
-      ..lineTo(x1, bus)
-      ..lineTo(gutter, bus)
-      ..lineTo(gutter, yr)
-      ..lineTo(x2, yr)
-      ..lineTo(x2, y2);
+  final a = Offset(p.pos.dx, p.pos.dy + p.radius + FlowNetwork.label); // sous le nom du parent
+  final b = Offset(n.pos.dx, n.pos.dy - n.radius - 3);
+  final path = Path()..moveTo(a.dx, a.dy);
+  final gutter = n.gutter, bus = n.bus;
+  if (gutter != null && bus != null && _rail(n) > bus) {
+    final top = Offset(gutter, bus + 10), bottom = Offset(gutter, _rail(n) - 8);
+    _curve(path, a, top);
+    path.lineTo(bottom.dx, bottom.dy);
+    _curve(path, bottom, b);
+    return path;
   }
-  if ((x1 - x2).abs() < 1) return path..lineTo(x2, y2);
-  final ym = bus ?? (y1 + y2) / 2;
-  const r = 12.0;
-  final s = x2 > x1 ? 1.0 : -1.0;
-  final rr = math.min(r, (x2 - x1).abs() / 2);
-  return path
-    ..lineTo(x1, ym - rr)
-    ..quadraticBezierTo(x1, ym, x1 + s * rr, ym)
-    ..lineTo(x2 - s * rr, ym)
-    ..quadraticBezierTo(x2, ym, x2, ym + rr)
-    ..lineTo(x2, y2);
+  _curve(path, a, b);
+  return path;
+}
+
+/// Courbe en S entre deux points, verticale aux deux bouts.
+void _curve(Path path, Offset a, Offset b) {
+  final k = math.max(10.0, (b.dy - a.dy).abs() * 0.6);
+  path.cubicTo(a.dx, a.dy + k, b.dx, b.dy - k, b.dx, b.dy);
 }
 
 /// Hauteur de la barre d'où descend un appareil de grille (première rangée : le bus).
 double _rail(FlowNode n) => n.rail ?? n.bus!;
 
-/// Raccord propre à un appareil de grille : la descente depuis sa barre.
-Path _drop(FlowNode n) => Path()
-  ..moveTo(n.pos.dx, _rail(n))
-  ..lineTo(n.pos.dx, n.pos.dy - n.radius - 3);
+/// Câbles, dessinés une fois (pas à chaque image de l'animation) : un seul tracé par
+/// style, pour que les tronçons communs ne s'épaississent pas, avec un léger halo.
+class _CablesPainter extends CustomPainter {
+  final FlowNetwork net;
+  final FlowNode? highlight; // mode réorganiser : câble de l'appareil saisi
+  _CablesPainter(this.net, {this.highlight});
 
-/// Peigne commun d'une grille : descente du parent, bus, couloir à gauche et une
-/// barre par rangée. Dessiné une seule fois, pour que les liens ne se superposent pas.
-Path _comb(FlowNode parent, List<FlowNode> kids) {
-  final bus = kids.first.bus!, gutter = kids.first.gutter!;
-  final x1 = parent.pos.dx, y1 = parent.pos.dy + parent.radius + FlowNetwork.label;
-  final rails = <double, double>{}; // hauteur de barre → x le plus à droite
-  for (final k in kids) {
-    final y = _rail(k);
-    rails[y] = math.max(rails[y] ?? k.pos.dx, k.pos.dx);
-  }
-  final path = Path()
-    ..moveTo(x1, y1)
-    ..lineTo(x1, bus);
-  final lowest = rails.keys.reduce(math.max);
-  final left = lowest > bus ? gutter : kids.map((k) => k.pos.dx).reduce(math.min);
-  path
-    ..moveTo(left, bus)
-    ..lineTo(math.max(rails[bus] ?? x1, x1), bus);
-  if (lowest > bus) {
-    path
-      ..moveTo(gutter, bus)
-      ..lineTo(gutter, lowest);
-    for (final e in rails.entries) {
-      if (e.key == bus) continue;
-      path
-        ..moveTo(gutter, e.key)
-        ..lineTo(e.value, e.key);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paths = <(bool, bool), Path>{}; // (Wi-Fi, lien principal) → tracé
+    for (final n in net.nodes) {
+      if (n.parent == null) continue;
+      (paths[(n.wireless, n.depth == 1)] ??= Path()).addPath(_link(n), Offset.zero);
+    }
+    for (final e in paths.entries) {
+      final (wifi, main) = e.key;
+      final color = wifi ? Vx.wifi : Vx.accent;
+      final width = main ? 3.0 : 2.2;
+      final path = wifi ? _dashed(e.value) : e.value;
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = width + 5
+          ..color = color.withValues(alpha: 0.10)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = width
+          ..color = color.withValues(alpha: wifi ? 0.6 : 0.5),
+      );
+    }
+    final h = highlight;
+    if (h != null && h.parent != null) {
+      canvas.drawPath(
+        _link(h),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 3.5
+          ..color = Vx.warning.withValues(alpha: 0.8),
+      );
     }
   }
-  return path;
+
+  static Path _dashed(Path p) {
+    final out = Path();
+    for (final m in p.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 11) {
+        out.addPath(m.extractPath(d, math.min(d + 5, m.length)), Offset.zero);
+      }
+    }
+    return out;
+  }
+
+  @override
+  bool shouldRepaint(_CablesPainter old) => old.net != net || old.highlight != highlight;
 }
 
 final _particles = Expando<_Particles>('points des flux');
@@ -825,43 +964,10 @@ class _LinksPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final t = clock.value * 600;
     parts.tick(t);
-    // Peignes des grilles d'abord, une fois chacun.
-    final grids = <FlowNode, List<FlowNode>>{};
-    for (final n in net.nodes) {
-      if (n.parent != null && n.gutter != null) (grids[n.parent!] ??= []).add(n);
-    }
-    for (final e in grids.entries) {
-      // Que des appareils Wi-Fi : le peigne entier en pointillés roses, comme leurs raccords.
-      final wifi = e.value.every((k) => k.wireless);
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = e.key.depth == 0 ? 3 : 2.2
-        ..color = wifi ? Vx.wifi.withValues(alpha: 0.55) : Vx.accent.withValues(alpha: 0.45);
-      final comb = _comb(e.key, e.value);
-      if (wifi) {
-        _dashed(canvas, comb, paint);
-      } else {
-        canvas.drawPath(comb, paint);
-      }
-    }
     for (final n in net.nodes) {
       if (n.parent == null) continue;
-      final path = _link(n);
-      final wifi = n.wireless;
-      final line = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = n.depth == 1 ? 3 : 2.2
-        ..color = (wifi ? Vx.wifi : Vx.accent).withValues(alpha: wifi ? 0.55 : 0.45);
-      final own = n.gutter != null ? _drop(n) : path; // grille : seulement son raccord
-      if (wifi) {
-        _dashed(canvas, own, line);
-      } else {
-        canvas.drawPath(own, line);
-      }
       if (still) continue;
+      final path = _link(n);
       final metric = path.computeMetrics().firstOrNull;
       if (metric == null || metric.length < 4) continue;
       final id = n.node.id;
@@ -901,14 +1007,6 @@ class _LinksPainter extends CustomPainter {
     }
   }
 
-  void _dashed(Canvas c, Path p, Paint paint) {
-    for (final m in p.computeMetrics()) {
-      for (var d = 0.0; d < m.length; d += 11) {
-        c.drawPath(m.extractPath(d, math.min(d + 5, m.length)), paint);
-      }
-    }
-  }
-
   @override
   bool shouldRepaint(_LinksPainter old) => old.net != net || old.dir != dir || old.still != still;
 }
@@ -916,10 +1014,61 @@ class _LinksPainter extends CustomPainter {
 class _NodeWidget extends StatelessWidget {
   final FlowNode node;
   final VoidCallback onTap;
-  const _NodeWidget({required this.node, required this.onTap});
+  // Mode réorganiser : appareil qu'on peut saisir, équipement où on peut le déposer.
+  final bool draggable;
+  final bool Function(FlowNode dragged)? accepts;
+  final void Function(FlowNode dragged)? onDrop;
+  final ValueChanged<FlowNode?>? onDrag;
+  const _NodeWidget({
+    super.key,
+    required this.node,
+    required this.onTap,
+    this.draggable = false,
+    this.accepts,
+    this.onDrop,
+    this.onDrag,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final r = node.radius;
+    Widget child = _body(context, false);
+    if (accepts != null) {
+      child = DragTarget<FlowNode>(
+        onWillAcceptWithDetails: (d) => accepts!(d.data),
+        onAcceptWithDetails: (d) => onDrop?.call(d.data),
+        builder: (context, candidates, _) => _body(context, candidates.isNotEmpty),
+      );
+    }
+    if (draggable) {
+      child = LongPressDraggable<FlowNode>(
+        data: node,
+        delay: const Duration(milliseconds: 250),
+        hapticFeedbackOnStart: true,
+        onDragStarted: () => onDrag?.call(node),
+        onDragEnd: (_) => onDrag?.call(null),
+        feedback: Material(
+          color: Colors.transparent,
+          child: Container(
+            width: r * 2 + 8,
+            height: r * 2 + 8,
+            decoration: BoxDecoration(
+              color: const Color(0xFF2B2210),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Vx.warning, width: 2),
+              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 6))],
+            ),
+            child: Icon(flowIcon(node.node), color: Vx.warning),
+          ),
+        ),
+        childWhenDragging: Opacity(opacity: 0.35, child: child),
+        child: child,
+      );
+    }
+    return Positioned(left: node.pos.dx - 46, top: node.pos.dy - r, width: 92, child: child);
+  }
+
+  Widget _body(BuildContext context, bool hover) {
     final n = node.node;
     final r = node.radius;
     // État propre à l'équipement (pas celui de tout ce qui est branché derrière).
@@ -937,70 +1086,66 @@ class _NodeWidget extends StatelessWidget {
     };
     final t = Theme.of(context).textTheme;
     final traffic = n.kind != NodeKind.site && node.rx + node.tx > 2500; // plus de 20 kb/s
-    return Positioned(
-      left: node.pos.dx - 46,
-      top: node.pos.dy - r,
-      width: 92,
-      child: Semantics(
-        button: true,
-        label: tr('{0}, reçoit {1}, envoie {2}', [n.label, formatRate(node.rx), formatRate(node.tx)]),
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Column(
-            children: [
-              Container(
-                width: r * 2,
-                height: r * 2,
-                decoration: BoxDecoration(
-                  color: bg,
-                  shape: n.kind == NodeKind.site || n.role.startsWith('Borne') ? BoxShape.circle : BoxShape.rectangle,
-                  borderRadius: n.kind == NodeKind.site || n.role.startsWith('Borne')
-                      ? null
-                      : BorderRadius.circular(r > 20 ? 12 : 9),
-                  border: Border.all(color: border, width: 1.5),
-                ),
-                child: node.folded
-                    ? Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.center,
-                        children: [
-                          Icon(flowIcon(n), size: 22, color: border),
-                          Positioned(
-                            right: -9,
-                            bottom: -9,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(9)),
-                              child: Text(
-                                '${leafCount(n)}',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF121118),
-                                ),
+    return Semantics(
+      button: true,
+      label: tr('{0}, reçoit {1}, envoie {2}', [n.label, formatRate(node.rx), formatRate(node.tx)]),
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          children: [
+            Container(
+              width: r * 2,
+              height: r * 2,
+              decoration: BoxDecoration(
+                color: bg,
+                shape: n.kind == NodeKind.site || n.role.startsWith('Borne') ? BoxShape.circle : BoxShape.rectangle,
+                borderRadius: n.kind == NodeKind.site || n.role.startsWith('Borne')
+                    ? null
+                    : BorderRadius.circular(r > 20 ? 12 : 9),
+                border: Border.all(color: hover ? Vx.warning : border, width: hover ? 3 : 1.5),
+                boxShadow: hover ? [BoxShadow(color: Vx.warning.withValues(alpha: 0.5), blurRadius: 14)] : null,
+              ),
+              child: node.folded
+                  ? Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Icon(flowIcon(n), size: 22, color: border),
+                        Positioned(
+                          right: -9,
+                          bottom: -9,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(9)),
+                            child: Text(
+                              '${leafCount(n)}',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF121118),
                               ),
                             ),
                           ),
-                        ],
-                      )
-                    : Icon(flowIcon(n), size: r > 20 ? 22 : 16, color: n.kind == NodeKind.device ? Vx.text : border),
-              ),
-              const SizedBox(height: 5),
+                        ),
+                      ],
+                    )
+                  : Icon(flowIcon(n), size: r > 20 ? 22 : 16, color: n.kind == NodeKind.device ? Vx.text : border),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              shortLabel(n.label),
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: t.labelSmall?.copyWith(fontWeight: FontWeight.w600, height: 1.15),
+            ),
+            if (traffic)
               Text(
-                shortLabel(n.label),
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: t.labelSmall?.copyWith(fontWeight: FontWeight.w600, height: 1.15),
+                node.rx >= node.tx ? '↓ ${formatRate(node.rx)}' : '↑ ${formatRate(node.tx)}',
+                style: t.labelSmall?.copyWith(fontSize: 10, color: node.rx >= node.tx ? flowIn : flowOut),
               ),
-              if (traffic)
-                Text(
-                  node.rx >= node.tx ? '↓ ${formatRate(node.rx)}' : '↑ ${formatRate(node.tx)}',
-                  style: t.labelSmall?.copyWith(fontSize: 10, color: node.rx >= node.tx ? flowIn : flowOut),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -1014,7 +1159,7 @@ IconData flowIcon(MapNode n) {
     NodeKind.gateway => Icons.router_outlined,
     NodeKind.machine => Icons.dns_outlined,
     NodeKind.group when n.id.endsWith('Wi-Fi') => Icons.wifi,
-    NodeKind.group when n.id.endsWith(tr('Serveurs et infra')) => Icons.dns_outlined,
+    NodeKind.group when n.id.endsWith('Serveurs et infra') => Icons.dns_outlined,
     NodeKind.group => Icons.devices_other,
     _ when r.contains('borne') => Icons.wifi,
     _ when r.contains('switch') => Icons.settings_ethernet,

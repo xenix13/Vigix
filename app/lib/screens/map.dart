@@ -83,6 +83,35 @@ class _MapViewState extends State<MapView> {
     }
   }
 
+  /// Carte réorganisée au doigt : appareils déposés sur un équipement, avec « Annuler ».
+  Future<void> _plug(List<MapNode> devices, String parent, String parentLabel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final before = {for (final d in devices) d.id: _uplinks[d.id] ?? ''};
+    for (final d in devices) {
+      await _setUplink(d, parent);
+    }
+    if (!mounted) return;
+    final target = parent.isEmpty ? tr('la box') : parentLabel;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          devices.length == 1
+              ? tr('« {0} » branché sur {1}.', [shortLabel(devices.first.label), target])
+              : tr('{0} appareils rattachés à {1}.', [devices.length, target]),
+        ),
+        action: SnackBarAction(
+          label: tr('Annuler'),
+          onPressed: () async {
+            for (final d in devices) {
+              await _setUplink(d, before[d.id]!);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.ctrl,
@@ -131,7 +160,7 @@ class _MapViewState extends State<MapView> {
             else if (_physical && !_list)
               Text(
                 tr(
-                  'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. Les postes et le Wi-Fi sont regroupés : touche un groupe pour voir ses appareils, l\'afficher sur la carte ou tous les rattacher d\'un coup.',
+                  'Qui est branché où, et le trafic en direct : chaque point est un échange qui circule. Touche un groupe pour voir ses appareils ou l\'afficher sur la carte ; « Réorganiser » pour rebrancher au doigt.',
                 ),
                 style: t.bodySmall,
               )
@@ -179,6 +208,7 @@ class _MapViewState extends State<MapView> {
                 topo: topo,
                 uplinks: _uplinks,
                 onGroupAssign: (g) => _pickGroupUplink(context, g, topo),
+                onPlug: _plug,
                 toggled: _flowToggled,
                 onToggle: _flowToggle,
                 onDeviceTap: (m) => _details(context, m, topo),
